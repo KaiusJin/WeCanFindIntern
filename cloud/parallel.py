@@ -56,7 +56,6 @@ from cloud.sources.job_boards.stage import discover_boards, job_board_settings, 
 from cloud.sources.jobspy.stage import _record_score, collect_queries, hydrate_linkedin_descriptions
 from wecanfindintern.domain.normalized_job import NormalizedJob
 
-
 # --------------------------------------------------------------------------- artifacts
 
 

@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from cloud import parallel
-from cloud.sources.job_boards.boards import Board
 from cloud.sources.job_boards.simplify import SimplifyListing
 from wecanfindintern.domain.normalized_job import NormalizedJob
 

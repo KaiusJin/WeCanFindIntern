@@ -12,7 +12,6 @@ from typing import Any, Protocol
 
 from cloud.sources.job_boards.boards import Board
 from cloud.sources.job_boards.relevance import (
-    INTERN_TITLE,
     countries_in,
     pick_location,
     title_kind,
