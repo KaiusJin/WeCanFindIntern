@@ -260,7 +260,9 @@ def simplify_gap_fill(
     monitor = build_source_monitor(normalized_jobs, simplify_listings)
     if not simplify_listings:
         return [], monitor
-    fill = gap_fill_jobs(simplify_listings, normalized_jobs)
+    # Workday gap-fill and JD fetching happen on CSC; skip Workday listings here.
+    non_workday_listings = [item for item in simplify_listings if item.platform != "workday"]
+    fill = gap_fill_jobs(non_workday_listings, normalized_jobs)
     if fill and detail_budget_seconds > 0:
         fill = describe_gap_fill(fill, detail_budget_seconds, query_stats)
     query_stats["simplify_gap_fill_jobs"] = len(fill)

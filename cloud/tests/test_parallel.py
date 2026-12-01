@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from cloud import parallel
-from cloud.sources.job_boards.boards import Board
 from cloud.sources.job_boards.simplify import SimplifyListing
 from wecanfindintern.domain.normalized_job import NormalizedJob
 
@@ -50,38 +49,64 @@ def test_linkedin_matrix_has_one_shard_per_search_term_and_country():
     assert len(parallel._definitions_for(definitions, "indeed", None)) == 4
 
 
-def test_workday_shards_split_big_pods_and_pool_small_ones(monkeypatch):
-    monkeypatch.setattr(parallel, "WORKDAY_BOARDS_PER_SHARD", 10)
-    monkeypatch.setattr(parallel, "WORKDAY_SHARD_MIN_BOARDS", 5)
-    boards = [Board("workday", f"t{i}.wd1.myworkdayjobs.com/t{i}/Site") for i in range(25)]
-    boards += [Board("workday", f"s{i}.wd3.myworkdayjobs.com/s{i}/Site") for i in range(6)]
-    boards += [Board("workday", "x.wd12.myworkdayjobs.com/x/Site")]
-    boards += [Board("greenhouse", "stripe")]
-    shards = parallel.workday_shards(boards)
-    assert [s["shard"] for s in shards] == ["wd1-1", "wd1-2", "wd1-3", "wd3", "misc"]
-    assert shards[-1]["pods"] == ["workday:wd12.myworkdayjobs.com"]
-    wd1 = [b for b in boards if ".wd1." in b.token]
-    slices = [[b for b in wd1 if parallel.in_part(b, s["part"])] for s in shards[:3]]
-    assert sum(len(part) for part in slices) == len(wd1)  # every board in exactly one slice
-    assert not set(map(id, slices[0])) & set(map(id, slices[1]))
+def test_fetch_workday_from_csc_skips_when_unchanged_and_downloads_when_new(
+    tmp_path: Path, monkeypatch
+):
+    from types import SimpleNamespace
 
+    monkeypatch.setenv("CSC_SSH_HOST", "hfcs.example")
+    monkeypatch.setenv("CSC_SSH_USER", "alice")
+    monkeypatch.setenv("CSC_SSH_KEY", "fake-key")
+    monkeypatch.setenv("CSC_KNOWN_HOSTS", "hfcs.example ssh-ed25519 AAAA")
 
-def test_single_egress_keeps_each_pod_in_one_shard(monkeypatch):
-    monkeypatch.setattr(parallel, "WORKDAY_BOARDS_PER_SHARD", 10)
-    monkeypatch.setattr(parallel, "WORKDAY_SHARD_MIN_BOARDS", 5)
-    boards = [Board("workday", f"t{i}.wd1.myworkdayjobs.com/t{i}/Site") for i in range(25)]
-    boards += [Board("workday", "x.wd12.myworkdayjobs.com/x/Site")]
-    shards = parallel.workday_shards(boards, split_pods=False)
-    assert [(s["shard"], s["part"]) for s in shards] == [("wd1", [0, 1]), ("misc", [0, 1])]
+    csc_result = json.dumps(
+        {
+            "finished_at": "2026-12-01T03:06:24+00:00",
+            "jobs_collected": 42,
+            "boards_ok": 100,
+            "boards_missing": 2,
+            "boards_failed": 1,
+            "boards_skipped_deadline": 0,
+            "rate_limit_cooldowns": 0,
+            "failed_boards": ["workday:bad.wd1.myworkdayjobs.com/bad/Site (HTTP 403)"],
+        }
+    )
 
+    marker = {"value": "2026-12-01T03:06:24+00:00"}
+    scp_called = {"count": 0}
 
-def test_single_egress_flag_comes_from_the_environment(monkeypatch):
-    monkeypatch.delenv("WORKDAY_SINGLE_EGRESS", raising=False)
-    assert not parallel.workday_single_egress()
-    monkeypatch.setenv("WORKDAY_SINGLE_EGRESS", "1")
-    assert parallel.workday_single_egress()
-    monkeypatch.setenv("WORKDAY_SINGLE_EGRESS", "")
-    assert not parallel.workday_single_egress()
+    def fake_runner(cmd, **_kwargs):
+        if cmd[0] == "scp":
+            scp_called["count"] += 1
+            parallel.write_jobs(Path(cmd[-1]), [job("wd-1", "workday")])
+            return SimpleNamespace(stdout="")
+        remote_cmd = cmd[-1]
+        if "result.json" in remote_cmd:
+            return SimpleNamespace(stdout=csc_result)
+        if "last_fetched.txt" in remote_cmd and remote_cmd.startswith("cat"):
+            return SimpleNamespace(stdout=marker["value"] + "\n")
+        if "last_fetched.txt" in remote_cmd and remote_cmd.startswith("printf"):
+            marker["value"] = "2026-12-01T03:06:24+00:00"
+            return SimpleNamespace(stdout="")
+        raise AssertionError(f"unexpected command: {cmd}")
+
+    out_skip = tmp_path / "skip"
+    res_skip = parallel.fetch_workday_from_csc(out_skip, runner=fake_runner)
+    assert res_skip["name"] == "workday-csc"
+    assert res_skip["jobs"] == 0
+    assert res_skip["stats"] == {"workday_skipped_unchanged": 1}
+    assert scp_called["count"] == 0
+
+    marker["value"] = "2026-11-30T15:00:00+00:00"
+    out_new = tmp_path / "new"
+    res_new = parallel.fetch_workday_from_csc(out_new, runner=fake_runner)
+    assert res_new["name"] == "workday-csc"
+    assert res_new["jobs"] == 42
+    assert res_new["stats"]["boards_ok"] == 100
+    assert len(res_new["failures"]) == 1
+    assert scp_called["count"] == 1
+    assert marker["value"] == "2026-12-01T03:06:24+00:00"
+    assert [j.source_fingerprint for j in parallel.read_jobs(out_new / "jobs.jsonl.gz")] == ["wd-1"]
 
 
 def test_jobs_and_listings_round_trip(tmp_path: Path):

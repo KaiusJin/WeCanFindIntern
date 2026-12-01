@@ -4,20 +4,20 @@ name: Public job feed
 #   plan ─┬─ indeed ──────────────────────────────────────┐
 #         └─ linkedin × term × country ── linkedin-details ┤
 #   discover ─┬─ boards ──────────────────────────────────┼─ merge ─ simplify-gap-fill ─ publish
-#             └─ workday × pod slice ─────────────────────┘
+#             └─ workday (csc-fetch) ─────────────────────┘
 # publish = dedupe + persist → 4-month archive → R2 feed → ops report.
 # Every job after the collectors runs even when collectors failed; publish also
 # runs when simplify-gap-fill failed.
 # Collector shards hold no database or R2 secrets. Each runs on its own egress
-# IP, so LinkedIn rate limits apply per shard. Workday throttles runner IPs, so
-# when the CSC_SSH_* secrets are set, the workday shards and simplify-gap-fill
-# tunnel through the CSC server (.github/actions/csc-tunnel), one shard per pod,
-# at most three at a time (Workday also throttles the shared IP as a whole).
+# IP, so LinkedIn rate limits apply per shard. Workday (including SimplifyJobs
+# Workday gap-fill) runs independently on CSC (09:00 and 21:00 EST); this workflow
+# fetches the latest CSC output via SCP (skipping if unchanged since last run).
 # LinkedIn shards drop IDs seen in the last 24 h; linkedin-details retries the
 # JDs the shards could not fetch. A missing shard is a hard failure (red run); everything else is published.
 on:
   schedule:
-    - cron: '17 */12 * * *'
+    # 03:17 and 15:17 EST (08:17 and 20:17 UTC), ~6h after CSC's 09:00 and 21:00 EST runs.
+    - cron: '17 8,20 * * *'
   workflow_dispatch:
     inputs:
       validate_database_only:
@@ -129,9 +129,6 @@ jobs:
     if: ${{ !inputs.validate_database_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # With the CSC tunnel every Workday shard shares one IP: one shard per pod.
-      WORKDAY_SINGLE_EGRESS: ${{ secrets.CSC_SSH_HOST != '' && '1' || '' }}
     outputs:
       workday: ${{ steps.discover.outputs.workday }}
     steps:
@@ -287,22 +284,11 @@ jobs:
           if-no-files-found: error
 
   workday:
-    name: workday ${{ matrix.shard }}
+    name: workday csc-fetch
     needs: [plan, discover]
     if: ${{ needs.discover.outputs.workday != '[]' }}
     runs-on: ubuntu-latest
-    # Budget: ats.workday_single_egress_budget_seconds (90 min) via CSC,
-    # otherwise ats.workday_shard_budget_seconds (45 min).
-    timeout-minutes: 105
-    env:
-      CSC_SSH_HOST: ${{ secrets.CSC_SSH_HOST }}
-      WORKDAY_SINGLE_EGRESS: ${{ secrets.CSC_SSH_HOST != '' && '1' || '' }}
-    strategy:
-      fail-fast: false
-      # All shards share the CSC IP; six at once spent most of the run in 429 cooldowns.
-      max-parallel: 3
-      matrix:
-        include: ${{ fromJSON(needs.discover.outputs.workday) }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -315,29 +301,16 @@ jobs:
             pyproject.toml
             cloud/requirements.txt
       - run: python -m pip install -r cloud/requirements.txt
-      - uses: actions/download-artifact@v4
-        with:
-          name: plan
-          path: work/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: discover
-          path: work/discover
-      - name: Route traffic through the CSC tunnel
-        if: ${{ env.CSC_SSH_HOST != '' }}
-        uses: ./.github/actions/csc-tunnel
-        with:
-          host: ${{ secrets.CSC_SSH_HOST }}
-          user: ${{ secrets.CSC_SSH_USER }}
-          key: ${{ secrets.CSC_SSH_KEY }}
-          known-hosts: ${{ secrets.CSC_KNOWN_HOSTS }}
-      - run: python -m cloud.parallel collect workday ${{ matrix.shard }} --plan work/plan --discover work/discover --out out
+      - name: Fetch latest Workday output from CSC
         env:
-          HTTPS_PROXY: ${{ env.CSC_PROXY }}
-          HTTP_PROXY: ${{ env.CSC_PROXY }}
+          CSC_SSH_HOST: ${{ secrets.CSC_SSH_HOST }}
+          CSC_SSH_USER: ${{ secrets.CSC_SSH_USER }}
+          CSC_SSH_KEY: ${{ secrets.CSC_SSH_KEY }}
+          CSC_KNOWN_HOSTS: ${{ secrets.CSC_KNOWN_HOSTS }}
+        run: python -m cloud.parallel fetch-workday out
       - uses: actions/upload-artifact@v4
         with:
-          name: out-workday-${{ matrix.shard }}
+          name: out-workday-csc
           path: out
           retention-days: 3
           if-no-files-found: error
@@ -372,15 +345,12 @@ jobs:
           if-no-files-found: error
 
   simplify-gap-fill:
-    # SimplifyJobs coverage + gap-fill jobs with their JDs. If this job fails,
-    # publish still runs and records it as a soft failure.
+    # SimplifyJobs coverage + non-Workday gap-fill jobs with their JDs. If this job
+    # fails, publish still runs and records it as a soft failure.
     needs: merge
     if: ${{ always() && needs.merge.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # Workday JD pages are throttled on runner IPs too.
-      CSC_SSH_HOST: ${{ secrets.CSC_SSH_HOST }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -397,18 +367,7 @@ jobs:
         with:
           name: merged
           path: merged
-      - name: Route traffic through the CSC tunnel
-        if: ${{ env.CSC_SSH_HOST != '' }}
-        uses: ./.github/actions/csc-tunnel
-        with:
-          host: ${{ secrets.CSC_SSH_HOST }}
-          user: ${{ secrets.CSC_SSH_USER }}
-          key: ${{ secrets.CSC_SSH_KEY }}
-          known-hosts: ${{ secrets.CSC_KNOWN_HOSTS }}
       - run: python -m cloud.parallel gap-fill merged gapfill
-        env:
-          HTTPS_PROXY: ${{ env.CSC_PROXY }}
-          HTTP_PROXY: ${{ env.CSC_PROXY }}
       - uses: actions/upload-artifact@v4
         with:
           name: gapfill
