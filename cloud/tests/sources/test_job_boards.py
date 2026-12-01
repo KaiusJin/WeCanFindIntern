@@ -20,7 +20,6 @@ from cloud.sources.job_boards.providers import (
     fetch_ashby,
     fetch_greenhouse,
     fetch_lever,
-    fetch_workday,
 )
 from cloud.sources.job_boards.relevance import (
     countries_in,
@@ -80,7 +79,7 @@ def test_registry_round_trip_merges_case_insensitively(tmp_path: Path):
 def test_committed_registry_is_valid():
     boards = load_boards(DEFAULT_BOARDS_PATH)
     assert len(boards) > 100
-    assert {b.provider for b in boards} == {"greenhouse", "lever", "ashby", "workday"}
+    assert {b.provider for b in boards} == {"greenhouse", "lever", "ashby"}
 
 
 # ----------------------------------------------------------------------------- relevance
@@ -365,76 +364,15 @@ def test_registry_file_shape(tmp_path: Path):
     assert load_boards(path) == [Board("lever", "acme", None)]
 
 
-def test_workday_searches_pages_and_scopes_details():
-    api = "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External"
-
-    def search(body):
-        if body["searchText"] == "co-op":
-            return {"total": 0, "jobPostings": []}
-        page = [
-            {
-                "title": "Software Engineer Intern",
-                "externalPath": "/job/US-CA-Santa-Clara/SWE_R1",
-                "locationsText": "US, CA, Santa Clara",
-            },
-            {
-                "title": "GPU Compiler Intern",
-                "externalPath": "/job/China-Shanghai/GPU_R2",
-                "locationsText": "China, Shanghai",
-            },
-            {
-                "title": "International Tax Director",
-                "externalPath": "/job/US/Tax_R3",
-                "locationsText": "US, CA, Santa Clara",
-            },
-        ]
-        return {"total": 23, "jobPostings": page if body["offset"] == 0 else page[:1]}
-
-    get = FakeGet(
-        {
-            f"{api}/jobs": search,
-            f"{api}/job/US-CA-Santa-Clara/SWE_R1": {
-                "jobPostingInfo": {
-                    "title": "Software Engineer Intern",
-                    "jobReqId": "R1",
-                    "location": "US, CA, Santa Clara",
-                    "country": {"descriptor": "United States of America"},
-                    "startDate": "2026-11-02",
-                    "jobDescription": "<p>Kernels</p>",
-                    "externalUrl": "https://acme.wd5.myworkdayjobs.com/External/job/US-CA-Santa-Clara/SWE_R1",
-                }
-            },
-        }
-    )
-    result = fetch_workday(
-        Board("workday", "acme.wd5.myworkdayjobs.com/acme/External", "Acme"), get, Scope()
-    )
-    searches = [c for c in get.calls if c.endswith("/jobs")]
-    assert len(searches) == 3  # two pages of "intern" (total 23), one of "co-op"
-    assert not any("China" in c or "Tax" in c for c in get.calls)
-    assert [job.source_job_id for job in result.jobs] == ["acme:R1"]
-    job = result.jobs[0]
-    assert job.source == "workday"
-    assert job.company_name == "Acme"
-    assert job.location_text == "Santa Clara, CA, United States"
-    assert job.date_posted == date(2026, 11, 2)
-    assert job.description == "Kernels"
-
-
-def test_workday_missing_site():
-    board = Board("workday", "gone.wd1.myworkdayjobs.com/gone/External")
-    assert fetch_workday(board, FakeGet({}), Scope()).exists is False
-
-
 def test_rate_limit_never_fails_a_board_only_defers_it_to_the_deadline():
-    url = "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/External/jobs"
+    url = "https://boards-api.greenhouse.io/v1/boards/acme/jobs"
     now = [0.0]
 
     def sleep(seconds):
         now[0] += seconds
 
     result = collect_ats_jobs(
-        [Board("workday", "acme.wd3.myworkdayjobs.com/acme/External")],
+        [Board("greenhouse", "acme")],
         session_factory=lambda: FakeSession({url: [FakeResponse(429)]}),
         sleep=sleep,
         clock=lambda: now[0],
@@ -488,18 +426,6 @@ def test_retry_after_header_wins_over_the_ladder(monkeypatch):
     get, waits = _getter_with([limited, huge, FakeResponse(200, {})])
     assert get("u") == {}
     assert waits == [3, 60]  # honoured, capped at RETRY_AFTER_MAX_SECONDS
-
-
-def test_workday_pods_get_their_own_sequential_queue():
-    from cloud.sources.job_boards.collector import host_key
-
-    assert host_key(Board("workday", "acme.wd3.myworkdayjobs.com/acme/X")) == (
-        "workday:wd3.myworkdayjobs.com"
-    )
-    assert host_key(Board("workday", "wd5.myworkdaysite.com/nvidia/X")) == (
-        "workday:wd5.myworkdaysite.com"
-    )
-    assert host_key(Board("greenhouse", "stripe")) == "greenhouse"
 
 
 # ----------------------------------------------------------------------------- stapply + discovery

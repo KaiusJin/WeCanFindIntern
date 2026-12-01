@@ -31,9 +31,6 @@ TRANSIENT_BACKOFF_SECONDS = (2, 5, 15)
 # host wins over the ladder.
 COOLDOWN_LADDER_SECONDS = (5, 10, 20, 30)
 RETRY_AFTER_MAX_SECONDS = 60
-# Workday pods (wd1, wd3, wd5, ...) host many tenants and throttle per pod, so each
-# pod gets a single sequential worker; the JSON board APIs tolerate a few in parallel.
-WORKDAY_MIN_INTERVAL_SECONDS = 0.3
 
 
 class BoardFetchError(RuntimeError):
@@ -53,9 +50,6 @@ class AtsCollection:
 
 
 def host_key(board: Board) -> str:
-    if board.provider == "workday":
-        host = board.token.split("/", 1)[0]
-        return "workday:" + host.split(".", 1)[1] if host.count(".") > 2 else "workday:" + host
     return board.provider
 
 
@@ -165,6 +159,8 @@ def collect_ats_jobs(
     queues: dict[str, deque[Board]] = {}
     rng = random.Random(int(time.time() // 3600) if rotation_seed is None else rotation_seed)
     for board in sorted(boards):
+        if board.provider not in FETCHERS:
+            continue
         queues.setdefault(host_key(board), deque()).append(board)
     for queue in queues.values():
         queue.rotate(rng.randrange(len(queue)))
@@ -226,7 +222,7 @@ def collect_ats_jobs(
             sleep=sleep,
             clock=clock,
             deadline=deadline,
-            min_interval=WORKDAY_MIN_INTERVAL_SECONDS if key.startswith("workday:") else 0.0,
+            min_interval=0.0,
             stats=result.stats,
             stats_lock=lock,
         )
@@ -246,7 +242,7 @@ def collect_ats_jobs(
     workers = [
         (key, queue)
         for key, queue in queues.items()
-        for _ in range(1 if key.startswith("workday:") else max(1, concurrency))
+        for _ in range(max(1, concurrency))
     ]
     with ThreadPoolExecutor(max_workers=max(1, len(workers))) as pool:
         for future in [pool.submit(worker, key, queue) for key, queue in workers]:

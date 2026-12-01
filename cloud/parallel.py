@@ -36,9 +36,10 @@ import gzip
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
-import zlib
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,28 +49,12 @@ from cloud.config import DEFAULT_PLAN_PATH
 from cloud.console import log
 from cloud.planning.collection_catalog import expand_collection_catalog
 from cloud.planning.sweep import collection_hours_window
-from cloud.sources.job_boards.boards import Board, load_boards, save_boards
-from cloud.sources.job_boards.collector import host_key
+from cloud.sources.job_boards.boards import load_boards, save_boards
 from cloud.sources.job_boards.providers import Scope
 from cloud.sources.job_boards.simplify import SimplifyListing
 from cloud.sources.job_boards.stage import discover_boards, job_board_settings, poll_boards
 from cloud.sources.jobspy.stage import _record_score, collect_queries, hydrate_linkedin_descriptions
 from wecanfindintern.domain.normalized_job import NormalizedJob
-
-WORKDAY_SHARD_MIN_BOARDS = 80  # pods smaller than this share the "misc" shard
-# A pod throttles per client IP, so a large pod is split across several runners:
-# at ~3 s per board, 250 boards fit comfortably in one shard's 45-minute budget.
-WORKDAY_BOARDS_PER_SHARD = 250
-WORKDAY_MAX_SHARDS = 12
-
-
-def workday_single_egress() -> bool:
-    """True when every Workday shard leaves through one proxy IP (the CSC tunnel).
-
-    Workday throttles per pod and client IP, so slices of one pod would then
-    compete on the same IP: each pod gets one shard and a longer budget instead.
-    """
-    return os.getenv("WORKDAY_SINGLE_EGRESS", "") == "1"
 
 
 # --------------------------------------------------------------------------- artifacts
@@ -203,39 +188,6 @@ def plan(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
 # --------------------------------------------------------------------------- discover
 
 
-def _pod_slug(pod: str) -> str:
-    host = pod.split(":", 1)[1]
-    return slug(host.replace(".myworkdayjobs.com", "").replace(".myworkdaysite.com", "-site"))
-
-
-def workday_shards(boards: list[Board], *, split_pods: bool = True) -> list[dict[str, Any]]:
-    """Group Workday boards by pod; split big pods, and let small pods share ``misc``.
-
-    ``split_pods=False`` keeps each pod in one shard (single egress IP).
-    """
-    pods = Counter(host_key(board) for board in boards if board.provider == "workday")
-    shards: list[dict[str, Any]] = []
-    rest: list[str] = []
-    for pod, count in pods.most_common():
-        parts = max(1, -(-count // WORKDAY_BOARDS_PER_SHARD)) if split_pods else 1
-        if count < WORKDAY_SHARD_MIN_BOARDS or len(shards) + parts > WORKDAY_MAX_SHARDS - 1:
-            rest.append(pod)
-            continue
-        for index in range(parts):
-            suffix = f"-{index + 1}" if parts > 1 else ""
-            shards.append({"shard": _pod_slug(pod) + suffix, "pods": [pod], "part": [index, parts]})
-    if rest:
-        shards.append({"shard": "misc", "pods": sorted(rest), "part": [0, 1]})
-    return shards
-
-
-def in_part(board: Board, part: list[int]) -> bool:
-    """Stable assignment of a board to one of ``part[1]`` slices of its pod."""
-    index, parts = part
-    digest = zlib.crc32(board.token.casefold().encode())  # stable across processes
-    return digest % parts == index
-
-
 def _listing_to_dict(listing: SimplifyListing) -> dict[str, Any]:
     data = dataclasses.asdict(listing)
     data["countries"] = sorted(listing.countries)
@@ -265,7 +217,7 @@ def discover(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]
     save_boards(out / "boards.json", boards, note="Boards for this run (registry + discovery).")
     write_jobs(out / "stapply.jsonl.gz", stapply_jobs)
     write_json(out / "simplify.json", [_listing_to_dict(item) for item in listings])
-    shards = workday_shards(boards, split_pods=not workday_single_egress())
+    shards = [{"shard": "csc"}]
     data = {"stats": stats, "workday": shards, "seconds": round(time.monotonic() - started)}
     write_json(out / "discover.json", data)
     set_output("workday", shards)
@@ -366,34 +318,14 @@ def collect(
                 for key, value in detail_stats.items()
             }
         )
-    elif kind in {"boards", "workday"}:
+    elif kind == "boards":
         if discover_dir is None:
             raise ValueError("board shards need --discover")
         settings = job_board_settings(defaults)
         scope = Scope(include_new_grad=bool(settings["include_new_grad"]))
         boards = load_boards(discover_dir / "boards.json")
-        if kind == "boards":
-            selected_boards = [board for board in boards if board.provider != "workday"]
-            budget = float(settings.get("boards_budget_seconds", 900))
-        else:
-            spec = next(
-                item
-                for item in read_json(discover_dir / "discover.json")["workday"]
-                if item["shard"] == shard
-            )
-            pods = set(spec["pods"])
-            selected_boards = [
-                board
-                for board in boards
-                if board.provider == "workday"
-                and host_key(board) in pods
-                and in_part(board, spec.get("part", [0, 1]))
-            ]
-            budget = float(
-                settings.get("workday_single_egress_budget_seconds", 5400)
-                if workday_single_egress()
-                else settings.get("workday_shard_budget_seconds", 2700)
-            )
+        selected_boards = [board for board in boards if board.provider != "workday"]
+        budget = float(settings.get("boards_budget_seconds", 900))
         jobs, stats = asyncio.run(
             poll_boards(
                 selected_boards,
@@ -687,6 +619,121 @@ async def run_from_artifacts(root: Path, batch_size: int, config_path: Path = DE
         await database.close()
 
 
+# --------------------------------------------------------------------------- fetch-workday
+
+
+def fetch_workday_from_csc(
+    out: Path,
+    *,
+    remote_dir: str | None = None,
+    runner: Any = subprocess.run,
+) -> dict[str, Any]:
+    """Fetch the latest Workday output from CSC via SSH/SCP, skipping if unchanged.
+
+    Compares ``result.json['finished_at']`` against ``last_fetched.txt`` stored in
+    the same directory on CSC. Holds no database or R2 secrets.
+    """
+    host = os.environ["CSC_SSH_HOST"].strip()
+    user = os.environ["CSC_SSH_USER"].strip()
+    key = os.environ["CSC_SSH_KEY"]
+    known_hosts = os.environ["CSC_KNOWN_HOSTS"]
+    workday_dir = (
+        remote_dir or os.getenv("CSC_WORKDAY_DIR") or "~/intern-ingestion-pipeline/data/workday"
+    ).rstrip("/")
+
+    started = time.monotonic()
+    out.mkdir(parents=True, exist_ok=True)
+    target = f"{user}@{host}"
+
+    with tempfile.TemporaryDirectory(prefix="csc-ssh-") as tmpdir:
+        key_path = Path(tmpdir) / "id_key"
+        known_path = Path(tmpdir) / "known_hosts"
+        key_path.write_text(key if key.endswith("\n") else key + "\n", encoding="utf-8")
+        key_path.chmod(0o600)
+        known_path.write_text(
+            known_hosts if known_hosts.endswith("\n") else known_hosts + "\n", encoding="utf-8"
+        )
+        ssh_opts = [
+            "-i",
+            str(key_path),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=15",
+            "-o",
+            f"UserKnownHostsFile={known_path}",
+            "-o",
+            "StrictHostKeyChecking=yes",
+        ]
+
+        res_proc = runner(
+            ["ssh", *ssh_opts, target, f"cat {workday_dir}/result.json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        csc = json.loads(res_proc.stdout)
+        finished_at = str(csc.get("finished_at") or "").strip()
+        if not finished_at:
+            raise RuntimeError("CSC result.json is missing finished_at")
+
+        marker_proc = runner(
+            ["ssh", *ssh_opts, target, f"cat {workday_dir}/last_fetched.txt 2>/dev/null || true"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        last_fetched = marker_proc.stdout.strip()
+
+        if last_fetched == finished_at:
+            log(f"Workday unchanged ({finished_at}); skipping download.")
+            write_jobs(out / "jobs.jsonl.gz", [])
+            result: dict[str, Any] = {
+                "name": "workday-csc",
+                "kind": "workday",
+                "jobs": 0,
+                "seconds": round(time.monotonic() - started),
+                "budget_seconds": None,
+                "stats": {"workday_skipped_unchanged": 1},
+                "failures": [],
+            }
+            write_json(out / "result.json", result)
+            return result
+
+        runner(
+            ["scp", *ssh_opts, f"{target}:{workday_dir}/jobs.jsonl.gz", str(out / "jobs.jsonl.gz")],
+            check=True,
+        )
+        runner(
+            [
+                "ssh",
+                *ssh_opts,
+                target,
+                f"printf '%s\\n' '{finished_at}' > {workday_dir}/last_fetched.txt",
+            ],
+            check=True,
+        )
+        failures = [f"ATS board failed: {item}" for item in csc.get("failed_boards", [])]
+        result = {
+            "name": "workday-csc",
+            "kind": "workday",
+            "jobs": int(csc.get("jobs_collected", 0)),
+            "seconds": round(time.monotonic() - started),
+            "budget_seconds": None,
+            "stats": {
+                "boards_ok": int(csc.get("boards_ok", 0)),
+                "boards_missing": int(csc.get("boards_missing", 0)),
+                "boards_failed": int(csc.get("boards_failed", 0)),
+                "boards_skipped_deadline": int(csc.get("boards_skipped_deadline", 0)),
+                "rate_limited": int(csc.get("rate_limit_cooldowns", 0)),
+            },
+            "failures": failures,
+        }
+        write_json(out / "result.json", result)
+        log(f"Fetched Workday from CSC ({finished_at}): {result['jobs']} jobs.")
+        return result
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -695,6 +742,7 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("plan").add_argument("out", type=Path)
     sub.add_parser("discover").add_argument("out", type=Path)
+    sub.add_parser("fetch-workday").add_argument("out", type=Path)
     merge_parser = sub.add_parser("merge")
     merge_parser.add_argument("artifacts", type=Path)
     merge_parser.add_argument("out", type=Path)
@@ -703,7 +751,7 @@ def main(argv: list[str]) -> int:
     gap_parser.add_argument("out", type=Path)
     collect_parser = sub.add_parser("collect")
     collect_parser.add_argument(
-        "kind", choices=["indeed", "linkedin", "linkedin-details", "boards", "workday"]
+        "kind", choices=["indeed", "linkedin", "linkedin-details", "boards"]
     )
     collect_parser.add_argument("shard", nargs="?", default="")
     collect_parser.add_argument("--plan", type=Path, required=True)
@@ -717,6 +765,8 @@ def main(argv: list[str]) -> int:
         plan(args.out)
     elif args.command == "discover":
         discover(args.out)
+    elif args.command == "fetch-workday":
+        fetch_workday_from_csc(args.out)
     elif args.command == "merge":
         merge(args.artifacts, args.out)
     elif args.command == "gap-fill":
