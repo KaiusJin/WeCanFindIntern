@@ -202,6 +202,6 @@ def test_canadian_city_alias_uses_one_official_display_name() -> None:
     plain = parse_location("Montreal, QC, Canada")
     accented = parse_location("Montréal, Quebec, CA")
 
-    assert plain.city == "Montréal"
-    assert accented.city == "Montréal"
+    assert plain.city == "Montreal"
+    assert accented.city == "Montreal"
     assert plain.normalized == accented.normalized

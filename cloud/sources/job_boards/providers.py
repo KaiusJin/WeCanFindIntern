@@ -27,7 +27,6 @@ class HttpGet(Protocol):
 @dataclass
 class Scope:
     countries: frozenset[str] = frozenset({"US", "CA"})
-    include_new_grad: bool = False
     deadline: float | None = None  # clock() value; long boards stop early
     clock: Callable[[], float] = time.monotonic
 
@@ -65,21 +64,6 @@ def _date(value: Any) -> date | None:
         return None
 
 
-def _employment(kind: str, provider_value: str | None) -> list[str]:
-    value = (provider_value or "").replace("-", "").replace(" ", "").casefold()
-    mapped = {
-        "intern": "internship",
-        "internship": "internship",
-        "fulltime": "fulltime",
-        "parttime": "parttime",
-        "contract": "contract",
-        "temporary": "temporary",
-    }.get(value)
-    if kind == "internship":
-        return ["internship"]
-    return [mapped] if mapped else ["fulltime"]
-
-
 def _job(
     board: Board,
     *,
@@ -90,7 +74,6 @@ def _job(
     locations: list[str | None],
     hint_countries: set[str],
     kind: str,
-    employment: str | None,
     posted: Any,
     description: str | None,
     is_remote: bool | None,
@@ -114,7 +97,6 @@ def _job(
         company_name=company or board.company or board.token,
         location_text=pick_location(locations, countries),
         date_posted=_date(posted),
-        employment_types=_employment(kind, employment),
         is_remote=is_remote,
         description=description,
         raw={"ats_board": board.token, "ats_kind": kind, **raw},
@@ -134,7 +116,7 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
     listed = payload.get("jobs") or []
     jobs = []
     for item in listed:
-        kind = title_kind(item.get("title") or "", include_new_grad=scope.include_new_grad)
+        kind = title_kind(item.get("title") or "")
         if kind is None:
             continue
         offices = [o.get("location") or o.get("name") for o in item.get("offices") or []]
@@ -154,7 +136,6 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             locations=[location, *offices],
             hint_countries=hints,
             kind=kind,
-            employment=None,
             posted=item.get("first_published") or item.get("updated_at"),
             description=html_to_markdown(html.unescape(detail.get("content") or "")),
             is_remote="remote" in (location or "").casefold() or None,
@@ -181,7 +162,6 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
         commitment = categories.get("commitment")
         kind = title_kind(
             item.get("text") or "",
-            include_new_grad=scope.include_new_grad,
             intern_hint="intern" in (commitment or "").casefold(),
         )
         if kind is None:
@@ -203,7 +183,6 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             locations=locations,
             hint_countries={country} if country else set(),
             kind=kind,
-            employment=commitment,
             posted=item.get("createdAt"),
             description="\n\n".join(s.strip() for s in sections if s and s.strip()) or None,
             is_remote=(item.get("workplaceType") == "remote") or None,
@@ -242,7 +221,6 @@ def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             continue
         kind = title_kind(
             item.get("title") or "",
-            include_new_grad=scope.include_new_grad,
             intern_hint=item.get("employmentType") == "Intern",
         )
         if kind is None:
@@ -265,7 +243,6 @@ def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             locations=locations,
             hint_countries=hints,
             kind=kind,
-            employment=item.get("employmentType"),
             posted=item.get("publishedAt"),
             description=html_to_markdown(item.get("descriptionHtml"))
             or item.get("descriptionPlain"),

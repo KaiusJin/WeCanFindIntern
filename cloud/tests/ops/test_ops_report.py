@@ -99,7 +99,6 @@ def test_markdown_lists_sources_database_types_and_failures():
     assert "6000 live jobs (130 new, 900 updated, 40 archived this run, 300 in archive)" in text
     assert "| indeed | 2500 | 2500 | 12% |" in text
     assert "| indeed | 3000 | 2500 | 90 |" in text
-    assert "| co_op | 700 |" in text
     assert "| workday | 40 | 20 | 50% |" in text
     assert "LinkedInRateLimitException" in text
     assert "ops/logs/123-2.log" in text
@@ -108,7 +107,6 @@ def test_markdown_lists_sources_database_types_and_failures():
 def test_history_row_carries_database_types_and_links():
     row = history_row(REPORT)
     assert row["db_live"] == 6000 and row["db_new"] == 130 and row["db_closed"] == 25
-    assert row["types"] == {"internship": 5000, "co_op": 700, "new_grad": 300}
     assert row["sources"] == {"indeed": 2500}
     assert row["run_url"].endswith("/actions/runs/123")
     assert row["log_key"] == "ops/logs/123-2.log"
@@ -194,8 +192,7 @@ class FakeDb:
         ("j.created_at >= %s),", [(7, 30, 2)]),
         ("FROM job_sources s", [("indeed", 50, 40, 5), ("greenhouse", 45, 45, 2)]),
         ("unnest(j.job_subcategories)", [("backend", 20)]),
-        ("WHERE j.created_at >= %s GROUP BY", [("internship", 6), ("co_op", 1)]),
-        ("length(j.description)", [(3, 4, 20, 1, 2, 5)]),
+        ("length(j.description)", [(3, 4, 20, 1, 2)]),
         ("pg_total_relation_size", [("jobs", 50_000_000), ("job_sources", 9_000_000)]),
         ("pg_database_size", [(80_000_000,)]),
         ("to_regclass('jobs_archive')", [(True,)]),
@@ -236,7 +233,6 @@ def test_collect_db_stats_shapes_the_report():
         stats["jobs_closed_this_run"],
     ) == (7, 30, 2)
     assert stats["sources"]["indeed"] == {"live_jobs": 50, "seen_this_run": 40, "new_this_run": 5}
-    assert stats["breakdowns"]["new_by_opportunity_type"] == {"internship": 6, "co_op": 1}
     assert stats["breakdowns"]["subcategory_top"] == {"backend": 20}
     assert stats["quality"]["with_salary"] == 20
     assert stats["database_bytes"] == 80_000_000

@@ -32,7 +32,7 @@ def main() -> None:
     args = parser.parse_args()
 
     existing = load_boards(args.registry) if args.registry.exists() else []
-    snapshot = fetch_simplify(Scope(include_new_grad=True))
+    snapshot = fetch_simplify(Scope())
     merged = merge_boards(existing, snapshot.boards)
     save_boards(
         args.registry,

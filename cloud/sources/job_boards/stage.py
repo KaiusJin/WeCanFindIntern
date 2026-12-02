@@ -23,7 +23,6 @@ def job_board_settings(defaults: dict[str, Any]) -> dict[str, Any]:
         "enabled": True,
         "boards_path": "job_boards.json",
         "concurrency": 8,
-        "include_new_grad": False,
         "budget_seconds": 900,
         "stapply_enabled": True,
         "simplify_enabled": True,
@@ -52,8 +51,9 @@ class BoardDiscovery:
 async def discover_boards(
     config_path: Path, settings: dict[str, Any], scope: AtsScope
 ) -> BoardDiscovery:
-    """Committed registry + boards found in SimplifyJobs and Stapply, plus Stapply's jobs."""
-    boards = load_boards(config_path.parent / settings["boards_path"])
+    """Local fallback registry (if present) + boards found in SimplifyJobs and Stapply."""
+    boards_path = config_path.parent / settings["boards_path"]
+    boards = load_boards(boards_path) if boards_path.exists() else []
     stapply_jobs: list[NormalizedJob] = []
     stats: dict[str, int] = {}
     simplify_listings: list[SimplifyListing] = []
@@ -157,7 +157,7 @@ async def collect_job_boards(
     if not settings["enabled"]:
         log("ATS stage disabled")
         return [], {}, []
-    scope = AtsScope(include_new_grad=bool(settings["include_new_grad"]))
+    scope = AtsScope()
     found = await discover_boards(config_path, settings, scope)
     jobs, stats = await poll_boards(
         found.boards,

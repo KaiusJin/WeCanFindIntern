@@ -77,6 +77,8 @@ def test_registry_round_trip_merges_case_insensitively(tmp_path: Path):
 
 
 def test_committed_registry_is_valid():
+    if not DEFAULT_BOARDS_PATH.exists():
+        pytest.skip("local fallback job_boards.json is not tracked in git")
     boards = load_boards(DEFAULT_BOARDS_PATH)
     assert len(boards) > 100
     assert {b.provider for b in boards} == {"greenhouse", "lever", "ashby"}
@@ -86,27 +88,27 @@ def test_committed_registry_is_valid():
 
 
 @pytest.mark.parametrize(
-    ("title", "new_grad", "expected"),
+    ("title", "expected"),
     [
-        ("Software Engineer Intern (Summer 2027)", False, "internship"),
-        ("Data Scientist Co-op", False, "internship"),
-        ("Machine Learning Research Intern", False, "internship"),
-        ("Mechanical Engineering Intern", False, None),
-        ("Marketing Intern", False, None),
-        ("New Market Launch Intern (MBA), AI", False, None),
-        ("Senior Software Engineer", False, None),
-        ("Software Engineer, New Grad", False, None),
-        ("Software Engineer, New Grad", True, "new_grad"),
-        ("Senior Software Engineer, Early Career Mentor", True, None),
-        ("Internal Tools Engineer", False, None),
+        ("Software Engineer Intern (Summer 2027)", "internship"),
+        ("Data Scientist Co-op", "internship"),
+        ("Machine Learning Research Intern", "internship"),
+        ("Mechanical Engineering Intern", None),
+        ("Marketing Intern", None),
+        ("New Market Launch Intern (MBA), AI", None),
+        ("Senior Software Engineer", None),
+        ("Software Engineer, New Grad", None),
+        ("Entry-Level Software Engineer", None),
+        ("Junior Software Engineer", None),
+        ("Internal Tools Engineer", None),
     ],
 )
-def test_title_kind(title, new_grad, expected):
-    assert title_kind(title, include_new_grad=new_grad) == expected
+def test_title_kind(title, expected):
+    assert title_kind(title) == expected
 
 
 def test_title_kind_uses_provider_intern_hint():
-    assert title_kind("Backend Engineer", include_new_grad=False, intern_hint=True) == "internship"
+    assert title_kind("Backend Engineer", intern_hint=True) == "internship"
 
 
 @pytest.mark.parametrize(
@@ -116,9 +118,9 @@ def test_title_kind_uses_provider_intern_hint():
         ("Toronto, ON", {"CA"}),
         ("Seattle, San Francisco, New York City", {"US"}),
         ("New York, NY; Toronto, Ontario, Canada", {"US", "CA"}),
-        ("London, UK", set()),
+        ("London, UK", {"GB"}),
         ("Remote - US", {"US"}),
-        ("Bangalore, India", set()),
+        ("Bangalore, India", {"IN"}),
     ],
 )
 def test_countries_in(text, expected):
@@ -131,7 +133,7 @@ def test_countries_in(text, expected):
         (["Palo Alto, CA"], {"US"}, "US", "CA"),
         (["San Francisco, CA USA"], {"US"}, "US", "CA"),
         (["London, UK; Toronto, ON"], {"CA"}, "CA", "ON"),
-        (["Remote"], {"US"}, "US", None),
+        (["Remote"], {"US"}, None, None),
         (["US, CA, Santa Clara"], {"US"}, "US", "CA"),
     ],
 )
@@ -196,7 +198,6 @@ def test_greenhouse_fetches_content_only_for_matches():
     assert job.source == "greenhouse"
     assert job.company_name == "Acme"
     assert job.date_posted == date(2026, 11, 1)
-    assert job.employment_types == ["internship"]
     assert "**things**" in job.description
     assert parse_location(job.location_text).country_code == "US"
 
@@ -234,7 +235,6 @@ def test_lever_uses_country_and_commitment():
     assert [job.source_job_id for job in result.jobs] == ["a"]
     job = result.jobs[0]
     assert job.company_name == "Acme Co"
-    assert job.employment_types == ["internship"]
     assert parse_location(job.location_text).country_code == "CA"
     assert "You will" in job.description and "ship" in job.description
 

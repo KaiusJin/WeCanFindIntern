@@ -56,10 +56,6 @@ _INTERN_SQL = (
     r"\b(intern|interns|internship|co-?op|coop|student|fellows?|fellowship|residency|"
     r"resident|apprentice|trainee|placement)\b"
 )
-_NEW_GRAD_SQL = (
-    r"new[- ]?grad|new graduate|university grad|recent grad|early[- ]career|entry[- ]level|"
-    r"junior|campus"
-)
 
 
 @dataclass
@@ -70,7 +66,6 @@ class StapplyCollection:
 
 
 def stapply_query(scope: Scope, source: str = STAPPLY_PARQUET) -> tuple[str, list[Any]]:
-    pattern = _INTERN_SQL + (f"|{_NEW_GRAD_SQL}" if scope.include_new_grad else "")
     countries = sorted(scope.countries)
     placeholders = ", ".join("?" for _ in countries)
     sql = (
@@ -78,7 +73,7 @@ def stapply_query(scope: Scope, source: str = STAPPLY_PARQUET) -> tuple[str, lis
         f"WHERE country_iso IN ({placeholders}) AND NOT coalesce(is_stale, false) "
         "AND regexp_matches(lower(title), ?)"
     )
-    return sql, [source, *countries, pattern]
+    return sql, [source, *countries, _INTERN_SQL]
 
 
 def fetch_stapply_rows(scope: Scope, source: str = STAPPLY_PARQUET) -> list[dict[str, Any]]:
@@ -93,17 +88,6 @@ def fetch_stapply_rows(scope: Scope, source: str = STAPPLY_PARQUET) -> list[dict
         return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
     finally:
         connection.close()
-
-
-def _employment(kind: str, value: Any) -> list[str]:
-    if kind == "internship":
-        return ["internship"]
-    text = str(value or "").replace("_", "").replace("-", "").replace(" ", "").casefold()
-    return [
-        {"parttime": "parttime", "contract": "contract", "temporary": "temporary"}.get(
-            text, "fulltime"
-        )
-    ]
 
 
 def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollection:
@@ -121,7 +105,7 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             result.stats["self_polled_rows"] += 1
             continue
         title = str(row.get("title") or "").strip()
-        kind = title_kind(title, include_new_grad=scope.include_new_grad)
+        kind = title_kind(title)
         if kind is None:
             result.stats["rejected_title"] += 1
             continue
@@ -149,7 +133,6 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             company_name=(str(row.get("company")).strip() or None) if row.get("company") else None,
             location_text=pick_location(str(location or "").split(";"), countries),
             date_posted=_date(row.get("posted_at")),
-            employment_types=_employment(kind, row.get("employment_type")),
             is_remote=bool(row.get("is_remote")) or None,
             description=description or None,
             raw={

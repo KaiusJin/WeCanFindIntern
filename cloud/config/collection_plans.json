@@ -62,7 +62,6 @@
       "enabled": true,
       "boards_path": "job_boards.json",
       "concurrency": 4,
-      "include_new_grad": false,
       "budget_seconds": 2400,
       "boards_budget_seconds": 900,
       "simplify_detail_budget_seconds": 600,

@@ -30,3 +30,6 @@ data/raw/*
 
 # Local planning notes (not tracked)
 plan/
+
+# Local fallback ATS board registry (discovered at runtime)
+cloud/config/job_boards.json

@@ -3,7 +3,7 @@
 These boards publish unauthenticated JSON for every open posting of one company,
 so one request per board replaces keyword searches and has no meaningful rate
 limit. The board registry says which companies to poll; ``relevance`` keeps only
-US/Canada computer-science internships (optionally new-grad roles).
+US/Canada computer-science internships.
 """
 
 from cloud.sources.job_boards.boards import Board, board_from_url, load_boards

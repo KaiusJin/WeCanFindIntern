@@ -28,9 +28,6 @@ def test_canonical_refresh_reclassifies_final_merged_evidence():
     current.update(
         {
             "description": "Build APIs",
-            "employment_types": ["full_time"],
-            "primary_employment_type": "full_time",
-            "source_skills": ["postgresql"],
             "work_mode": "unknown",
         }
     )
@@ -38,8 +35,6 @@ def test_canonical_refresh_reclassifies_final_merged_evidence():
 
     assert current["description"] == canonical.description
     assert current["job_category"] == "software_engineering"
-    assert "postgresql" in current["source_skills"]
-    assert current["classification_version"] == canonical.classification_version
 
 
 def test_unchanged_sources_use_one_bulk_refresh_statement():

@@ -288,17 +288,10 @@ def normalize_record(record: dict[str, Any]) -> NormalizedJob:
         company_name=optional_text(record.get("company")),
         location_text=optional_text(record.get("location")),
         date_posted=optional_date(record.get("date_posted")),
-        employment_types=split_multi_value(record.get("job_type")),
         is_remote=optional_bool(record.get("is_remote")),
-        job_function=optional_text(record.get("job_function")),
         description=optional_text(record.get("description")),
-        contact_emails=split_multi_value(record.get("emails")),
         salary=salary,
         company=CompanyDetails(
-            industry=optional_text(record.get("company_industry")),
-            url=optional_text(record.get("company_url")),
-            direct_url=optional_text(record.get("company_url_direct")),
-            logo_url=optional_text(record.get("company_logo")),
             addresses=optional_text(record.get("company_addresses")),
             employee_count_label=optional_text(record.get("company_num_employees")),
             revenue_label=optional_text(record.get("company_revenue")),
@@ -306,8 +299,6 @@ def normalize_record(record: dict[str, Any]) -> NormalizedJob:
             rating=optional_float(record.get("company_rating")),
             reviews_count=optional_int(record.get("company_reviews_count")),
         ),
-        source_skills=split_multi_value(record.get("skills")),
-        vacancy_count=optional_int(record.get("vacancy_count")),
         work_from_home_type=optional_text(record.get("work_from_home_type")),
         raw=record,
     )
@@ -316,12 +307,7 @@ def normalize_record(record: dict[str, Any]) -> NormalizedJob:
 LINKEDIN_DETAIL_FIELDS: tuple[str, ...] = (
     "description",
     "job_level",
-    "company_industry",
-    "job_type",
     "job_url_direct",
-    "company_logo",
-    "job_function",
-    "emails",
 )
 
 

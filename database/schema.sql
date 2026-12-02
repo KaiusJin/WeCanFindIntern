@@ -13,13 +13,13 @@ CREATE FUNCTION public.enqueue_recommendation_document() RETURNS trigger
 BEGIN
     IF NEW.status = 1 THEN
         INSERT INTO recommendation_index_queue (public_job_id,queued_at,attempts,last_error)
-        VALUES (NEW.public_id,now(),0,NULL)
+        VALUES (NEW.job_id,now(),0,NULL)
         ON CONFLICT (public_job_id) DO UPDATE SET
             queued_at=EXCLUDED.queued_at,attempts=0,last_error=NULL;
     ELSE
-        DELETE FROM recommendation_index_queue WHERE public_job_id=NEW.public_id;
+        DELETE FROM recommendation_index_queue WHERE public_job_id=NEW.job_id;
         DELETE FROM recommendation_documents
-        WHERE source='public' AND public_job_id=NEW.public_id;
+        WHERE source='public' AND public_job_id=NEW.job_id;
     END IF;
     RETURN NEW;
 END $$;
@@ -388,7 +388,6 @@ CREATE TABLE public.job_sources (
     last_payload_hash bytea NOT NULL,
     first_seen_at timestamp with time zone NOT NULL,
     last_seen_at timestamp with time zone NOT NULL,
-    last_scraped_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     details_fetched_at timestamp with time zone,
@@ -427,25 +426,19 @@ ALTER TABLE public.job_status_history ALTER COLUMN id ADD GENERATED ALWAYS AS ID
 
 CREATE TABLE public.jobs (
     id bigint NOT NULL,
-    public_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    job_id uuid DEFAULT gen_random_uuid() NOT NULL,
     title text NOT NULL,
     title_normalized text NOT NULL,
     company_name text,
     company_normalized text DEFAULT ''::text NOT NULL,
-    company_industry text,
-    company_website_url text,
-    company_logo_url text,
     location_text text,
     city text,
     region_code text,
     country_code character(2),
     location_normalized text DEFAULT ''::text NOT NULL,
     work_mode text DEFAULT 'unknown'::text NOT NULL,
-    employment_types text[] DEFAULT '{}'::text[] NOT NULL,
-    primary_employment_type text,
     date_posted date,
     published_sort_at timestamp with time zone NOT NULL,
-    job_function text,
     description text,
     description_hash bytea,
     salary_interval text,
@@ -453,27 +446,19 @@ CREATE TABLE public.jobs (
     salary_max numeric(14,2),
     salary_currency character(3),
     salary_source text,
-    source_skills text[] DEFAULT '{}'::text[] NOT NULL,
-    contact_emails text[] DEFAULT '{}'::text[] NOT NULL,
-    vacancy_count integer,
     dedupe_block_key bytea NOT NULL,
     status smallint DEFAULT 1 NOT NULL,
     source_count integer DEFAULT 0 NOT NULL,
     first_seen_at timestamp with time zone NOT NULL,
     last_seen_at timestamp with time zone NOT NULL,
-    last_verified_at timestamp with time zone NOT NULL,
     closed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    opportunity_type text DEFAULT 'unknown'::text NOT NULL,
-    schedule_types text[] DEFAULT '{}'::text[] NOT NULL,
-    primary_schedule_type text DEFAULT 'unknown'::text NOT NULL,
     job_category text DEFAULT 'other'::text NOT NULL,
     job_subcategories text[] DEFAULT '{}'::text[] NOT NULL,
     skill_tags text[] DEFAULT '{}'::text[] NOT NULL,
     requirement_tags text[] DEFAULT '{}'::text[] NOT NULL,
     display_tags text[] DEFAULT '{}'::text[] NOT NULL,
-    classification_version smallint DEFAULT 0 NOT NULL,
     salary_annual_min numeric(14,2),
     salary_annual_max numeric(14,2),
     region_name text,
@@ -481,31 +466,16 @@ CREATE TABLE public.jobs (
     country_name text,
     recruiting_season text,
     recruiting_year smallint,
-    recruiting_term_source text,
-    recruiting_term_evidence text,
-    recruiting_term_input_hash bytea,
-    recruiting_term_checked_at timestamp with time zone,
-    recruiting_term_model text,
-    search_document tsvector GENERATED ALWAYS AS ((((setweight(to_tsvector('simple'::regconfig, COALESCE(title, ''::text)), 'A'::"char") || setweight(to_tsvector('simple'::regconfig, COALESCE(company_name, ''::text)), 'A'::"char")) || setweight(to_tsvector('simple'::regconfig, COALESCE(location_text, ''::text)), 'B'::"char")) || setweight(to_tsvector('simple'::regconfig, public.immutable_text_array_join(skill_tags)), 'B'::"char"))) STORED,
-    salary_enrichment_input_hash bytea,
-    salary_enrichment_status text,
-    salary_enrichment_checked_at timestamp with time zone,
-    salary_enrichment_model text,
-    cloud_id uuid,
     CONSTRAINT jobs_annual_salary_order_chk CHECK (((salary_annual_min IS NULL) OR (salary_annual_max IS NULL) OR (salary_annual_min <= salary_annual_max))),
     CONSTRAINT jobs_job_category_chk CHECK ((job_category = ANY (ARRAY['software_engineering'::text, 'data_ai'::text, 'cybersecurity'::text, 'cloud_devops'::text, 'qa_testing'::text, 'product_design'::text, 'product_management'::text, 'it_support'::text, 'hardware_embedded'::text, 'research'::text, 'business_operations'::text, 'finance'::text, 'marketing_sales'::text, 'human_resources'::text, 'healthcare'::text, 'education'::text, 'skilled_trades'::text, 'engineering'::text, 'architecture_planning'::text, 'legal'::text, 'customer_service'::text, 'supply_chain'::text, 'administrative'::text, 'other'::text]))),
-    CONSTRAINT jobs_opportunity_type_chk CHECK ((opportunity_type = ANY (ARRAY['internship'::text, 'co_op'::text, 'new_grad'::text, 'apprenticeship'::text, 'regular'::text, 'contract'::text, 'temporary'::text, 'seasonal'::text, 'unknown'::text]))),
-    CONSTRAINT jobs_primary_schedule_type_chk CHECK ((primary_schedule_type = ANY (ARRAY['full_time'::text, 'part_time'::text, 'flexible'::text, 'unknown'::text]))),
     CONSTRAINT jobs_recruiting_season_chk CHECK (((recruiting_season IS NULL) OR (recruiting_season = ANY (ARRAY['winter'::text, 'spring'::text, 'summer'::text, 'fall'::text])))),
     CONSTRAINT jobs_recruiting_year_chk CHECK (((recruiting_year IS NULL) OR ((recruiting_year >= 2020) AND (recruiting_year <= 2099)))),
     CONSTRAINT jobs_region_type_chk CHECK (((region_type IS NULL) OR (region_type = ANY (ARRAY['province'::text, 'territory'::text, 'state'::text, 'region'::text])))),
     CONSTRAINT jobs_salary_annual_amount_chk CHECK ((((salary_annual_min IS NULL) OR ((salary_annual_min >= (0)::numeric) AND (salary_annual_min <= (2000000)::numeric))) AND ((salary_annual_max IS NULL) OR ((salary_annual_max >= (0)::numeric) AND (salary_annual_max <= (2000000)::numeric))))),
-    CONSTRAINT jobs_salary_enrichment_status_chk CHECK (((salary_enrichment_status IS NULL) OR (salary_enrichment_status = ANY (ARRAY['complete'::text, 'not_found'::text, 'error'::text])))),
     CONSTRAINT jobs_salary_interval_amount_chk CHECK (((salary_interval IS NULL) OR ((salary_interval = 'hourly'::text) AND ((salary_min IS NULL) OR ((salary_min >= (5)::numeric) AND (salary_min <= (500)::numeric))) AND ((salary_max IS NULL) OR ((salary_max >= (5)::numeric) AND (salary_max <= (500)::numeric)))) OR ((salary_interval = 'daily'::text) AND ((salary_min IS NULL) OR ((salary_min >= (40)::numeric) AND (salary_min <= (5000)::numeric))) AND ((salary_max IS NULL) OR ((salary_max >= (40)::numeric) AND (salary_max <= (5000)::numeric)))) OR ((salary_interval = 'weekly'::text) AND ((salary_min IS NULL) OR ((salary_min >= (100)::numeric) AND (salary_min <= (25000)::numeric))) AND ((salary_max IS NULL) OR ((salary_max >= (100)::numeric) AND (salary_max <= (25000)::numeric)))) OR ((salary_interval = 'monthly'::text) AND ((salary_min IS NULL) OR ((salary_min >= (500)::numeric) AND (salary_min <= (100000)::numeric))) AND ((salary_max IS NULL) OR ((salary_max >= (500)::numeric) AND (salary_max <= (100000)::numeric)))) OR ((salary_interval = 'yearly'::text) AND ((salary_min IS NULL) OR ((salary_min >= (5000)::numeric) AND (salary_min <= (2000000)::numeric))) AND ((salary_max IS NULL) OR ((salary_max >= (5000)::numeric) AND (salary_max <= (2000000)::numeric)))))),
     CONSTRAINT jobs_salary_order_chk CHECK (((salary_min IS NULL) OR (salary_max IS NULL) OR (salary_min <= salary_max))),
     CONSTRAINT jobs_source_count_chk CHECK ((source_count >= 0)),
     CONSTRAINT jobs_status_chk CHECK (((status >= 1) AND (status <= 4))),
-    CONSTRAINT jobs_vacancy_count_chk CHECK (((vacancy_count IS NULL) OR (vacancy_count >= 0))),
     CONSTRAINT jobs_work_mode_chk CHECK ((work_mode = ANY (ARRAY['onsite'::text, 'hybrid'::text, 'remote'::text, 'unknown'::text])))
 );
 
@@ -994,13 +964,10 @@ ALTER TABLE ONLY public.job_status_history
     ADD CONSTRAINT job_status_history_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.jobs
-    ADD CONSTRAINT jobs_cloud_id_key UNIQUE (cloud_id);
-
-ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.jobs
-    ADD CONSTRAINT jobs_public_id_key UNIQUE (public_id);
+    ADD CONSTRAINT jobs_job_id_key UNIQUE (job_id);
 
 ALTER TABLE ONLY public.llm_cache
     ADD CONSTRAINT llm_cache_pkey PRIMARY KEY (cache_key);
@@ -1138,23 +1105,15 @@ CREATE INDEX idx_jobs_active_country_region_feed ON public.jobs USING btree (cou
 
 CREATE INDEX idx_jobs_active_dedupe_block ON public.jobs USING btree (dedupe_block_key, date_posted DESC, id DESC) WHERE (status = 1);
 
-CREATE INDEX idx_jobs_active_employment_feed ON public.jobs USING btree (primary_employment_type, published_sort_at DESC, id DESC) WHERE (status = 1);
-
 CREATE INDEX idx_jobs_active_feed ON public.jobs USING btree (published_sort_at DESC, id DESC) WHERE (status = 1);
 
 CREATE INDEX idx_jobs_active_location_hierarchy_feed ON public.jobs USING btree (country_code, region_code, city, published_sort_at DESC, id DESC) WHERE (status = 1);
-
-CREATE INDEX idx_jobs_active_opportunity_feed ON public.jobs USING btree (opportunity_type, published_sort_at DESC, id DESC) WHERE (status = 1);
 
 CREATE INDEX idx_jobs_active_posted ON public.jobs USING btree (date_posted DESC, id DESC) WHERE ((status = 1) AND (date_posted IS NOT NULL));
 
 CREATE INDEX idx_jobs_active_recruiting_term ON public.jobs USING btree (recruiting_year, recruiting_season, published_sort_at DESC, id DESC) WHERE ((status = 1) AND (recruiting_season IS NOT NULL));
 
 CREATE INDEX idx_jobs_active_salary ON public.jobs USING btree (salary_currency, salary_max, published_sort_at DESC, id DESC) WHERE ((status = 1) AND (salary_max IS NOT NULL));
-
-CREATE INDEX idx_jobs_active_schedule_feed ON public.jobs USING btree (primary_schedule_type, published_sort_at DESC, id DESC) WHERE (status = 1);
-
-CREATE INDEX idx_jobs_active_search ON public.jobs USING gin (search_document) WHERE (status = 1);
 
 CREATE INDEX idx_jobs_active_skill_tags ON public.jobs USING gin (skill_tags) WHERE (status = 1);
 
@@ -1246,7 +1205,7 @@ ALTER INDEX public.idx_raw_snapshots_source_time ATTACH PARTITION public.raw_job
 
 ALTER INDEX public.idx_raw_snapshots_scraped_brin ATTACH PARTITION public.raw_job_snapshots_default_scraped_at_idx;
 
-CREATE TRIGGER trg_jobs_recommendation_queue AFTER INSERT OR UPDATE OF title, company_name, location_text, work_mode, opportunity_type, job_category, job_function, skill_tags, requirement_tags, date_posted, description, status ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.enqueue_recommendation_document();
+CREATE TRIGGER trg_jobs_recommendation_queue AFTER INSERT OR UPDATE OF title, company_name, location_text, work_mode, job_category, skill_tags, requirement_tags, date_posted, description, status ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.enqueue_recommendation_document();
 
 ALTER TABLE ONLY public.agent_approvals
     ADD CONSTRAINT agent_approvals_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.agent_sessions(id) ON DELETE CASCADE;
@@ -1273,7 +1232,7 @@ ALTER TABLE ONLY public.application_tracker_events
     ADD CONSTRAINT application_tracker_events_application_id_fkey FOREIGN KEY (application_id) REFERENCES public.application_tracker(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.application_tracker
-    ADD CONSTRAINT application_tracker_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(public_id) ON DELETE SET NULL;
+    ADD CONSTRAINT application_tracker_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(job_id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.dedupe_decisions
     ADD CONSTRAINT dedupe_decisions_compared_job_id_fkey FOREIGN KEY (compared_job_id) REFERENCES public.jobs(id) ON DELETE SET NULL;
@@ -1333,10 +1292,10 @@ ALTER TABLE ONLY public.recommendation_chunks
     ADD CONSTRAINT recommendation_chunks_document_id_fkey FOREIGN KEY (document_id) REFERENCES public.recommendation_documents(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.recommendation_documents
-    ADD CONSTRAINT recommendation_documents_public_job_id_fkey FOREIGN KEY (public_job_id) REFERENCES public.jobs(public_id) ON DELETE CASCADE;
+    ADD CONSTRAINT recommendation_documents_public_job_id_fkey FOREIGN KEY (public_job_id) REFERENCES public.jobs(job_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.recommendation_index_queue
-    ADD CONSTRAINT recommendation_index_queue_public_job_id_fkey FOREIGN KEY (public_job_id) REFERENCES public.jobs(public_id) ON DELETE CASCADE;
+    ADD CONSTRAINT recommendation_index_queue_public_job_id_fkey FOREIGN KEY (public_job_id) REFERENCES public.jobs(job_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.recruiting_term_generations
     ADD CONSTRAINT recruiting_term_generations_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(id) ON DELETE CASCADE;

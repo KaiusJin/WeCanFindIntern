@@ -34,7 +34,7 @@ def test_description_salary_always_uses_internal_extraction_pipeline() -> None:
     assert salary is None
 
 
-def test_salary_enrichment_caches_definitive_misses(monkeypatch) -> None:
+def test_salary_enrichment_counts_definitive_misses_without_writes() -> None:
     candidates = [
         SalaryEnrichmentCandidate(
             job_id=1,
@@ -43,8 +43,6 @@ def test_salary_enrichment_caches_definitive_misses(monkeypatch) -> None:
             description_hash="11" * 32,
             country_code="CA",
             source_fingerprints=["aa" * 32],
-            checked_description_hash=None,
-            enrichment_status=None,
         ),
         SalaryEnrichmentCandidate(
             job_id=2,
@@ -53,24 +51,15 @@ def test_salary_enrichment_caches_definitive_misses(monkeypatch) -> None:
             description_hash="22" * 32,
             country_code="US",
             source_fingerprints=["bb" * 32],
-            checked_description_hash=None,
-            enrichment_status=None,
         ),
     ]
 
     class FakeRepository:
-        def __init__(self):
-            self.checks = []
-
         async def salary_enrichment_candidates(self, _fingerprints):
             return list(candidates)
 
         async def persist_enriched_salary(self, **_kwargs):
             raise AssertionError("no salary should be persisted")
-
-        async def persist_enrichment_check(self, **kwargs):
-            self.checks.append(kwargs)
-            return True
 
     repository = FakeRepository()
     stats = asyncio.run(
@@ -82,7 +71,4 @@ def test_salary_enrichment_caches_definitive_misses(monkeypatch) -> None:
 
     assert stats.regex == 0
     assert stats.not_found == 2
-    assert [(check["job_id"], check["status"]) for check in repository.checks] == [
-        (1, "not_found"),
-        (2, "not_found"),
-    ]
+    assert stats.failed == 0
