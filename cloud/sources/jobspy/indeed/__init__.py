@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Tuple
 
 from cloud.sources.jobspy.indeed.constant import job_search_query, api_headers
-from cloud.sources.jobspy.indeed.util import is_job_remote, get_compensation, get_job_type
+from cloud.sources.jobspy.indeed.util import get_compensation, get_job_type
 from cloud.sources.jobspy.shared.model import (
     Scraper,
     ScraperInput,
@@ -236,7 +236,6 @@ class Indeed(Scraper):
                 job["recruit"].get("viewJobUrl") if job.get("recruit") else None
             ),
             emails=extract_emails_from_text(description) if description else None,
-            is_remote=is_job_remote(job, description),
             company_addresses=(
                 employer_details["addresses"][0]
                 if employer_details.get("addresses")

@@ -13,7 +13,6 @@ from cloud.sources.jobspy.shared.exception import LinkedInException, LinkedInRat
 from cloud.sources.jobspy.linkedin.constant import headers
 from cloud.sources.jobspy.linkedin.request import request_gate
 from cloud.sources.jobspy.linkedin.util import (
-    is_job_remote,
     job_type_code,
     parse_job_type,
     parse_job_level,
@@ -220,7 +219,6 @@ class LinkedIn(Scraper):
         if full_descr:
             job_details = self._get_job_details(job_id)
             description = job_details.get("description")
-        is_remote = is_job_remote(title, description, location)
 
         return JobPost(
             id=f"li-{job_id}",
@@ -228,7 +226,6 @@ class LinkedIn(Scraper):
             company_name=company,
             company_url=company_url,
             location=location,
-            is_remote=is_remote,
             date_posted=date_posted,
             job_url=f"{self.base_url}/jobs/view/{job_id}",
             compensation=compensation,

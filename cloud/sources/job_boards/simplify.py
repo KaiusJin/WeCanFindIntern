@@ -30,7 +30,7 @@ from cloud.sources.job_boards.boards import (
 from cloud.sources.job_boards.providers import Scope
 from cloud.sources.job_boards.relevance import (
     countries_in,
-    pick_location,
+    pick_parsed_location,
     title_kind,
 )
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
@@ -272,6 +272,7 @@ def gap_fill_jobs(
     for listing in listings:
         if listing in index:
             continue
+        parsed_location = pick_parsed_location(listing.locations, listing.countries)
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(
                 "simplify", listing.listing_id, listing.url
@@ -282,15 +283,10 @@ def gap_fill_jobs(
             direct_url=listing.url,
             title=listing.title,
             company_name=listing.company or None,
-            location_text=pick_location(listing.locations, listing.countries),
+            location=parsed_location,
             date_posted=_posted(listing.date_posted),
-            raw={
-                "via": "simplify",
-                "list": listing.list_name,
-                "category": listing.category,
-                "platform": listing.platform,
-                "ats_kind": listing.kind,
-            },
+            is_remote=parsed_location.normalized == "remote",
+            raw={"via": "simplify"},
         )
         jobs[job.source_fingerprint] = job
     return sorted(jobs.values(), key=lambda job: job.source_fingerprint)

@@ -199,7 +199,7 @@ def test_greenhouse_fetches_content_only_for_matches():
     assert job.company_name == "Acme"
     assert job.date_posted == date(2026, 11, 1)
     assert "**things**" in job.description
-    assert parse_location(job.location_text).country_code == "US"
+    assert job.location.country_code == "US"
 
 
 def test_greenhouse_missing_board():
@@ -235,7 +235,7 @@ def test_lever_uses_country_and_commitment():
     assert [job.source_job_id for job in result.jobs] == ["a"]
     job = result.jobs[0]
     assert job.company_name == "Acme Co"
-    assert parse_location(job.location_text).country_code == "CA"
+    assert job.location.country_code == "CA"
     assert "You will" in job.description and "ship" in job.description
 
 
@@ -281,7 +281,11 @@ def test_ashby_secondary_location_and_unlisted():
     )
     result = fetch_ashby(Board("ashby", "acme", "Acme"), get, Scope())
     assert [job.source_job_id for job in result.jobs] == ["x"]
-    assert result.jobs[0].location_text == "Toronto, Ontario, Canada"
+    assert (
+        result.jobs[0].location.city,
+        result.jobs[0].location.region_code,
+        result.jobs[0].location.country_code,
+    ) == ("Toronto", "ON", "CA")
     assert result.jobs[0].description == "Pipelines"
 
 
@@ -478,7 +482,7 @@ def test_stapply_rows_backfill_other_sources_and_discover_self_polled_boards():
     job = result.jobs[0]
     assert job.description == "Build"
     assert job.date_posted == date(2026, 11, 1)
-    assert parse_location(job.location_text).country_code == "US"
+    assert job.location.country_code == "US"
     assert [(b.provider, b.token) for b in result.boards] == [("greenhouse", "waymo")]
     assert result.stats["rejected_title"] == 1
     assert result.stats["rejected_location"] == 1
@@ -618,7 +622,7 @@ def test_simplify_coverage_and_gap_fill():
     assert report["missed_sample"][0]["company"] == "Bolt"
     fill = gap_fill_jobs(listings, collected)
     assert [(job.source, job.source_job_id) for job in fill] == [("simplify", "b")]
-    assert parse_location(fill[0].location_text).country_code == "CA"
+    assert fill[0].location.country_code == "CA"
 
 
 def test_simplify_matches_by_company_and_title_when_ids_differ():

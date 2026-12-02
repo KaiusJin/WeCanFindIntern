@@ -8,17 +8,13 @@ def test_canadian_city_full_form():
     location = parse_location("Toronto, Ontario, Canada")
     assert location.city == "Toronto"
     assert location.region_code == "ON"
-    assert location.region_name == "Ontario"
-    assert location.region_type == "province"
     assert location.country_code == "CA"
-    assert location.country_name == "Canada"
 
 
 def test_canadian_city_code_form():
     location = parse_location("Toronto, ON, CA")
     assert location.city == "Toronto"
     assert location.region_code == "ON"
-    assert location.region_name == "Ontario"
     assert location.country_code == "CA"
 
 
@@ -32,16 +28,13 @@ def test_us_city_without_country():
     location = parse_location("New York, NY")
     assert location.city == "New York City"
     assert location.region_code == "NY"
-    assert location.region_name == "New York"
     assert location.country_code == "US"
-    assert location.country_name == "United States"
 
 
 def test_remote_with_country_normalizes_to_remote():
     location = parse_location("Remote, US")
     assert location.city is None
     assert location.region_code is None
-    assert location.region_name is None
     assert location.country_code is None
     assert location.normalized == "remote"
 
@@ -58,7 +51,6 @@ def test_area_phrase_resolves_to_metro_region():
     location = parse_location("Greater Toronto Area, Canada")
     assert location.city == "Greater Toronto Area"
     assert location.region_code == "ON"
-    assert location.region_name == "Ontario"
     assert location.country_code == "CA"
 
 
@@ -66,8 +58,6 @@ def test_puerto_rico_is_a_us_territory():
     location = parse_location("San Juan, PR, US")
     assert location.city == "San Juan"
     assert location.region_code == "PR"
-    assert location.region_name == "Puerto Rico"
-    assert location.region_type == "territory"
     assert location.country_code == "US"
 
 
@@ -82,7 +72,6 @@ def test_country_only_row():
     assert location.city is None
     assert location.region_code is None
     assert location.country_code == "US"
-    assert location.country_name == "United States"
 
 
 def test_international_location_is_recognized_globally():
@@ -90,7 +79,6 @@ def test_international_location_is_recognized_globally():
     assert location.city == "London"
     assert location.region_code == "ENG"
     assert location.country_code == "GB"
-    assert location.country_name == "United Kingdom"
 
 
 def test_unrecognized_location_is_untouched():

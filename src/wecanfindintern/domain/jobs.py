@@ -15,10 +15,7 @@ from wecanfindintern.domain.classification import (
     ScheduleType,
     classify_job,
 )
-from wecanfindintern.domain.location import (
-    Location,
-    parse_location,
-)
+from wecanfindintern.domain.location import Location
 from wecanfindintern.domain.normalization import (
     annualize_salary,
     default_salary_currency,
@@ -132,7 +129,7 @@ def canonical_job_from_normalized(
     seen_at = ensure_utc(scraped_at or datetime.now(UTC))
     title_key = normalize_title(job.title)
     company_key = normalize_company(job.company_name)
-    location = parse_location(job.location_text)
+    location = job.location
     work_mode = derive_work_mode(job)
     employment_types = normalize_employment_types(job.employment_types)
     description_hash = hash_text(job.description) if job.description else None

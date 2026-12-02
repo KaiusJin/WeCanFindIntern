@@ -9,6 +9,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field
 
+from wecanfindintern.domain.location import Location
+
 
 class Salary(BaseModel):
     interval: str | None = None
@@ -41,10 +43,11 @@ class NormalizedJob(BaseModel):
     direct_url: str | None = None
     title: str
     company_name: str | None = None
-    location_text: str | None = None
+    ats_board: str | None = None
+    location: Location = Field(default_factory=Location)
     date_posted: date | None = None
     employment_types: list[str] = Field(default_factory=list)
-    is_remote: bool | None = None
+    is_remote: bool = False
     job_function: str | None = None
     description: str | None = None
     contact_emails: list[str] = Field(default_factory=list)
@@ -54,7 +57,7 @@ class NormalizedJob(BaseModel):
     vacancy_count: int | None = None
     work_from_home_type: str | None = None
     details_fetched_at: datetime | None = None
-    raw: dict[str, Any]
+    raw: dict[str, Any] = Field(default_factory=dict)
 
 
 def build_source_fingerprint(

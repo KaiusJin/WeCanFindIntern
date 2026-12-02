@@ -17,6 +17,7 @@ from cloud.sources.jobspy.linkedin import LinkedIn
 from cloud.sources.jobspy.shared.dispatch import scrape_jobs
 from cloud.sources.jobspy.shared.model import DescriptionFormat
 from cloud.sources.jobspy.shared.util import extract_emails_from_text
+from wecanfindintern.domain.location import parse_location
 from wecanfindintern.domain.normalized_job import (
     CompanyDetails,
     NormalizedJob,
@@ -53,25 +54,10 @@ JOBSPY_COLUMNS: tuple[str, ...] = (
     "min_amount",
     "max_amount",
     "currency",
-    "is_remote",
     "job_level",
-    "job_function",
     "listing_type",
-    "emails",
     "description",
-    "company_industry",
-    "company_url",
-    "company_logo",
-    "company_url_direct",
-    "company_addresses",
-    "company_num_employees",
-    "company_revenue",
-    "company_description",
-    "skills",
     "experience_range",
-    "company_rating",
-    "company_reviews_count",
-    "vacancy_count",
     "work_from_home_type",
 )
 
@@ -161,7 +147,7 @@ def scrape_and_normalize(query: JobSpyQuery) -> tuple[pd.DataFrame, ScrapeResult
     )
     stable_frame = stabilize_jobspy_frame(frame)
     records = dataframe_to_records(stable_frame)
-    jobs = [normalize_record(record) for record in records]
+    jobs = [normalize_record(record, known_country=query.country_indeed) for record in records]
     return stable_frame, ScrapeResult(
         query=query,
         raw_columns=list(stable_frame.columns),
@@ -261,12 +247,18 @@ def clean_scalar(value: Any) -> Any:
     return value
 
 
-def normalize_record(record: dict[str, Any]) -> NormalizedJob:
-    record = {key: clean_scalar(value) for key, value in record.items()}
+def normalize_record(
+    record: dict[str, Any],
+    *,
+    known_country: str | None = None,
+) -> NormalizedJob:
+    record = {key: clean_scalar(value) for key, value in record.items() if key != "is_remote"}
     source = _required_text(record.get("site"), "site")
     source_url = _required_text(record.get("job_url"), "job_url")
     title = _required_text(record.get("title"), "title")
     source_id = optional_text(record.get("id"))
+    raw_location = optional_text(record.get("location"))
+    parsed_location = parse_location(raw_location, known_country=known_country)
 
     salary = Salary(
         interval=optional_text(record.get("interval")),
@@ -286,19 +278,11 @@ def normalize_record(record: dict[str, Any]) -> NormalizedJob:
         direct_url=optional_text(record.get("job_url_direct")),
         title=title,
         company_name=optional_text(record.get("company")),
-        location_text=optional_text(record.get("location")),
+        location=parsed_location,
         date_posted=optional_date(record.get("date_posted")),
-        is_remote=optional_bool(record.get("is_remote")),
+        is_remote=parsed_location.normalized == "remote",
         description=optional_text(record.get("description")),
         salary=salary,
-        company=CompanyDetails(
-            addresses=optional_text(record.get("company_addresses")),
-            employee_count_label=optional_text(record.get("company_num_employees")),
-            revenue_label=optional_text(record.get("company_revenue")),
-            description=optional_text(record.get("company_description")),
-            rating=optional_float(record.get("company_rating")),
-            reviews_count=optional_int(record.get("company_reviews_count")),
-        ),
         work_from_home_type=optional_text(record.get("work_from_home_type")),
         raw=record,
     )
@@ -342,7 +326,12 @@ def merge_linkedin_details(
     if raw.get("description") and not raw.get("emails"):
         raw["emails"] = extract_emails_from_text(raw["description"])
     merged = normalize_record(raw)
-    return merged.model_copy(update={"details_fetched_at": fetched_at or datetime.now(UTC)})
+    return merged.model_copy(
+        update={
+            "location": job.location if job.location.normalized else merged.location,
+            "details_fetched_at": fetched_at or datetime.now(UTC),
+        }
+    )
 
 
 def split_multi_value(value: Any) -> list[str]:

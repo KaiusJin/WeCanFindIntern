@@ -27,7 +27,7 @@ from cloud.sources.job_boards.boards import (
 from cloud.sources.job_boards.providers import Scope, _date, html_to_markdown
 from cloud.sources.job_boards.relevance import (
     countries_in,
-    pick_location,
+    pick_parsed_location,
     title_kind,
 )
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
@@ -123,6 +123,7 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
         description = row.get("description")
         if description and "<" in description and ">" in description:
             description = html_to_markdown(description)
+        parsed_location = pick_parsed_location(str(location or "").split(";"), countries)
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(ats, job_id, url),
             source=ats,
@@ -131,15 +132,14 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             direct_url=row.get("apply_url") or url,
             title=title,
             company_name=(str(row.get("company")).strip() or None) if row.get("company") else None,
-            location_text=pick_location(str(location or "").split(";"), countries),
+            location=parsed_location,
             date_posted=_date(row.get("posted_at")),
-            is_remote=bool(row.get("is_remote")) or None,
+            is_remote=bool(row.get("is_remote") or parsed_location.normalized == "remote"),
             description=description or None,
             raw={
                 "via": "stapply",
                 "ats_type": ats,
                 "stapply_uuid": row.get("uuid"),
-                "ats_kind": kind,
             },
         )
         jobs[job.source_fingerprint] = job

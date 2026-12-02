@@ -7,7 +7,8 @@ from collections.abc import Iterable
 
 from wecanfindintern.domain.location import (
     COUNTRY_NAMES,
-    clean_location_display,
+    Location,
+    format_location_display,
     parse_location,
 )
 
@@ -86,24 +87,29 @@ def countries_in(text: str | None) -> set[str]:
     return found
 
 
-def pick_location(candidates: Iterable[str | None], countries: set[str]) -> str | None:
-    """Pick and normalize one in-scope display location via domain.location."""
+def pick_parsed_location(candidates: Iterable[str | None], countries: set[str]) -> Location:
+    """Pick and parse one in-scope Location via domain.location."""
     chunks = [chunk for text in candidates for chunk in _chunks(text)]
     for chunk in chunks:
         loc = parse_location(chunk)
         if loc.normalized == "remote":
-            return "Remote"
+            return loc
         if loc.country_code in countries:
-            return clean_location_display(chunk, known_country=loc.country_code)
+            return loc
     known = next(iter(countries)) if len(countries) == 1 else None
     if known:
         for chunk in chunks:
             loc = parse_location(chunk, known_country=known)
             if loc.country_code in countries:
-                return clean_location_display(chunk, known_country=known)
+                return loc
         return (
-            clean_location_display(chunks[0], known_country=known)
+            parse_location(chunks[0], known_country=known)
             if chunks
-            else COUNTRY_NAMES[known]
+            else parse_location(COUNTRY_NAMES[known])
         )
-    return clean_location_display(chunks[0]) if chunks else None
+    return parse_location(chunks[0]) if chunks else Location()
+
+
+def pick_location(candidates: Iterable[str | None], countries: set[str]) -> str | None:
+    """Pick and normalize one in-scope display location via domain.location."""
+    return format_location_display(pick_parsed_location(candidates, countries))

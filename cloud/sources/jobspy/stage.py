@@ -21,7 +21,6 @@ from cloud.sources.jobspy.adapter import (
 )
 from cloud.sources.jobspy.shared.exception import LinkedInRateLimitException
 from cloud.storage.collection_cache import CollectionCacheRepository
-from wecanfindintern.domain.location import parse_location
 
 _RETRYABLE_HTTP_STATUSES = {408, 425, 429}
 # A LinkedIn 429 never fails a query: wait out the gate's cooldown (bounded
@@ -437,5 +436,5 @@ def _is_in_country_scope(job: NormalizedJob, requested_country: str | None) -> b
     )
     if requested_code is None:
         return True
-    parsed = parse_location(job.location_text)
-    return parsed.country_code == requested_code
+    parsed = job.location
+    return parsed.normalized == "remote" or parsed.country_code == requested_code

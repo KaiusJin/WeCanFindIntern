@@ -82,10 +82,27 @@ def test_normalize_jobspy_record() -> None:
 
     assert job.source == "indeed"
     assert job.title == "Software Engineer Intern"
+    assert (job.location.city, job.location.region_code, job.location.country_code) == (
+        "Toronto",
+        "ON",
+        "CA",
+    )
     assert job.date_posted == date(2026, 8, 24)
     assert job.salary is not None
     assert job.salary.currency == "CAD"
     assert job.salary.minimum == 25.0
+
+
+def test_normalize_record_uses_known_country_without_overriding_explicit_country() -> None:
+    ca_london = normalize_record({**sample_row(), "location": "London"}, known_country="Canada")
+    uk_london = normalize_record({**sample_row(), "location": "London, UK"}, known_country="Canada")
+
+    assert (
+        ca_london.location.city,
+        ca_london.location.region_code,
+        ca_london.location.country_code,
+    ) == ("London", "ON", "CA")
+    assert (uk_london.location.city, uk_london.location.country_code) == ("London", "GB")
 
 
 def test_fingerprint_uses_source_id_when_present() -> None:

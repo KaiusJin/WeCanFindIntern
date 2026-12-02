@@ -108,13 +108,8 @@ def _load_country_index() -> tuple[dict[str, str], dict[str, str]]:
 COUNTRY_NAMES, COUNTRY_ALIASES = _load_country_index()
 
 
-def _load_region_index() -> tuple[
-    dict[tuple[str, str], str],
-    dict[tuple[str, str], str],
-    dict[str, list[_Candidate]],
-]:
+def _load_region_index() -> tuple[dict[tuple[str, str], str], dict[str, list[_Candidate]]]:
     names: dict[tuple[str, str], str] = {}
-    types: dict[tuple[str, str], str] = {}
     by_key: dict[str, list[_Candidate]] = {}
 
     for sub in pycountry.subdivisions:
@@ -122,11 +117,6 @@ def _load_region_index() -> tuple[
         rc = sub.code.split("-", 1)[1]
         clean = _strip_accents(sub.name)
         names[(cc, rc)] = clean
-        sub_type = (sub.type or "").casefold()
-        if sub_type in {"outlying area", "district"}:
-            sub_type = "territory"
-        if sub_type in {"province", "territory", "state", "region"}:
-            types[(cc, rc)] = sub_type
         cand = _Candidate("region", cc, rc, clean)
         by_key.setdefault(_norm_key(clean), []).append(cand)
         if cc in {"CA", "US"}:
@@ -142,10 +132,10 @@ def _load_region_index() -> tuple[
     ):
         by_key.setdefault(key, []).append(_Candidate("region", cc, rc, names[(cc, rc)]))
 
-    return names, types, by_key
+    return names, by_key
 
 
-_REGION_NAMES, _REGION_TYPES, _REGIONS_BY_KEY = _load_region_index()
+_REGION_NAMES, _REGIONS_BY_KEY = _load_region_index()
 CANADIAN_REGION_NAMES = {rc: name for (cc, rc), name in _REGION_NAMES.items() if cc == "CA"}
 US_REGION_NAMES = {rc: name for (cc, rc), name in _REGION_NAMES.items() if cc == "US"}
 
@@ -212,13 +202,9 @@ _FUZZY_CITY_VOCAB: list[str] = sorted(
 
 
 class Location(BaseModel):
-    raw: str | None = None
     city: str | None = None
     region_code: str | None = None
-    region_name: str | None = None
-    region_type: str | None = None
     country_code: str | None = None
-    country_name: str | None = None
     normalized: str = ""
 
 
@@ -372,7 +358,7 @@ def parse_location(value: str | None, *, known_country: str | None = None) -> Lo
     raw = value.strip()
 
     if _REMOTE_RE.search(raw):
-        return Location(raw=raw, normalized="remote")
+        return Location(normalized="remote")
 
     parts = [part.strip() for part in raw.split(",") if part.strip()]
     if len(parts) == 1 and not _exact_candidates(_norm_key(parts[0])):
@@ -380,23 +366,36 @@ def parse_location(value: str | None, *, known_country: str | None = None) -> Lo
         if len(alt_parts) > 1:
             parts = alt_parts
     if not parts:
-        return Location(raw=raw)
+        return Location()
 
     city, region, country = _resolve_tokens(parts, known_country=known_country)
-    region_name = _REGION_NAMES.get((country, region)) if (country and region) else None
-    region_type = _REGION_TYPES.get((country, region)) if (country and region) else None
-    country_name = COUNTRY_NAMES.get(country) if country else None
     normalized_parts = [_norm_key(item) for item in (city, region, country) if item]
     return Location(
-        raw=raw,
         city=city,
         region_code=region,
-        region_name=region_name,
-        region_type=region_type,
         country_code=country,
-        country_name=country_name,
         normalized="|".join(normalized_parts),
     )
+
+
+def format_location_display(location: Location, fallback: str | None = None) -> str | None:
+    """Format an already-parsed Location into one user-facing display string."""
+    if location.normalized == "remote":
+        return "Remote"
+    if location.country_code or location.region_code:
+        region_name = (
+            _REGION_NAMES.get((location.country_code, location.region_code))
+            if (location.country_code and location.region_code)
+            else None
+        )
+        country_name = COUNTRY_NAMES.get(location.country_code) if location.country_code else None
+        parts = [
+            location.city,
+            region_name or location.region_code,
+            country_name or location.country_code,
+        ]
+        return ", ".join(part for part in parts if part) or fallback
+    return fallback or location.city
 
 
 def clean_location_display(value: str | None, *, known_country: str | None = None) -> str | None:
@@ -404,17 +403,7 @@ def clean_location_display(value: str | None, *, known_country: str | None = Non
     if not value or not value.strip():
         return None
     raw = value.strip()
-    location = parse_location(raw, known_country=known_country)
-    if location.normalized == "remote":
-        return "Remote"
-    if location.country_code or location.region_code:
-        parts = [
-            location.city,
-            location.region_name or location.region_code,
-            location.country_name or location.country_code,
-        ]
-        return ", ".join(part for part in parts if part) or raw
-    return raw
+    return format_location_display(parse_location(raw, known_country=known_country), fallback=raw)
 
 
 def normalize_region_code(value: str | None, country_code: str | None) -> str | None:

@@ -194,8 +194,6 @@ def test_canadian_location_uses_consistent_region_code() -> None:
     assert (full.region_code, full.country_code) == ("ON", "CA")
     assert (short.region_code, short.country_code) == ("ON", "CA")
     assert (inferred.region_code, inferred.country_code) == ("ON", "CA")
-    assert (full.region_name, full.region_type) == ("Ontario", "province")
-    assert full.country_name == "Canada"
 
 
 def test_canadian_city_alias_uses_one_official_display_name() -> None:
