@@ -37,12 +37,7 @@ async def enrich_missing_salaries(
             country_code=candidate.country_code,
         )
         if extracted is None:
-            written = await repository.persist_enrichment_check(
-                job_id=candidate.job_id,
-                description_hash=candidate.description_hash,
-                status="not_found",
-            )
-            not_found_count += int(written)
+            not_found_count += 1
         else:
             written = await repository.persist_enriched_salary(
                 job_id=candidate.job_id,
@@ -50,7 +45,7 @@ async def enrich_missing_salaries(
                 salary=_salary_range(extracted),
             )
             regex_count += int(written)
-        failed_count += int(not written)
+            failed_count += int(not written)
     return SalaryEnrichmentStats(
         regex=regex_count,
         not_found=not_found_count,

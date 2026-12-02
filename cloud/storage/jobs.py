@@ -29,6 +29,7 @@ from wecanfindintern.domain.jobs import (
     CanonicalJobInput,
     normalize_canonical_job_description,
 )
+from wecanfindintern.domain.location import format_location_display
 
 
 class IngestionOutcome(StrEnum):
@@ -204,7 +205,6 @@ class JobIngestionRepository:
                 touched_sources AS (
                     UPDATE job_sources js
                     SET last_seen_at = GREATEST(js.last_seen_at, %s),
-                        last_scraped_at = %s,
                         details_fetched_at = CASE
                             WHEN incoming.details_fetched_at IS NULL
                                 THEN js.details_fetched_at
@@ -222,7 +222,6 @@ class JobIngestionRepository:
                 refreshed_jobs AS (
                     UPDATE jobs j
                     SET last_seen_at = GREATEST(j.last_seen_at, %s),
-                        last_verified_at = GREATEST(j.last_verified_at, %s),
                         status = 1,
                         closed_at = NULL,
                         updated_at = now()
@@ -236,8 +235,6 @@ class JobIngestionRepository:
                     fingerprints,
                     payload_hashes,
                     detail_times,
-                    scraped_at,
-                    scraped_at,
                     scraped_at,
                     scraped_at,
                 ),
@@ -369,7 +366,7 @@ class JobIngestionRepository:
                     current = records[job_id] = {
                         **job_values(persisted, scraped_at),
                         "id": job_id,
-                        "public_id": uuid4(),
+                        "job_id": uuid4(),
                         "direct_url_hashes": Counter(),
                     }
                     outcome = IngestionOutcome.CREATED
@@ -410,7 +407,6 @@ class JobIngestionRepository:
                         source["details_fetched_at"], incoming.source.details_fetched_at
                     ),
                     "last_seen_at": latest(source["last_seen_at"], scraped_at),
-                    "last_scraped_at": scraped_at,
                 }
             )
             if changed:
@@ -433,11 +429,11 @@ class JobIngestionRepository:
             inserted = await insert_rows(
                 connection,
                 "jobs",
-                [{"public_id": row["public_id"], **project(row, JOB_FIELDS)} for row in new_jobs],
-                returning=("id", "public_id"),
+                [{"job_id": row["job_id"], **project(row, JOB_FIELDS)} for row in new_jobs],
+                returning=("id", "job_id"),
             )
-            by_public_id = {row["public_id"]: row["id"] for row in inserted}
-            job_ids = {row["id"]: by_public_id[row["public_id"]] for row in new_jobs}
+            by_job_id = {row["job_id"]: row["id"] for row in inserted}
+            job_ids = {row["id"]: by_job_id[row["job_id"]] for row in new_jobs}
             await update_rows(
                 connection,
                 "jobs",
@@ -490,28 +486,16 @@ SOURCE_OWNED_JOB_FIELDS = [
     "title_normalized",
     "company_name",
     "company_normalized",
-    "company_industry",
-    "company_website_url",
-    "company_logo_url",
     "location_text",
     "city",
     "region_code",
-    "region_name",
-    "region_type",
     "country_code",
-    "country_name",
     "location_normalized",
     "date_posted",
     "published_sort_at",
-    "job_function",
-    "contact_emails",
-    "vacancy_count",
     "description",
     "description_hash",
     "work_mode",
-    "employment_types",
-    "primary_employment_type",
-    "source_skills",
     "salary_interval",
     "salary_min",
     "salary_max",
@@ -521,19 +505,13 @@ SOURCE_OWNED_JOB_FIELDS = [
     "salary_annual_max",
 ]
 JOB_FIELDS = SOURCE_OWNED_JOB_FIELDS + [
-    "opportunity_type",
-    "schedule_types",
-    "primary_schedule_type",
     "job_category",
     "job_subcategories",
     "skill_tags",
     "requirement_tags",
-    "display_tags",
-    "classification_version",
     "dedupe_block_key",
     "first_seen_at",
     "last_seen_at",
-    "last_verified_at",
     "status",
     "closed_at",
     "source_count",
@@ -552,7 +530,6 @@ SOURCE_FIELDS = [
     "details_fetched_at",
     "first_seen_at",
     "last_seen_at",
-    "last_scraped_at",
 ]
 
 
@@ -571,32 +548,18 @@ def job_values(incoming: CanonicalJobInput, scraped_at: datetime) -> dict[str, A
         "title_normalized": incoming.title_normalized,
         "company_name": incoming.company.name,
         "company_normalized": incoming.company.normalized_name,
-        "company_industry": incoming.company.industry,
-        "company_website_url": incoming.company.website_url,
-        "company_logo_url": incoming.company.logo_url,
-        "location_text": incoming.location.raw,
+        "location_text": format_location_display(incoming.location),
         "city": incoming.location.city,
         "region_code": incoming.location.region_code,
-        "region_name": incoming.location.region_name,
-        "region_type": incoming.location.region_type,
         "country_code": incoming.location.country_code,
-        "country_name": incoming.location.country_name,
         "location_normalized": incoming.location.normalized,
         "work_mode": incoming.work_mode.value,
-        "employment_types": incoming.employment_types,
-        "primary_employment_type": incoming.primary_employment_type,
-        "opportunity_type": incoming.opportunity_type.value,
-        "schedule_types": [item.value for item in incoming.schedule_types],
-        "primary_schedule_type": incoming.primary_schedule_type.value,
         "job_category": incoming.job_category.value,
         "job_subcategories": incoming.job_subcategories,
         "skill_tags": incoming.skill_tags,
         "requirement_tags": incoming.requirement_tags,
-        "display_tags": incoming.display_tags,
-        "classification_version": incoming.classification_version,
         "date_posted": incoming.date_posted,
         "published_sort_at": incoming.published_sort_at,
-        "job_function": incoming.job_function,
         "description": incoming.description,
         "description_hash": hex_bytes(incoming.dedupe.description_hash),
         "salary_interval": salary.interval if salary else None,
@@ -606,13 +569,9 @@ def job_values(incoming: CanonicalJobInput, scraped_at: datetime) -> dict[str, A
         "salary_source": salary.source if salary else None,
         "salary_annual_min": salary.annualized_minimum if salary else None,
         "salary_annual_max": salary.annualized_maximum if salary else None,
-        "source_skills": incoming.source_skills,
-        "contact_emails": incoming.contact_emails,
-        "vacancy_count": incoming.vacancy_count,
         "dedupe_block_key": bytes.fromhex(incoming.dedupe.block_key),
         "first_seen_at": incoming.first_seen_at,
         "last_seen_at": scraped_at,
-        "last_verified_at": scraped_at,
         "status": 1,
         "closed_at": None,
         "source_count": 0,
@@ -633,11 +592,7 @@ def refresh_canonical_fields(
     for key in (
         "city",
         "region_code",
-        "region_name",
-        "region_type",
         "country_code",
-        "country_name",
-        "primary_employment_type",
         "salary_interval",
         "salary_min",
         "salary_max",
@@ -652,28 +607,20 @@ def refresh_canonical_fields(
         current["location_normalized"] = values["location_normalized"]
     if current["work_mode"] == "unknown":
         current["work_mode"] = values["work_mode"]
-    for key in ("employment_types", "source_skills"):
-        current[key] = sorted(set(current[key] or []) | set(values[key]))
     classification = classify_job(
         title=current["title"],
         description=current["description"],
-        employment_types=current["employment_types"],
-        source_skills=current["source_skills"],
+        employment_types=["internship"],
+        source_skills=[],
         work_mode=current["work_mode"],
     )
     current.update(
         {
-            "opportunity_type": classification.opportunity_type.value,
-            "schedule_types": [item.value for item in classification.schedule_types],
-            "primary_schedule_type": classification.primary_schedule_type.value,
             "job_category": classification.job_category.value,
             "job_subcategories": classification.job_subcategories,
             "skill_tags": classification.skill_tags,
             "requirement_tags": classification.requirement_tags,
-            "display_tags": classification.display_tags,
-            "classification_version": classification.classification_version,
             "last_seen_at": latest(current["last_seen_at"], scraped_at),
-            "last_verified_at": latest(current["last_verified_at"], scraped_at),
             "status": 1,
             "closed_at": None,
         }

@@ -1,8 +1,7 @@
 """SimplifyJobs community lists: board discovery, gap filling and coverage monitoring.
 
-The SimplifyJobs internship and new-grad repositories publish a curated
-``listings.json`` of US/Canada postings. Each run downloads it and uses it three
-ways:
+The SimplifyJobs internship repository publishes a curated ``listings.json`` of
+US/Canada postings. Each run downloads it and uses it three ways:
 
 1. **Discovery.** Posting URLs on Greenhouse, Lever, Ashby and Workday add
    their boards to this run's poll list. Company pages that embed Greenhouse
@@ -31,14 +30,13 @@ from cloud.sources.job_boards.boards import (
 from cloud.sources.job_boards.providers import Scope
 from cloud.sources.job_boards.relevance import (
     countries_in,
-    pick_location,
+    pick_parsed_location,
     title_kind,
 )
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
 
 LISTINGS = {
     "internships": "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
-    "new_grad": "https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json",
 }
 CS_CATEGORIES = frozenset(
     {
@@ -118,12 +116,7 @@ def parse_listings(
     listings: list[SimplifyListing] = []
     boards: list[Board] = []
     for list_name, rows in lists.items():
-        internship_list = list_name == "internships"
-        if not internship_list and not scope.include_new_grad:
-            # New-grad postings still reveal boards that also post internships.
-            boards.extend(
-                b for row in rows if (b := board_from_url(row.get("url"), row.get("company_name")))
-            )
+        if list_name != "internships":
             continue
         for row in rows:
             stats[f"{list_name}_rows"] += 1
@@ -137,11 +130,9 @@ def parse_listings(
             if not title or not url:
                 continue
             category = row.get("category")
-            kind = title_kind(
-                title, include_new_grad=scope.include_new_grad, intern_hint=internship_list
-            )
+            kind = title_kind(title, intern_hint=True)
             if kind is None and str(category or "").casefold() in CS_CATEGORIES:
-                kind = "internship" if internship_list else "new_grad"
+                kind = "internship"
             if kind is None:
                 stats["out_of_scope_title"] += 1
                 continue
@@ -281,6 +272,7 @@ def gap_fill_jobs(
     for listing in listings:
         if listing in index:
             continue
+        parsed_location = pick_parsed_location(listing.locations, listing.countries)
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(
                 "simplify", listing.listing_id, listing.url
@@ -291,16 +283,10 @@ def gap_fill_jobs(
             direct_url=listing.url,
             title=listing.title,
             company_name=listing.company or None,
-            location_text=pick_location(listing.locations, listing.countries),
+            location=parsed_location,
             date_posted=_posted(listing.date_posted),
-            employment_types=["internship"] if listing.kind == "internship" else ["fulltime"],
-            raw={
-                "via": "simplify",
-                "list": listing.list_name,
-                "category": listing.category,
-                "platform": listing.platform,
-                "ats_kind": listing.kind,
-            },
+            is_remote=parsed_location.normalized == "remote",
+            raw={"via": "simplify"},
         )
         jobs[job.source_fingerprint] = job
     return sorted(jobs.values(), key=lambda job: job.source_fingerprint)

@@ -13,7 +13,6 @@ LIVE = "j.status IN (1, 2)"
 
 BREAKDOWNS = {
     # name: SQL expression over live jobs ``j``
-    "opportunity_type": "j.opportunity_type",
     "job_category": "j.job_category",
     "country": "coalesce(j.country_code, '??')",
     "work_mode": "j.work_mode",
@@ -72,12 +71,6 @@ def collect_db_stats(db: Any, since: Any) -> dict[str, Any]:
         )
         for name, expr in BREAKDOWNS.items()
     }
-    breakdowns["new_by_opportunity_type"] = _pairs(
-        db,
-        "SELECT j.opportunity_type, count(*) FROM jobs j "
-        "WHERE j.created_at >= %s GROUP BY 1 ORDER BY 2 DESC",
-        (since,),
-    )
     breakdowns["subcategory_top"] = _pairs(
         db,
         f"""
@@ -92,8 +85,7 @@ def collect_db_stats(db: Any, since: Any) -> dict[str, Any]:
                count(*) FILTER (WHERE j.date_posted IS NULL),
                count(*) FILTER (WHERE j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL),
                count(*) FILTER (WHERE j.country_code IS NULL),
-               count(*) FILTER (WHERE j.job_category = 'other'),
-               count(*) FILTER (WHERE j.opportunity_type = 'unknown')
+               count(*) FILTER (WHERE j.job_category = 'other')
         FROM jobs j WHERE {LIVE}
         """,
     )
@@ -128,7 +120,6 @@ def collect_db_stats(db: Any, since: Any) -> dict[str, Any]:
         "with_salary",
         "no_country",
         "category_other",
-        "type_unknown",
     )
     return {
         "since": str(since),

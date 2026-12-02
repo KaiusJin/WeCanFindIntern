@@ -15,12 +15,11 @@ CAMPAIGN_LOCK_ID = 790341567
 ARCHIVE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS jobs_archive (
     id bigint PRIMARY KEY,
-    public_id uuid NOT NULL,
+    job_id uuid NOT NULL,
     title text NOT NULL,
     company_name text,
     location_text text,
     country_code character(2),
-    opportunity_type text,
     job_category text,
     created_at timestamp with time zone NOT NULL,
     first_seen_at timestamp with time zone,
@@ -30,20 +29,20 @@ CREATE TABLE IF NOT EXISTS jobs_archive (
     sources jsonb NOT NULL DEFAULT '[]'::jsonb
 );
 CREATE INDEX IF NOT EXISTS jobs_archive_archived_at_idx ON jobs_archive (archived_at);
-CREATE INDEX IF NOT EXISTS jobs_archive_public_id_idx ON jobs_archive (public_id);
+CREATE INDEX IF NOT EXISTS jobs_archive_job_id_idx ON jobs_archive (job_id);
 """
 
 ARCHIVE_SQL = f"""
 WITH moved AS (
     INSERT INTO jobs_archive (
-        id, public_id, title, company_name, location_text, country_code,
-        opportunity_type, job_category, created_at, first_seen_at, last_seen_at,
+        id, job_id, title, company_name, location_text, country_code,
+        job_category, created_at, first_seen_at, last_seen_at,
         archived_at, job, sources
     )
-    SELECT j.id, j.public_id, j.title, j.company_name, j.location_text, j.country_code,
-           j.opportunity_type, j.job_category, j.created_at, j.first_seen_at, j.last_seen_at,
+    SELECT j.id, j.job_id, j.title, j.company_name, j.location_text, j.country_code,
+           j.job_category, j.created_at, j.first_seen_at, j.last_seen_at,
            now(),
-           to_jsonb(j) - 'search_document',
+           to_jsonb(j),
            coalesce(
                (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM job_sources s
                 WHERE s.job_id = j.id),

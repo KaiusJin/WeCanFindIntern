@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from cloud.pipeline import ingest as pipeline
 from cloud.pipeline import recruiting_term as recruiting_term_enrichment
 from cloud.pipeline import salary as salary_enrichment
-from wecanfindintern.domain.recruiting_term import recruiting_term_input_hash
 from wecanfindintern.llm import gateway
 
 
@@ -24,22 +23,29 @@ def test_recruiting_terms_cache_matches_and_unknown_without_llm(monkeypatch):
             job_id=1,
             title=cached_title,
             description=None,
-            checked_input_hash=recruiting_term_input_hash(cached_title, None),
+            recruiting_season="winter",
+            recruiting_year=2027,
         ),
         SimpleNamespace(
             job_id=2,
             title="Engineering Intern",
             description="Start Date: May 2027",
-            checked_input_hash=None,
+            recruiting_season=None,
+            recruiting_year=None,
         ),
         SimpleNamespace(
             job_id=3,
             title="Engineering Intern",
             description="Summer experience; graduate in 2027.",
-            checked_input_hash=None,
+            recruiting_season=None,
+            recruiting_year=None,
         ),
         SimpleNamespace(
-            job_id=4, title="Generic role", description="No dates.", checked_input_hash=None
+            job_id=4,
+            title="Generic role",
+            description="No dates.",
+            recruiting_season=None,
+            recruiting_year=None,
         ),
     ]
 
@@ -58,9 +64,8 @@ def test_recruiting_terms_cache_matches_and_unknown_without_llm(monkeypatch):
     repo = Repository()
     stats = asyncio.run(recruiting_term_enrichment.enrich_recruiting_terms(repo, ["one-source"]))
     assert (stats.regex, stats.not_found, stats.skipped_cached, stats.failed) == (1, 2, 1, 0)
-    assert [x["job_id"] for x in repo.saved] == [2, 3, 4]
+    assert [x["job_id"] for x in repo.saved] == [2]
     assert repo.saved[0]["term"].display_name == "Summer 2027"
-    assert repo.saved[1]["term"] is repo.saved[2]["term"] is None
     assert all("model" not in row for row in repo.saved)
 
 
@@ -150,7 +155,8 @@ def test_ingestion_finishes_deduplication_before_regex_and_never_calls_llm(monke
                     job_id=7,
                     title="Engineering Intern",
                     description="Program Dates: January–August 2027",
-                    checked_input_hash=None,
+                    recruiting_season=None,
+                    recruiting_year=None,
                 )
             ]
 
@@ -218,23 +224,16 @@ def test_regex_repository_writes_keep_guards_and_clear_model_metadata():
             description_hash="bb" * 32,
             salary=salary,
         )
-        assert await SalaryRepository(Pool()).persist_enrichment_check(
-            job_id=8,
-            description_hash="cc" * 32,
-            status="not_found",
-        )
         assert await RecruitingTermRepository(Pool()).persist_recruiting_term(
             job_id=7,
-            input_hash="dd" * 32,
             term=recruiting_term_enrichment.extract_recruiting_term_regex(
                 "Winter 2027 Intern", None
             ),
         )
 
     asyncio.run(persist())
-    assert len(writes) == 3
-    assert all("model = NULL" in query for query, _ in writes)
+    assert len(writes) == 2
     assert all("WHERE id = %s" in query for query, _ in writes)
     assert "description_hash = %s" in writes[0][0]
     assert "salary_min IS NULL" in writes[0][0]
-    assert "digest(title" in writes[2][0]
+    assert "recruiting_season = %s" in writes[1][0]

@@ -7,10 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from cloud.storage.recruiting_term import RecruitingTermRepository
-from wecanfindintern.domain.recruiting_term import (
-    extract_recruiting_term_regex,
-    recruiting_term_input_hash,
-)
+from wecanfindintern.domain.recruiting_term import extract_recruiting_term_regex
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,18 +27,21 @@ async def enrich_recruiting_terms(
     cached_count = 0
     failed_count = 0
     for candidate in await repository.recruiting_term_candidates(source_fingerprints):
-        input_hash = recruiting_term_input_hash(candidate.title, candidate.description)
-        if candidate.checked_input_hash == input_hash:
-            cached_count += 1
-            continue
         term = await asyncio.to_thread(
             extract_recruiting_term_regex,
             candidate.title,
             candidate.description,
         )
+        new_season = term.season if term else None
+        new_year = term.year if term else None
+        if (new_season, new_year) == (candidate.recruiting_season, candidate.recruiting_year):
+            if term is None:
+                not_found_count += 1
+            else:
+                cached_count += 1
+            continue
         written = await repository.persist_recruiting_term(
             job_id=candidate.job_id,
-            input_hash=input_hash,
             term=term,
         )
         if not written:

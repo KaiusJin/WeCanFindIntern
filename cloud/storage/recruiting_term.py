@@ -16,11 +16,12 @@ class RecruitingTermCandidate:
     job_id: int
     title: str
     description: str | None
-    checked_input_hash: str | None
+    recruiting_season: str | None = None
+    recruiting_year: int | None = None
 
 
 class RecruitingTermRepository:
-    """Query and persist recruiting season results against content hashes."""
+    """Query and persist recruiting season results."""
 
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self.pool = pool
@@ -48,7 +49,7 @@ class RecruitingTermRepository:
                 await connection.execute(
                     f"""
                     SELECT j.id, j.title, j.description,
-                           encode(j.recruiting_term_input_hash, 'hex') AS checked_input_hash
+                           j.recruiting_season, j.recruiting_year
                     FROM jobs j
                     WHERE j.status = 1
                     {source_predicate}
@@ -62,7 +63,8 @@ class RecruitingTermRepository:
                 job_id=row["id"],
                 title=row["title"],
                 description=row["description"],
-                checked_input_hash=row["checked_input_hash"],
+                recruiting_season=row["recruiting_season"],
+                recruiting_year=row["recruiting_year"],
             )
             for row in rows
         ]
@@ -71,10 +73,9 @@ class RecruitingTermRepository:
         self,
         *,
         job_id: int,
-        input_hash: str,
         term: RecruitingTerm | None,
     ) -> bool:
-        """Persist positive or negative extraction against an exact content hash."""
+        """Persist extracted recruiting season and year for one job."""
 
         async with self.pool.connection() as connection:
             result = await connection.execute(
@@ -82,23 +83,13 @@ class RecruitingTermRepository:
                 UPDATE jobs
                 SET recruiting_season = %s,
                     recruiting_year = %s,
-                    recruiting_term_source = %s,
-                    recruiting_term_evidence = %s,
-                    recruiting_term_input_hash = %s,
-                    recruiting_term_checked_at = now(),
-                    recruiting_term_model = NULL,
                     updated_at = now()
                 WHERE id = %s
-                  AND digest(title || E'\\n' || coalesce(description, ''), 'sha256') = %s
                 """,
                 (
                     term.season if term else None,
                     term.year if term else None,
-                    term.source if term else "not_found",
-                    term.evidence if term else None,
-                    bytes.fromhex(input_hash),
                     job_id,
-                    bytes.fromhex(input_hash),
                 ),
             )
         return result.rowcount == 1

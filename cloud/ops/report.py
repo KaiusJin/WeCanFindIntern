@@ -260,7 +260,6 @@ def history_row(report: dict[str, Any]) -> dict[str, Any]:
         "sources": {
             name: data.get("jobs") for name, data in (monitor.get("sources") or {}).items()
         },
-        "types": (database.get("breakdowns") or {}).get("opportunity_type"),
         "failed_queries": query.get("failed"),
         "ats_boards_failed": query.get("ats_boards_failed"),
         "ats_boards_skipped": query.get("ats_boards_skipped_deadline"),
@@ -338,8 +337,6 @@ def render_markdown(report: dict[str, Any]) -> str:
             for n, d in (database.get("sources") or {}).items()
         ],
     )
-    types = (database.get("breakdowns") or {}).get("opportunity_type") or {}
-    lines += _table(("Opportunity type", "Live jobs"), list(types.items()))
     lines += _table(
         ("Platform (Simplify)", "Reference", "Covered", "Recall"),
         [

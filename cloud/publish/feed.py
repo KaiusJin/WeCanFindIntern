@@ -16,7 +16,7 @@ def collect_changes(db, previous_version):
         db.execute("SET LOCAL TIME ZONE 'UTC'")
         db.execute(f"""
             CREATE TEMP VIEW feed_rows AS
-            SELECT j.public_id, j.last_seen_at, src.observations,
+            SELECT j.job_id, j.last_seen_at, src.observations,
                    to_jsonb(job) || jsonb_build_object('sources', src.sources) AS content
             FROM jobs j CROSS JOIN LATERAL (SELECT {fields}) job
             CROSS JOIN LATERAL (
@@ -35,9 +35,9 @@ def collect_changes(db, previous_version):
             raise RuntimeError("Database sequence is behind the published feed")
         db.execute(
             """
-            INSERT INTO feed_versions(public_id,content_hash,sync_seq)
-            SELECT public_id, sha256(convert_to(content::text,'UTF8')), %s FROM feed_rows
-            ON CONFLICT(public_id) DO UPDATE SET
+            INSERT INTO feed_versions(job_id,content_hash,sync_seq)
+            SELECT job_id, sha256(convert_to(content::text,'UTF8')), %s FROM feed_rows
+            ON CONFLICT(job_id) DO UPDATE SET
                 content_hash=excluded.content_hash, sync_seq=excluded.sync_seq
             WHERE feed_versions.content_hash IS DISTINCT FROM excluded.content_hash
         """,
@@ -47,22 +47,22 @@ def collect_changes(db, previous_version):
             """
             UPDATE feed_versions v SET content_hash=NULL, sync_seq=%s
             WHERE content_hash IS NOT NULL
-              AND NOT EXISTS (SELECT FROM jobs j WHERE j.public_id=v.public_id)
+              AND NOT EXISTS (SELECT FROM jobs j WHERE j.job_id=v.job_id)
         """,
             (seq,),
         )
         changes = db.execute(
             """
-            SELECT v.public_id, r.content, r.last_seen_at, r.observations
-            FROM feed_versions v LEFT JOIN feed_rows r USING(public_id)
-            WHERE v.sync_seq > %s ORDER BY v.public_id
+            SELECT v.job_id, r.content, r.last_seen_at, r.observations
+            FROM feed_versions v LEFT JOIN feed_rows r USING(job_id)
+            WHERE v.sync_seq > %s ORDER BY v.job_id
         """,
             (previous_version,),
         ).fetchall()
         db.execute("DROP VIEW pg_temp.feed_rows")
     rows = []
     for key, content, seen_at, observations in changes:
-        row = {"public_id": str(key)}
+        row = {"job_id": str(key)}
         if content is None:
             row["deleted"] = True
         else:
@@ -155,14 +155,14 @@ def publish(db, store):
         previous = store.read(prior["snapshot"]["key"]) if prior else None
         if previous is None:
             _, full = collect_changes(db, 0) if prior else (version, changes)
-            catalog = {r["public_id"]: r for r in full if not r.get("deleted")}
+            catalog = {r["job_id"]: r for r in full if not r.get("deleted")}
         else:
-            catalog = {r["public_id"]: r for r in decode_package(previous, prior["snapshot"])}
+            catalog = {r["job_id"]: r for r in decode_package(previous, prior["snapshot"])}
             for row in changes:
                 if row.get("deleted"):
-                    catalog.pop(row["public_id"], None)
+                    catalog.pop(row["job_id"], None)
                 else:
-                    catalog[row["public_id"]] = row
+                    catalog[row["job_id"]] = row
         data, snapshot = encode_package(list(catalog.values()), "snapshots", version)
         store.put(snapshot["key"], data)
         deltas = []

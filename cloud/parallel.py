@@ -200,7 +200,7 @@ def _listing_from_dict(data: dict[str, Any]) -> SimplifyListing:
 def discover(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
     _, defaults = _load_config(config_path)
     settings = job_board_settings(defaults)
-    scope = Scope(include_new_grad=bool(settings["include_new_grad"]))
+    scope = Scope()
     started = time.monotonic()
     if settings["enabled"]:
         found = asyncio.run(discover_boards(config_path, settings, scope))
@@ -321,7 +321,7 @@ def collect(
         if discover_dir is None:
             raise ValueError("board shards need --discover")
         settings = job_board_settings(defaults)
-        scope = Scope(include_new_grad=bool(settings["include_new_grad"]))
+        scope = Scope()
         boards = load_boards(discover_dir / "boards.json")
         selected_boards = [board for board in boards if board.provider != "workday"]
         budget = float(settings.get("boards_budget_seconds", 900))

@@ -71,7 +71,7 @@ def test_job_type_enums_become_json_safe_canonical_values() -> None:
     record = dataframe_to_records(frame)[0]
 
     assert record["job_type"] == ["internship", "fulltime"]
-    assert normalize_record(record).employment_types == ["internship", "fulltime"]
+    assert normalize_record(record).source == "indeed"
     json.dumps(record)
 
 
@@ -82,12 +82,27 @@ def test_normalize_jobspy_record() -> None:
 
     assert job.source == "indeed"
     assert job.title == "Software Engineer Intern"
+    assert (job.location.city, job.location.region_code, job.location.country_code) == (
+        "Toronto",
+        "ON",
+        "CA",
+    )
     assert job.date_posted == date(2026, 8, 24)
-    assert job.employment_types == ["internship", "fulltime"]
-    assert job.source_skills == ["Python", "AWS"]
     assert job.salary is not None
     assert job.salary.currency == "CAD"
     assert job.salary.minimum == 25.0
+
+
+def test_normalize_record_uses_known_country_without_overriding_explicit_country() -> None:
+    ca_london = normalize_record({**sample_row(), "location": "London"}, known_country="Canada")
+    uk_london = normalize_record({**sample_row(), "location": "London, UK"}, known_country="Canada")
+
+    assert (
+        ca_london.location.city,
+        ca_london.location.region_code,
+        ca_london.location.country_code,
+    ) == ("London", "ON", "CA")
+    assert (uk_london.location.city, uk_london.location.country_code) == ("London", "GB")
 
 
 def test_fingerprint_uses_source_id_when_present() -> None:
@@ -139,14 +154,14 @@ def test_linkedin_detail_merge_preserves_current_card_metadata() -> None:
         {
             "title": "Stale cached title",
             "description": "Cached full job description",
-            "job_function": "Engineering",
+            "job_url_direct": "https://apply.example/jobs/123",
         },
         fetched_at=fetched_at,
     )
 
     assert merged.title == "Current title"
     assert merged.description == "Cached full job description"
-    assert merged.job_function == "Engineering"
+    assert merged.direct_url == "https://apply.example/jobs/123"
     assert merged.details_fetched_at == fetched_at
 
 
@@ -157,11 +172,11 @@ def test_linkedin_detail_merge_cleans_job_type_enums_for_snapshot_payload() -> N
 
     merged = merge_linkedin_details(
         job,
-        {"job_type": [JobType.INTERNSHIP, JobType.FULL_TIME]},
+        {"description": "Updated description", "job_url_direct": "https://apply.example/1"},
     )
 
-    assert merged.employment_types == ["internship", "fulltime"]
-    assert merged.raw["job_type"] == ["internship", "fulltime"]
+    assert merged.description == "Updated description"
+    assert merged.direct_url == "https://apply.example/1"
     json.dumps(merged.raw)
 
 
