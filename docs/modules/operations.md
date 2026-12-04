@@ -63,12 +63,12 @@ a user-maintained `.env` file.
 
 ## Public job pipeline
 
-GitHub Actions owns public job collection and R2 publication. Use the `Public job
-feed` workflow to start a complete run, or select `validate_database_only` for a
+GitHub Actions in the intern-ingestion-pipeline repository owns public job
+collection and R2 publication. Use its `Public job feed` workflow to start a complete run, or select `validate_database_only` for a
 read-only database check. See [Cloud job feed](../CLOUD_JOB_FEED.md) for setup,
 configuration, and recovery.
 
-`cloud/campaign.py` supplies the campaign implementation
+There, `cloud/campaign.py` supplies the campaign implementation
 called by `cloud/run.py`; it has no standalone local command or OS scheduler.
 GitHub Actions concurrency and a PostgreSQL advisory lock prevent overlapping runs.
 The cloud runner checkpoints completed queries; a retry can reuse those results.

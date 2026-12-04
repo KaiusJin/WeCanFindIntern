@@ -8,7 +8,6 @@ Keep tests spanning multiple modules in the repository-level `tests/` directory.
 | `src/wecanfindintern/<module>/tests/` | Python module behavior, including route and repository tests using fakes |
 | `src/wecanfindintern/agent/memory/tests/` | Agent memory behavior |
 | `src/wecanfindintern/agent/recommend/tests/` | Recommendation behavior |
-| `cloud/tests/<stage>/` | Cloud collector, one directory per stage: `sources/`, `planning/`, `pipeline/`, `storage/`, `ops/` |
 | `src/wecanfindintern/waterlooworks/tests/` | Local browser collection, SQLite storage, and application synchronization |
 | `desktop/renderer/web/tests/` | Web UI and ES modules |
 | `desktop/tests/` | Electron runtime and packaging |

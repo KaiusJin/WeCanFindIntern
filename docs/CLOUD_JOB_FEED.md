@@ -1,5 +1,7 @@
 # Public job feed
 
+The collector, its workflows and the ops page live in the [intern-ingestion-pipeline](https://github.com/KaiusJin/Intern-Ingestion-Pipeline) repository (`cloud/`, `.github/workflows/cloud-jobs.yml`); the `cloud/...` paths below are in that repository. Workday is collected there by `workday_collector` on CSC. This repository keeps the desktop side: `src/wecanfindintern/job_feed.py`, `desktop/job_sync.py` and `database/schema.sql`.
+
 The `Public job feed` workflow runs the existing JobSpy campaign at 00:17 and 12:17 UTC every day and accepts manual dispatches. The collector, its cache and the exporter use a private PostgreSQL schema. Desktop installations read a public HTTPS feed and serve jobs from their own PostgreSQL database.
 
 ## Provision once
@@ -10,15 +12,16 @@ The `Public job feed` workflow runs the existing JobSpy campaign at 00:17 and 12
 
 2. Create a dedicated **R2 Standard** bucket. Connect a custom domain in R2 and issue an Object Read & Write token scoped to this bucket. The custom domain serves public GETs. Bypass CDN caching for `/manifest.json` and allow caching of the immutable `/snapshots/*` and `/deltas/*` objects. Let the publisher manage expiration. [R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)
 
-3. Configure repository Actions settings in WeCanFindIntern.
+3. Configure repository Actions settings.
 
-   | Kind | Name | Value |
-   | --- | --- | --- |
-   | Secret | `SUPABASE_DATABASE_URL` | Collector session DSN |
-   | Secret | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Bucket-scoped key pair |
-   | Variable | `R2_ENDPOINT_URL` | S3 API endpoint from the R2 account |
-   | Variable | `R2_BUCKET` | Dedicated bucket name |
-   | Variable | `WCFI_PUBLIC_JOBS_MANIFEST_URL` | Full custom-domain URL ending in `/manifest.json` |
+   | Repository | Kind | Name | Value |
+   | --- | --- | --- | --- |
+   | intern-ingestion-pipeline | Secret | `SUPABASE_DATABASE_URL` | Collector session DSN |
+   | intern-ingestion-pipeline | Secret | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Bucket-scoped key pair |
+   | intern-ingestion-pipeline | Secret | `CSC_SSH_HOST`, `CSC_SSH_USER`, `CSC_SSH_KEY`, `CSC_KNOWN_HOSTS` | SSH access to the CSC Workday output |
+   | intern-ingestion-pipeline | Variable | `R2_ENDPOINT_URL` | S3 API endpoint from the R2 account |
+   | intern-ingestion-pipeline | Variable | `R2_BUCKET` | Dedicated bucket name |
+   | WeCanFindIntern | Variable | `WCFI_PUBLIC_JOBS_MANIFEST_URL` | Full custom-domain URL ending in `/manifest.json` |
 
 4. After the workflow is available on the default branch, dispatch **Public job feed**. Check the job counts and version in the Actions log, then fetch the public manifest. Compare the next scheduled run with the manual run. GitHub schedules execute on the default branch. [GitHub workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
@@ -53,7 +56,7 @@ The operator page is a permanent page at `<feed domain>/ops/index.html`. It is
 for operators only: it is unlisted and marked `noindex`. To restrict it,
 protect the path `ops/*` with Cloudflare Access.
 - The page (`cloud/ops/dashboard.html`) is deployed by the
-  **Ops dashboard** workflow whenever it changes on `main`, or by hand with
+  **Ops dashboard** workflow whenever it changes on `master`, or by hand with
   `workflow_dispatch`. It exists before the first collection run; until then
   it says that no runs have been recorded.
 - Each collection run only adds data files.

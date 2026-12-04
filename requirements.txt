@@ -1,3 +1,2 @@
-# 安装云端采集依赖和本项目；LinkedIn、Indeed 源码位于 ingestion 下。
--r cloud/requirements.txt
+# The public job collector lives in the intern-ingestion-pipeline repository.
 -e .

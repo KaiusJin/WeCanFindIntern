@@ -7,7 +7,7 @@ verification surface for that module.
 
 ## Data acquisition and contracts
 
-- [Job Ingestion](job-ingestion.md)
+- [Job Ingestion](https://github.com/KaiusJin/Intern-Ingestion-Pipeline/blob/master/docs/job-ingestion.md) (intern-ingestion-pipeline)
 - [Domain and Data Normalization](domain-normalization.md)
 - [Database and Data API](database-and-data-api.md)
 - [WaterlooWorks](waterlooworks.md)

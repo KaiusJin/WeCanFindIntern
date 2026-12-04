@@ -55,21 +55,19 @@ desktop/                 Electron main/preload, PostgreSQL, backups, packaging
 └── build/               backend.spec and native desktop build tools
 database/                final desktop PostgreSQL schema
 schemas/                 exported public-job JSON Schemas
-cloud/                   batch collector: planning, sources, pipeline, storage, publish, ops (see cloud/README.md)
 scripts/                 maintenance and development verification
 tests/                   cross-module database and integration checks
 **/tests/                module-owned Python, web, and desktop tests
 ```
 
-The cloud entry point is `python -m cloud.run`.
-Run it from the repository root with `PYTHONPATH=src`. Its JSON defaults live in
-`cloud/config/`; the optional
-board-registry refresher is `python -m cloud.discover_boards`.
-Cloud code lives outside the desktop source package. Importing WaterlooWorks does not load
-pandas, DuckDB, or cloud publishing dependencies. The cloud workflow installs
-`cloud/requirements.txt`; desktop installs only the main package.
-LinkedIn and Indeed implementations are separate directories under
-`cloud/sources/jobspy/`, with shared source support in `cloud/sources/jobspy/shared/`.
+The public job collector (Indeed, LinkedIn, Greenhouse, Lever, Ashby, Stapply,
+SimplifyJobs, and Workday from CSC) lives in the
+[intern-ingestion-pipeline](https://github.com/KaiusJin/Intern-Ingestion-Pipeline) repository. It publishes the R2 feed that
+`job_feed.py` and `desktop/job_sync.py` read; that feed format and the `job_feed`
+tables are the contract between the two repositories. The collector keeps its own
+copy of the `domain/` modules it uses (`ingestion_domain/`), so a change to
+`NormalizedJob`, canonical jobs, classification, salary or the feed fields goes
+into both repositories.
 
 Dependencies flow from routes and collectors into application services, domain
 functions, and repositories. Provider DataFrames remain inside the ingestion
@@ -529,7 +527,7 @@ migrated PostgreSQL database.
 
 ## 13. Module and reference documents
 
-- [Job Ingestion](modules/job-ingestion.md)
+- [Job Ingestion](https://github.com/KaiusJin/Intern-Ingestion-Pipeline/blob/master/docs/job-ingestion.md) (intern-ingestion-pipeline)
 - [Domain and Data Normalization](modules/domain-normalization.md)
 - [Database and Data API](modules/database-and-data-api.md)
 - [WaterlooWorks](modules/waterlooworks.md)
@@ -544,5 +542,5 @@ migrated PostgreSQL database.
 - [Reliability and Recovery](RELIABILITY_AND_RECOVERY.md)
 - [Data API](DATA_API.md)
 - [Job Data Taxonomy](JOB_DATA_TAXONOMY.md)
-- [JobSpy Integration](JOBSPY_INTEGRATION.md)
+- [JobSpy Integration](https://github.com/KaiusJin/Intern-Ingestion-Pipeline/blob/master/docs/JOBSPY_INTEGRATION.md) (intern-ingestion-pipeline)
 - [Database Schema](../database/README.md)
