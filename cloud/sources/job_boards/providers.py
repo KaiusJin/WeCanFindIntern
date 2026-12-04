@@ -11,7 +11,6 @@ from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
 from cloud.location import (
-    SCOPE_COUNTRIES,
     Location,
     country_from_field,
     is_remote_location,
@@ -32,7 +31,6 @@ class HttpGet(Protocol):
 
 @dataclass
 class Scope:
-    countries: frozenset[str] = SCOPE_COUNTRIES
     deadline: float | None = None  # clock() value; long boards stop early
     clock: Callable[[], float] = time.monotonic
 
@@ -106,7 +104,7 @@ def _job(
 
 def scoped_location(places: list[Location], remote: bool, scope: Scope) -> Location | None:
     """The job's stored place: its first US/Canadian place, else Remote, else out of scope."""
-    location = primary_location(places, scope.countries)
+    location = primary_location(places)
     if location is None and remote:
         return remote_location()
     return location

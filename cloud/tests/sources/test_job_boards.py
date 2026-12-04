@@ -583,7 +583,7 @@ def test_simplify_parse_scope_and_discovery():
 
     listings, boards, stats = parse_listings({"internships": SIMPLIFY_ROWS}, Scope())
     assert [item.listing_id for item in listings] == ["a", "b"]
-    assert listings[1].locations == ["Toronto, ON"]
+    assert listings[1].location.city == "Toronto"
     # Inactive postings still reveal a board worth polling.
     assert [(b.provider, b.token) for b in boards] == [("greenhouse", "acme"), ("lever", "gone")]
     assert stats["out_of_scope_location"] == 1

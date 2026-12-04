@@ -54,6 +54,7 @@ from cloud.sources.job_boards.providers import Scope
 from cloud.sources.job_boards.simplify import SimplifyListing
 from cloud.sources.job_boards.stage import discover_boards, job_board_settings, poll_boards
 from cloud.sources.jobspy.stage import _record_score, collect_queries, hydrate_linkedin_descriptions
+from wecanfindintern.domain.location import Location
 from wecanfindintern.domain.normalized_job import NormalizedJob
 
 # --------------------------------------------------------------------------- artifacts
@@ -187,12 +188,13 @@ def plan(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
 
 
 def _listing_to_dict(listing: SimplifyListing) -> dict[str, Any]:
-    return dataclasses.asdict(listing)
+    return {**dataclasses.asdict(listing), "location": listing.location.model_dump()}
 
 
 def _listing_from_dict(data: dict[str, Any]) -> SimplifyListing:
     fields = {field.name for field in dataclasses.fields(SimplifyListing)}
-    return SimplifyListing(**{key: value for key, value in data.items() if key in fields})
+    values = {key: value for key, value in data.items() if key in fields}
+    return SimplifyListing(**{**values, "location": Location.model_validate(values["location"])})
 
 
 def discover(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:

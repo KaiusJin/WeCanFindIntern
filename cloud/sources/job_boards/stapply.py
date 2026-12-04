@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from cloud.location import is_remote_location, parse_places
+from cloud.location import SCOPE_COUNTRIES, is_remote_location, parse_places
 from cloud.sources.job_boards.boards import (
     Board,
     board_from_url,
@@ -69,7 +69,7 @@ class StapplyCollection:
 
 
 def stapply_query(scope: Scope, source: str = STAPPLY_PARQUET) -> tuple[str, list[Any]]:
-    countries = sorted(scope.countries)
+    countries = sorted(SCOPE_COUNTRIES)
     placeholders = ", ".join("?" for _ in countries)
     sql = (
         f"SELECT {', '.join(COLUMNS)} FROM read_parquet(?) "

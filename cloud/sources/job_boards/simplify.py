@@ -64,7 +64,7 @@ class SimplifyListing:
     company: str
     title: str
     url: str
-    locations: list[str]
+    location: Location  # the first US/Canadian or Remote place
     kind: str
     date_posted: int | None
     category: str | None
@@ -132,8 +132,10 @@ def parse_listings(
             if kind is None:
                 stats["out_of_scope_title"] += 1
                 continue
-            locations = [str(loc) for loc in row.get("locations") or []]
-            if primary_location(parse_places(locations), scope.countries) is None:
+            location = primary_location(
+                parse_places(str(loc) for loc in row.get("locations") or [])
+            )
+            if location is None:
                 stats["out_of_scope_location"] += 1
                 continue
             listings.append(
@@ -143,7 +145,7 @@ def parse_listings(
                     company=str(row.get("company_name") or "").strip(),
                     title=title,
                     url=url,
-                    locations=locations,
+                    location=location,
                     kind=kind,
                     date_posted=row.get("date_posted"),
                     category=category,
@@ -263,7 +265,6 @@ def gap_fill_jobs(
     for listing in listings:
         if listing in index:
             continue
-        parsed_location = primary_location(parse_places(listing.locations)) or Location()
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(
                 "simplify", listing.listing_id, listing.url
@@ -274,9 +275,9 @@ def gap_fill_jobs(
             direct_url=listing.url,
             title=listing.title,
             company_name=listing.company or None,
-            location=parsed_location,
+            location=listing.location,
             date_posted=_posted(listing.date_posted),
-            is_remote=is_remote_location(parsed_location),
+            is_remote=is_remote_location(listing.location),
             raw={"via": "simplify"},
         )
         jobs[job.source_fingerprint] = job

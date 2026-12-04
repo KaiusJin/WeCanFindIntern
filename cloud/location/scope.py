@@ -26,14 +26,11 @@ def parse_places(
     ]
 
 
-def in_scope(location: Location, countries: Iterable[str] = SCOPE_COUNTRIES) -> bool:
-    """Remote, or in one of ``countries``."""
-    return is_remote_location(location) or location.country_code in set(countries)
+def in_scope(location: Location) -> bool:
+    """Remote, or in the US or Canada."""
+    return is_remote_location(location) or location.country_code in SCOPE_COUNTRIES
 
 
-def primary_location(
-    locations: Iterable[Location], countries: Iterable[str] = SCOPE_COUNTRIES
-) -> Location | None:
+def primary_location(locations: Iterable[Location]) -> Location | None:
     """The first in-scope place, or None when the posting is out of scope."""
-    allowed = set(countries)
-    return next((loc for loc in locations if in_scope(loc, allowed)), None)
+    return next((loc for loc in locations if in_scope(loc)), None)

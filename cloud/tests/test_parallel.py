@@ -7,6 +7,7 @@ from pathlib import Path
 
 from cloud import parallel
 from cloud.sources.job_boards.simplify import SimplifyListing
+from wecanfindintern.domain.location import Location
 from wecanfindintern.domain.normalized_job import NormalizedJob
 
 
@@ -121,7 +122,7 @@ def test_jobs_and_listings_round_trip(tmp_path: Path):
         "Acme",
         "SWE Intern",
         "https://x",
-        ["NYC"],
+        Location(city="New York City", region_code="NY", country_code="US"),
         "internship",
         1793000000,
         "Software",
@@ -382,7 +383,7 @@ def _collector_artifacts(root: Path) -> None:
         "Acme",
         "Software Engineer Intern",
         "https://acme.example/jobs/9",
-        ["Austin, TX"],
+        Location(city="Austin", region_code="TX", country_code="US"),
         "internship",
         1793000000,
         "Software",
