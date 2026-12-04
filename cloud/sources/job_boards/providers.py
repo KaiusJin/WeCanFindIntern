@@ -14,7 +14,6 @@ from cloud.location import (
     SCOPE_COUNTRIES,
     Location,
     country_from_field,
-    is_remote,
     is_remote_location,
     parse_places,
     primary_location,
@@ -140,8 +139,8 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
         offices = [o.get("location") or o.get("name") for o in item.get("offices") or []]
         location = (item.get("location") or {}).get("name")
         places = parse_places([location, *offices])
-        remote = is_remote(location)
-        if scoped_location(places, remote, scope) is None:
+        # A "Remote" location parses as Remote; Greenhouse has no separate flag.
+        if scoped_location(places, False, scope) is None:
             continue
         detail = get(f"{GREENHOUSE_API.format(token=board.token)}/{item['id']}") or {}
         job = _job(
@@ -154,7 +153,7 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             kind=kind,
             posted=item.get("first_published") or item.get("updated_at"),
             description=html_to_markdown(html.unescape(detail.get("content") or "")),
-            remote=remote,
+            remote=False,
             scope=scope,
         )
         if job is not None and job.source_url:

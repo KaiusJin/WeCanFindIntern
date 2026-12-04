@@ -188,12 +188,16 @@ def test_default_dispatch_only_calls_indeed_and_linkedin(monkeypatch) -> None:
 
         def scrape(self, query):
             calls.append({site.value for site in query.site_type})
-            return JobResponse(jobs=[JobPost(
-                title="Software Engineer Intern",
-                company_name="Example Co",
-                job_url="https://example.com/job",
-                location=None,
-            )])
+            return JobResponse(
+                jobs=[
+                    JobPost(
+                        title="Software Engineer Intern",
+                        company_name="Example Co",
+                        job_url="https://example.com/job",
+                        location=None,
+                    )
+                ]
+            )
 
     monkeypatch.setattr(dispatch, "Indeed", FakeScraper)
     monkeypatch.setattr(dispatch, "LinkedIn", FakeScraper)
@@ -219,12 +223,16 @@ def test_dispatch_passes_indeed_fields_and_linkedin_text(monkeypatch) -> None:
                 pass
 
             def scrape(self, query):
-                return JobResponse(jobs=[JobPost(
-                    title="Software Engineer Intern",
-                    company_name="Example Co",
-                    job_url=f"https://example.com/{site}",
-                    location=locations[site],
-                )])
+                return JobResponse(
+                    jobs=[
+                        JobPost(
+                            title="Software Engineer Intern",
+                            company_name="Example Co",
+                            job_url=f"https://example.com/{site}",
+                            location=locations[site],
+                        )
+                    ]
+                )
 
         return FakeScraper
 

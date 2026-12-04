@@ -61,7 +61,6 @@ JOBSPY_COLUMNS: tuple[str, ...] = (
     "listing_type",
     "description",
     "experience_range",
-    "work_from_home_type",
 )
 
 
@@ -285,7 +284,6 @@ def normalize_record(
         is_remote=is_remote_location(parsed_location),
         description=optional_text(record.get("description")),
         salary=salary,
-        work_from_home_type=optional_text(record.get("work_from_home_type")),
         raw=record,
     )
 

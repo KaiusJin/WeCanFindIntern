@@ -58,82 +58,11 @@ class JobType(Enum):
 
 
 class Country(Enum):
-    """
-    Indeed country names, subdomains, and API country codes.
-    """
+    """Indeed country names, subdomains, and API country codes."""
 
-    ARGENTINA = ("argentina", "ar")
-    AUSTRALIA = ("australia", "au")
-    AUSTRIA = ("austria", "at")
-    BAHRAIN = ("bahrain", "bh")
-    BANGLADESH = ("bangladesh", "bd")  # Added Bangladesh
-    BELGIUM = ("belgium", "be")
-    BULGARIA = ("bulgaria", "bg")
-    BRAZIL = ("brazil", "br")
+    # The collector searches the US and Canada only.
     CANADA = ("canada", "ca")
-    CHILE = ("chile", "cl")
-    CHINA = ("china", "cn")
-    COLOMBIA = ("colombia", "co")
-    COSTARICA = ("costa rica", "cr")
-    CROATIA = ("croatia", "hr")
-    CYPRUS = ("cyprus", "cy")
-    CZECHREPUBLIC = ("czech republic,czechia", "cz")
-    DENMARK = ("denmark", "dk")
-    ECUADOR = ("ecuador", "ec")
-    EGYPT = ("egypt", "eg")
-    ESTONIA = ("estonia", "ee")
-    FINLAND = ("finland", "fi")
-    FRANCE = ("france", "fr")
-    GERMANY = ("germany", "de")
-    GREECE = ("greece", "gr")
-    HONGKONG = ("hong kong", "hk")
-    HUNGARY = ("hungary", "hu")
-    INDIA = ("india", "in")
-    INDONESIA = ("indonesia", "id")
-    IRELAND = ("ireland", "ie")
-    ISRAEL = ("israel", "il")
-    ITALY = ("italy", "it")
-    JAPAN = ("japan", "jp")
-    KUWAIT = ("kuwait", "kw")
-    LATVIA = ("latvia", "lv")
-    LITHUANIA = ("lithuania", "lt")
-    LUXEMBOURG = ("luxembourg", "lu")
-    MALAYSIA = ("malaysia", "malaysia:my")
-    MALTA = ("malta", "malta:mt")
-    MEXICO = ("mexico", "mx")
-    MOROCCO = ("morocco", "ma")
-    NETHERLANDS = ("netherlands", "nl")
-    NEWZEALAND = ("new zealand", "nz")
-    NIGERIA = ("nigeria", "ng")
-    NORWAY = ("norway", "no")
-    OMAN = ("oman", "om")
-    PAKISTAN = ("pakistan", "pk")
-    PANAMA = ("panama", "pa")
-    PERU = ("peru", "pe")
-    PHILIPPINES = ("philippines", "ph")
-    POLAND = ("poland", "pl")
-    PORTUGAL = ("portugal", "pt")
-    QATAR = ("qatar", "qa")
-    ROMANIA = ("romania", "ro")
-    SAUDIARABIA = ("saudi arabia", "sa")
-    SINGAPORE = ("singapore", "sg")
-    SLOVAKIA = ("slovakia", "sk")
-    SLOVENIA = ("slovenia", "sl")
-    SOUTHAFRICA = ("south africa", "za")
-    SOUTHKOREA = ("south korea", "kr")
-    SPAIN = ("spain", "es")
-    SWEDEN = ("sweden", "se")
-    SWITZERLAND = ("switzerland", "ch")
-    TAIWAN = ("taiwan", "tw")
-    THAILAND = ("thailand", "th")
-    TURKEY = ("türkiye,turkey", "tr")
-    UKRAINE = ("ukraine", "ua")
-    UNITEDARABEMIRATES = ("united arab emirates", "ae")
-    UK = ("uk,united kingdom", "uk:gb")
     USA = ("usa,us,united states", "www:us")
-    URUGUAY = ("uruguay", "uy")
-    VENEZUELA = ("venezuela", "ve")
-    VIETNAM = ("vietnam", "vn")
 
     # internal for linkedin
     WORLDWIDE = ("worldwide", "www")
@@ -180,7 +109,7 @@ class Location(BaseModel):
             country_name = self.country.value[0]
             if "," in country_name:
                 country_name = country_name.split(",")[0]
-            if country_name in ("usa", "uk"):
+            if country_name == "usa":
                 location_parts.append(country_name.upper())
             else:
                 location_parts.append(country_name.title())
@@ -259,7 +188,6 @@ class JobPost(BaseModel):
     company_rating: float | None = None  #from ambitionBoxData.AggregateRating
     company_reviews_count: int | None = None  #from ambitionBoxData.ReviewsCount
     vacancy_count: int | None = None  #from vacancy
-    work_from_home_type: str | None = None  #from clusters.wfhType (e.g., "Hybrid", "Remote")
 
 class JobResponse(BaseModel):
     jobs: list[JobPost] = []
