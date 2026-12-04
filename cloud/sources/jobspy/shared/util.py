@@ -146,13 +146,6 @@ def plain_converter(decription_html:str):
     return text.strip()
 
 
-def extract_emails_from_text(text: str) -> list[str] | None:
-    if not text:
-        return None
-    email_regex = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
-    return email_regex.findall(text)
-
-
 def get_enum_from_job_type(job_type_str: str) -> JobType | None:
     """
     Given a string, returns the corresponding JobType enum member if a match is found.
@@ -303,6 +296,7 @@ def convert_to_annual(job_data: dict):
     job_data["interval"] = "yearly"
 
 
+# The columns scrape_jobs() returns, in order; the adapter's frame contract.
 desired_order = [
     "id",
     "site",
@@ -322,22 +316,6 @@ desired_order = [
     "max_amount",
     "currency",
     "job_level",
-    "job_function",
     "listing_type",
-    "emails",
     "description",
-    "company_industry",
-    "company_url",
-    "company_logo",
-    "company_url_direct",
-    "company_addresses",
-    "company_num_employees",
-    "company_revenue",
-    "company_description",
-    # Optional source metadata
-    "skills",
-    "experience_range",
-    "company_rating",
-    "company_reviews_count",
-    "vacancy_count",
 ]

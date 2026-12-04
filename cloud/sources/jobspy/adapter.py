@@ -17,7 +17,7 @@ from cloud.location import Location, is_remote_location, parse_location, resolve
 from cloud.sources.jobspy.linkedin import LinkedIn
 from cloud.sources.jobspy.shared.dispatch import scrape_jobs
 from cloud.sources.jobspy.shared.model import DescriptionFormat
-from cloud.sources.jobspy.shared.util import extract_emails_from_text
+from cloud.sources.jobspy.shared.util import desired_order
 from wecanfindintern.domain.normalized_job import (
     CompanyDetails,
     NormalizedJob,
@@ -38,30 +38,7 @@ __all__ = [
 
 SUPPORTED_SITES = {"indeed", "linkedin"}
 
-# Mirrors shared.util.desired_order.
-JOBSPY_COLUMNS: tuple[str, ...] = (
-    "id",
-    "site",
-    "job_url",
-    "job_url_direct",
-    "title",
-    "company",
-    "location",
-    "location_city",
-    "location_state",
-    "location_country",
-    "date_posted",
-    "job_type",
-    "salary_source",
-    "interval",
-    "min_amount",
-    "max_amount",
-    "currency",
-    "job_level",
-    "listing_type",
-    "description",
-    "experience_range",
-)
+JOBSPY_COLUMNS: tuple[str, ...] = tuple(desired_order)
 
 
 class JobSpyQuery(BaseModel):
@@ -338,8 +315,6 @@ def merge_linkedin_details(
         value = details.get(field)
         if value is not None and value != "":
             raw[field] = clean_scalar(value)
-    if raw.get("description") and not raw.get("emails"):
-        raw["emails"] = extract_emails_from_text(raw["description"])
     merged = normalize_record(raw)
     return merged.model_copy(
         update={

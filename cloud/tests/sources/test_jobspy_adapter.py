@@ -38,8 +38,6 @@ def sample_row() -> dict:
             "min_amount": 25.0,
             "max_amount": 32.0,
             "currency": "CAD",
-            "emails": "jobs@example.com, recruiter@example.com",
-            "skills": "Python, AWS",
         }
     )
     return row

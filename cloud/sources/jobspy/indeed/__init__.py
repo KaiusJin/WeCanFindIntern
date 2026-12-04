@@ -17,7 +17,6 @@ from cloud.sources.jobspy.shared.model import (
     DescriptionFormat,
 )
 from cloud.sources.jobspy.shared.util import (
-    extract_emails_from_text,
     markdown_converter,
     create_session,
     create_logger,
@@ -211,18 +210,11 @@ class Indeed(Scraper):
         job_type = get_job_type(job["attributes"])
         timestamp_seconds = job["datePublished"] / 1000
         date_posted = datetime.fromtimestamp(timestamp_seconds).strftime("%Y-%m-%d")
-        employer = job["employer"].get("dossier") if job["employer"] else None
-        employer_details = employer.get("employerDetails", {}) if employer else {}
-        rel_url = job["employer"]["relativeCompanyPageUrl"] if job["employer"] else None
         return JobPost(
             id=f'in-{job["key"]}',
             title=job["title"],
             description=description,
             company_name=job["employer"].get("name") if job.get("employer") else None,
-            company_url=(f"{self.base_url}{rel_url}" if job["employer"] else None),
-            company_url_direct=(
-                employer["links"]["corporateWebsite"] if employer else None
-            ),
             # Remote is Remote: its city and country are not kept.
             location=(
                 Location(text="Remote")
@@ -239,28 +231,5 @@ class Indeed(Scraper):
             job_url=job_url,
             job_url_direct=(
                 job["recruit"].get("viewJobUrl") if job.get("recruit") else None
-            ),
-            emails=extract_emails_from_text(description) if description else None,
-            company_addresses=(
-                employer_details["addresses"][0]
-                if employer_details.get("addresses")
-                else None
-            ),
-            company_industry=(
-                employer_details["industry"]
-                .replace("Iv1", "")
-                .replace("_", " ")
-                .title()
-                .strip()
-                if employer_details.get("industry")
-                else None
-            ),
-            company_num_employees=employer_details.get("employeesLocalizedLabel"),
-            company_revenue=employer_details.get("revenueLocalizedLabel"),
-            company_description=employer_details.get("briefDescription"),
-            company_logo=(
-                employer["images"].get("squareLogoUrl")
-                if employer and employer.get("images")
-                else None
             ),
         )

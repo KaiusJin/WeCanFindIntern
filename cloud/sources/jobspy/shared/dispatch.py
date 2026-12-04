@@ -123,9 +123,6 @@ def scrape_jobs(
                 if job_data["job_type"]
                 else None
             )
-            job_data["emails"] = (
-                ", ".join(job_data["emails"]) if job_data["emails"] else None
-            )
             if job_data["location"]:
                 location = Location(**job_data["location"])
                 job_data["location"] = location.text or location.display_location()
@@ -133,9 +130,7 @@ def scrape_jobs(
                     # Structured fields (Indeed): pass them on unparsed.
                     job_data["location_city"] = location.city
                     job_data["location_state"] = location.state
-                    job_data["location_country"] = (
-                        location.country if isinstance(location.country, str) else None
-                    )
+                    job_data["location_country"] = location.country
 
             # Handle compensation
             compensation_obj = job_data.get("compensation")
@@ -174,15 +169,6 @@ def scrape_jobs(
                 if "min_amount" in job_data and job_data["min_amount"]
                 else None
             )
-
-            # Optional source metadata
-            job_data["skills"] = (
-                ", ".join(job_data["skills"]) if job_data["skills"] else None
-            )
-            job_data["experience_range"] = job_data.get("experience_range")
-            job_data["company_rating"] = job_data.get("company_rating")
-            job_data["company_reviews_count"] = job_data.get("company_reviews_count")
-            job_data["vacancy_count"] = job_data.get("vacancy_count")
 
             job_df = pd.DataFrame([job_data])
             jobs_dfs.append(job_df)

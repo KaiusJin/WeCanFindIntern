@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from datetime import datetime
 from typing import Optional
-from urllib.parse import urlparse, urlunparse, unquote
+from urllib.parse import unquote
 
 import regex as re
 from bs4 import BeautifulSoup
@@ -16,13 +16,11 @@ from cloud.sources.jobspy.linkedin.util import (
     job_type_code,
     parse_job_type,
     parse_job_level,
-    parse_company_industry
 )
 from cloud.sources.jobspy.shared.model import (
     JobPost,
     Location,
     JobResponse,
-    Country,
     Compensation,
     DescriptionFormat,
     Scraper,
@@ -30,7 +28,6 @@ from cloud.sources.jobspy.shared.model import (
     Site,
 )
 from cloud.sources.jobspy.shared.util import (
-    extract_emails_from_text,
     currency_parser,
     markdown_converter,
     plain_converter,
@@ -62,7 +59,6 @@ class LinkedIn(Scraper):
         )
         self.session.headers.update(headers)
         self.scraper_input = None
-        self.country = "worldwide"
         self.job_url_direct_regex = re.compile(r'(?<=\?url=)[^"]+')
 
     def scrape(self, scraper_input: ScraperInput) -> JobResponse:
@@ -189,11 +185,6 @@ class LinkedIn(Scraper):
 
         company_tag = job_card.find("h4", class_="base-search-card__subtitle")
         company_a_tag = company_tag.find("a") if company_tag else None
-        company_url = (
-            urlunparse(urlparse(company_a_tag.get("href"))._replace(query=""))
-            if company_a_tag and company_a_tag.has_attr("href")
-            else ""
-        )
         company = company_a_tag.get_text(strip=True) if company_a_tag else "N/A"
 
         metadata_card = job_card.find("div", class_="base-search-card__metadata")
@@ -218,25 +209,19 @@ class LinkedIn(Scraper):
         job_details = {}
         if full_descr:
             job_details = self._get_job_details(job_id)
-            description = job_details.get("description")
 
         return JobPost(
             id=f"li-{job_id}",
             title=title,
             company_name=company,
-            company_url=company_url,
             location=location,
             date_posted=date_posted,
             job_url=f"{self.base_url}/jobs/view/{job_id}",
             compensation=compensation,
             job_type=job_details.get("job_type"),
             job_level=job_details.get("job_level", "").lower(),
-            company_industry=job_details.get("company_industry"),
             description=job_details.get("description"),
             job_url_direct=job_details.get("job_url_direct"),
-            emails=extract_emails_from_text(description),
-            company_logo=job_details.get("company_logo"),
-            job_function=job_details.get("job_function"),
         )
 
     def get_job_details(
@@ -284,31 +269,11 @@ class LinkedIn(Scraper):
                 description = markdown_converter(description)
             elif output_format == DescriptionFormat.PLAIN:
                 description = plain_converter(description)
-        h3_tag = soup.find(
-            "h3", text=lambda text: text and "Job function" in text.strip()
-        )
-
-        job_function = None
-        if h3_tag:
-            job_function_span = h3_tag.find_next(
-                "span", class_="description__job-criteria-text"
-            )
-            if job_function_span:
-                job_function = job_function_span.text.strip()
-
-        company_logo = (
-            logo_image.get("data-delayed-url")
-            if (logo_image := soup.find("img", {"class": "artdeco-entity-image"}))
-            else None
-        )
         return {
             "description": description,
             "job_level": parse_job_level(soup),
-            "company_industry": parse_company_industry(soup),
             "job_type": parse_job_type(soup),
             "job_url_direct": self._parse_job_url_direct(soup),
-            "company_logo": company_logo,
-            "job_function": job_function,
         }
 
     def _get_location(self, metadata_card: Optional[Tag]) -> Location:
@@ -317,7 +282,7 @@ class LinkedIn(Scraper):
         :param metadata_card
         :return: location
         """
-        location = Location(country=Country.from_string(self.country))
+        location = Location()
         if metadata_card is not None:
             location_tag = metadata_card.find(
                 "span", class_="job-search-card__location"

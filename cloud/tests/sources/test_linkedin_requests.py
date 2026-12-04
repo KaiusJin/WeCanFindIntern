@@ -16,7 +16,7 @@ import cloud.sources.jobspy.linkedin as linkedin
 import cloud.sources.jobspy.linkedin.request as request
 from cloud.sources.jobspy.adapter import JobSpyQuery, scrape_checked
 from cloud.sources.jobspy.shared.exception import LinkedInException, LinkedInRateLimitException
-from cloud.sources.jobspy.shared.model import Country, Location
+from cloud.sources.jobspy.shared.model import Location
 
 
 class Clock:
@@ -66,16 +66,12 @@ def response(status=200, *, retry_after=None, html=""):
     return result
 
 
-@pytest.mark.parametrize("country", list(Country))
-def test_all_country_locations_can_be_displayed(country):
-    rendered = Location(city="Test City", country=country).display_location()
-    assert rendered.startswith("Test City")
-    if country == Country.WORLDWIDE:
-        assert rendered == "Test City"
-    elif country == Country.CANADA:
-        assert rendered == "Test City, Canada"
-    elif country == Country.USA:
-        assert rendered == "Test City, USA"
+def test_jobspy_location_display():
+    assert Location(text="Seattle, WA").display_location() == "Seattle, WA"
+    assert Location(city="Waterloo", state="ON", country="CA").display_location() == (
+        "Waterloo, ON, CA"
+    )
+    assert Location().display_location() == ""
 
 
 def test_real_linkedin_card_reaches_normalized_record(monkeypatch, gate):

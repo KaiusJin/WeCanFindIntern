@@ -64,9 +64,6 @@ class Country(Enum):
     CANADA = ("canada", "ca")
     USA = ("usa,us,united states", "www:us")
 
-    # internal for linkedin
-    WORLDWIDE = ("worldwide", "www")
-
     @property
     def indeed_domain_value(self):
         subdomain, _, api_country_code = self.value[1].partition(":")
@@ -89,31 +86,18 @@ class Country(Enum):
 
 
 class Location(BaseModel):
-    country: Country | str | None = None
+    """Where a board says a job is: its own text, or structured fields."""
+
     city: Optional[str] = None
     state: Optional[str] = None
+    country: Optional[str] = None
     # The board's own location text, when it gave text instead of fields.
     text: Optional[str] = None
 
     def display_location(self) -> str:
         if self.text:
             return self.text
-        location_parts = []
-        if self.city:
-            location_parts.append(self.city)
-        if self.state:
-            location_parts.append(self.state)
-        if isinstance(self.country, str):
-            location_parts.append(self.country)
-        elif self.country and self.country != Country.WORLDWIDE:
-            country_name = self.country.value[0]
-            if "," in country_name:
-                country_name = country_name.split(",")[0]
-            if country_name == "usa":
-                location_parts.append(country_name.upper())
-            else:
-                location_parts.append(country_name.title())
-        return ", ".join(location_parts)
+        return ", ".join(part for part in (self.city, self.state, self.country) if part)
 
 
 class CompensationInterval(Enum):
@@ -156,38 +140,15 @@ class JobPost(BaseModel):
     location: Optional[Location]
 
     description: str | None = None
-    company_url: str | None = None
-    company_url_direct: str | None = None
 
     job_type: list[JobType] | None = None
     compensation: Compensation | None = None
     date_posted: date | None = None
-    emails: list[str] | None = None
     listing_type: str | None = None
 
     # LinkedIn specific
     job_level: str | None = None
 
-    # LinkedIn and Indeed specific
-    company_industry: str | None = None
-
-    # Indeed specific
-    company_addresses: str | None = None
-    company_num_employees: str | None = None
-    company_revenue: str | None = None
-    company_description: str | None = None
-    company_logo: str | None = None
-    banner_photo_url: str | None = None
-
-    # LinkedIn only atm
-    job_function: str | None = None
-
-    # Optional source metadata
-    skills: list[str] | None = None  #from tagsAndSkills
-    experience_range: str | None = None  #from experienceText
-    company_rating: float | None = None  #from ambitionBoxData.AggregateRating
-    company_reviews_count: int | None = None  #from ambitionBoxData.ReviewsCount
-    vacancy_count: int | None = None  #from vacancy
 
 class JobResponse(BaseModel):
     jobs: list[JobPost] = []
