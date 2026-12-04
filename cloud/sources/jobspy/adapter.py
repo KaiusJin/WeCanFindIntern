@@ -13,11 +13,12 @@ from typing import Any, Literal
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from cloud.location import Location, is_remote_location, parse_location, resolve_location
+from cloud.location import Location, parse_location, resolve_location
 from cloud.sources.jobspy.linkedin import LinkedIn
 from cloud.sources.jobspy.shared.dispatch import scrape_jobs
 from cloud.sources.jobspy.shared.model import DescriptionFormat
 from cloud.sources.jobspy.shared.util import desired_order
+from cloud.sources.work_mode import source_work_mode
 from wecanfindintern.domain.normalized_job import (
     CompanyDetails,
     NormalizedJob,
@@ -258,7 +259,7 @@ def normalize_record(
         company_name=optional_text(record.get("company")),
         location=parsed_location,
         date_posted=optional_date(record.get("date_posted")),
-        is_remote=is_remote_location(parsed_location),
+        work_mode=source_work_mode(record.get("work_mode")),
         description=optional_text(record.get("description")),
         salary=salary,
         raw=record,

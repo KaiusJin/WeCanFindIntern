@@ -13,7 +13,6 @@ from typing import Any, Protocol
 from cloud.location import (
     Location,
     country_from_field,
-    is_remote_location,
     parse_places,
     primary_location,
     remote_location,
@@ -21,7 +20,12 @@ from cloud.location import (
 )
 from cloud.sources.job_boards.boards import Board
 from cloud.sources.job_boards.relevance import title_kind
-from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
+from cloud.sources.work_mode import source_work_mode
+from wecanfindintern.domain.normalized_job import (
+    NormalizedJob,
+    WorkMode,
+    build_source_fingerprint,
+)
 
 
 class HttpGet(Protocol):
@@ -78,10 +82,9 @@ def _job(
     places: list[Location],
     posted: Any,
     description: str | None,
-    remote: bool,
-    scope: Scope,
+    mode: WorkMode | None,
 ) -> NormalizedJob | None:
-    location = scoped_location(places, remote, scope)
+    location = scoped_location(places, remote=mode is WorkMode.REMOTE)
     if location is None:
         return None
     source = board.provider
@@ -96,13 +99,14 @@ def _job(
         ats_board=board.token,
         location=location,
         date_posted=_date(posted),
-        is_remote=remote or is_remote_location(location),
+        work_mode=mode,
         description=description,
     )
 
 
-def scoped_location(places: list[Location], remote: bool, scope: Scope) -> Location | None:
-    """The job's stored place: its first US/Canadian place, else Remote, else out of scope."""
+def scoped_location(places: list[Location], *, remote: bool) -> Location | None:
+    """The job's stored place: its first US/Canadian or Remote place; Remote when
+    the board says the job is remote and none of its places is in scope."""
     location = primary_location(places)
     if location is None and remote:
         return remote_location()
@@ -136,8 +140,8 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
         offices = [o.get("location") or o.get("name") for o in item.get("offices") or []]
         location = (item.get("location") or {}).get("name")
         places = parse_places([location, *offices])
-        # A "Remote" location parses as Remote; Greenhouse has no separate flag.
-        if scoped_location(places, False, scope) is None:
+        # Greenhouse has no work-mode field; a "Remote" location parses as Remote.
+        if scoped_location(places, remote=False) is None:
             continue
         detail = get(f"{GREENHOUSE_API.format(token=board.token)}/{item['id']}") or {}
         job = _job(
@@ -149,8 +153,7 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             places=places,
             posted=item.get("first_published") or item.get("updated_at"),
             description=html_to_markdown(html.unescape(detail.get("content") or "")),
-            remote=False,
-            scope=scope,
+            mode=None,
         )
         if job is not None and job.source_url:
             jobs.append(job)
@@ -197,8 +200,7 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             places=places,
             posted=item.get("createdAt"),
             description="\n\n".join(s.strip() for s in sections if s and s.strip()) or None,
-            remote=item.get("workplaceType") == "remote",
-            scope=scope,
+            mode=source_work_mode(item.get("workplaceType")),
         )
         if job is not None and job.source_url:
             jobs.append(job)
@@ -223,6 +225,14 @@ def _ashby_places(address: dict | None, text: str | None) -> list[Location]:
             )
         ]
     return parse_places([text])
+
+
+def _ashby_work_mode(item: dict) -> WorkMode | None:
+    """Ashby's ``workplaceType``; older boards only set ``isRemote``."""
+    mode = source_work_mode(item.get("workplaceType"))
+    if mode is None and item.get("isRemote") is True:
+        return WorkMode.REMOTE
+    return mode
 
 
 def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
@@ -253,8 +263,7 @@ def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             posted=item.get("publishedAt"),
             description=html_to_markdown(item.get("descriptionHtml"))
             or item.get("descriptionPlain"),
-            remote=bool(item.get("isRemote")),
-            scope=scope,
+            mode=_ashby_work_mode(item),
         )
         if job is not None and job.source_url:
             jobs.append(job)

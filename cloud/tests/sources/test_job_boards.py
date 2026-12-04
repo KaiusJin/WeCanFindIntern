@@ -23,6 +23,7 @@ from cloud.sources.job_boards.providers import (
     fetch_lever,
 )
 from cloud.sources.job_boards.relevance import title_kind
+from wecanfindintern.domain.normalized_job import WorkMode
 
 # ----------------------------------------------------------------------------- boards
 
@@ -229,7 +230,9 @@ def test_lever_structured_country_keeps_an_unrecognized_place():
     )
     result = fetch_lever(Board("lever", "acme"), get, Scope())
     assert [job.location.country_code for job in result.jobs] == ["US", None]
-    assert is_remote_location(result.jobs[1].location) and result.jobs[1].is_remote
+    assert is_remote_location(result.jobs[1].location)
+    assert result.jobs[1].work_mode is WorkMode.REMOTE
+    assert result.jobs[0].work_mode is None
 
 
 def test_ashby_secondary_location_and_unlisted():
@@ -470,7 +473,7 @@ def test_stapply_rows_backfill_other_sources_and_discover_self_polled_boards():
             "url": "https://job-boards.greenhouse.io/waymo/jobs/1",
         },
     ]
-    result = rows_to_jobs(rows, Scope())
+    result = rows_to_jobs(rows)
     assert [(job.source, job.source_job_id) for job in result.jobs] == [("oracle", "77")]
     job = result.jobs[0]
     assert job.description == "Build"
@@ -696,3 +699,47 @@ def test_final_job_counts_use_the_same_collector_names():
         raw={"via": "simplify"},
     )
     assert source_group(gap) == "simplify"
+
+
+@pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ({"workplaceType": "Hybrid", "isRemote": True}, WorkMode.HYBRID),
+        ({"workplaceType": "OnSite"}, WorkMode.ONSITE),
+        ({"isRemote": True}, WorkMode.REMOTE),
+        ({"isRemote": False}, None),
+    ],
+)
+def test_ashby_work_mode_prefers_workplace_type(item, expected):
+    from cloud.sources.job_boards.providers import _ashby_work_mode
+
+    assert _ashby_work_mode(item) is expected
+
+
+@pytest.mark.parametrize(
+    ("row", "mode", "remote_kept"),
+    [
+        ({"workplace_type": "hybrid", "is_remote": True}, WorkMode.HYBRID, False),
+        ({"workplace_type": "remote"}, WorkMode.REMOTE, True),
+        ({"workplace_type": "onsite_or_remote", "is_remote": True}, None, True),
+        ({"workplace_type": None, "is_remote": True}, WorkMode.REMOTE, True),
+        ({"workplace_type": "onsite", "is_remote": False}, WorkMode.ONSITE, False),
+    ],
+)
+def test_stapply_work_mode_and_remote_place(row, mode, remote_kept):
+    from cloud.sources.job_boards.stapply import rows_to_jobs
+
+    base = {
+        "ats_type": "oracle",
+        "ats_id": "1",
+        "company": "Acme",
+        "title": "Software Engineer Intern",
+        "url": "https://acme.oraclecloud.com/job/1",
+        "country_iso": "DE",
+        "location": "Berlin, Germany",
+    }
+    jobs = rows_to_jobs([{**base, **row}]).jobs
+    assert bool(jobs) is remote_kept
+    if jobs:
+        assert jobs[0].work_mode is mode
+        assert is_remote_location(jobs[0].location)

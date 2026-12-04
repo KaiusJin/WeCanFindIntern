@@ -149,6 +149,9 @@ class JobPost(BaseModel):
     # LinkedIn specific
     job_level: str | None = None
 
+    # Indeed specific: the work mode its own attributes state
+    work_mode: str | None = None
+
 
 class JobResponse(BaseModel):
     jobs: list[JobPost] = []

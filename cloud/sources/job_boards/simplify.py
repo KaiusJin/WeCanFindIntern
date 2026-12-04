@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from cloud.location import Location, is_remote_location, parse_places, primary_location
+from cloud.location import Location, parse_places, primary_location
 from cloud.sources.job_boards.boards import (
     Board,
     board_from_url,
@@ -277,7 +277,6 @@ def gap_fill_jobs(
             company_name=listing.company or None,
             location=listing.location,
             date_posted=_posted(listing.date_posted),
-            is_remote=is_remote_location(listing.location),
             raw={"via": "simplify"},
         )
         jobs[job.source_fingerprint] = job

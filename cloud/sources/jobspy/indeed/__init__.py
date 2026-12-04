@@ -5,7 +5,12 @@ from datetime import datetime
 from typing import Tuple
 
 from cloud.sources.jobspy.indeed.constant import job_search_query, api_headers
-from cloud.sources.jobspy.indeed.util import get_compensation, get_job_type, is_remote_job
+from cloud.sources.jobspy.indeed.util import (
+    get_compensation,
+    get_job_type,
+    is_remote_job,
+    work_mode,
+)
 from cloud.sources.jobspy.shared.model import (
     Scraper,
     ScraperInput,
@@ -226,6 +231,7 @@ class Indeed(Scraper):
                 )
             ),
             job_type=job_type,
+            work_mode=work_mode(job),
             compensation=get_compensation(job["compensation"]),
             date_posted=date_posted,
             job_url=job_url,

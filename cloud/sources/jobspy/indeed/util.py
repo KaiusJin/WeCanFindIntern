@@ -1,9 +1,10 @@
 from cloud.location import is_remote
 from cloud.sources.jobspy.shared.model import CompensationInterval, JobType, Compensation
-
-# Indeed attribute labels that mean the job is done remotely.
-REMOTE_ATTRIBUTES = frozenset({"remote", "fully remote", "temporarily remote", "work from home"})
 from cloud.sources.jobspy.shared.util import get_enum_from_job_type
+
+# Indeed's attribute labels for a job's work mode.
+REMOTE_ATTRIBUTES = frozenset({"remote", "fully remote", "temporarily remote", "work from home"})
+ONSITE_ATTRIBUTES = frozenset({"in-person", "in person", "on-site", "onsite"})
 
 
 def get_job_type(attributes: list) -> list[JobType]:
@@ -53,18 +54,34 @@ def get_compensation(compensation: dict) -> Compensation | None:
     )
 
 
-def is_remote_job(job: dict) -> bool:
-    """Indeed marks a remote job with a remote attribute or a "Remote" location.
-
-    "Hybrid remote" is neither. The description is not read: mentioning
-    remote work there does not make the job remote.
-    """
-    labels = {
+def _labels(job: dict) -> set[str]:
+    return {
         (attribute.get("label") or "").strip().casefold()
         for attribute in job.get("attributes") or []
     }
+
+
+def work_mode(job: dict) -> str | None:
+    """The work mode Indeed's own attributes state: remote, hybrid, onsite or None."""
+    labels = _labels(job)
+    if any("hybrid" in label for label in labels):
+        return "hybrid"
+    if labels & REMOTE_ATTRIBUTES:
+        return "remote"
+    if labels & ONSITE_ATTRIBUTES:
+        return "onsite"
+    return None
+
+
+def is_remote_job(job: dict) -> bool:
+    """Indeed marks a remote job with a remote attribute or a "Remote" location.
+
+    A hybrid job is not remote. The description is not read: mentioning
+    remote work there does not make the job remote.
+    """
+    mode = work_mode(job)
     formatted = ((job.get("location") or {}).get("formatted") or {}).get("long")
-    return bool(labels & REMOTE_ATTRIBUTES) or is_remote(formatted)
+    return mode == "remote" or (mode is None and is_remote(formatted))
 
 
 def get_compensation_interval(interval: str) -> CompensationInterval:

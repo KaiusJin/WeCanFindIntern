@@ -310,6 +310,7 @@ desired_order = [
     "location_country",
     "date_posted",
     "job_type",
+    "work_mode",
     "salary_source",
     "interval",
     "min_amount",

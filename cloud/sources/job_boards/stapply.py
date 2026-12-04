@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from cloud.location import SCOPE_COUNTRIES, is_remote_location, parse_places
+from cloud.location import SCOPE_COUNTRIES, parse_places
 from cloud.sources.job_boards.boards import (
     Board,
     board_from_url,
@@ -33,7 +33,12 @@ from cloud.sources.job_boards.providers import (
     with_country,
 )
 from cloud.sources.job_boards.relevance import title_kind
-from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
+from cloud.sources.work_mode import source_work_mode
+from wecanfindintern.domain.normalized_job import (
+    NormalizedJob,
+    WorkMode,
+    build_source_fingerprint,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +58,7 @@ COLUMNS = (
     "description",
     "employment_type",
     "is_remote",
+    "workplace_type",
 )
 # Cheap SQL prefilter; ``title_kind`` makes the real decision in Python.
 _INTERN_SQL = (
@@ -93,7 +99,15 @@ def fetch_stapply_rows(scope: Scope, source: str = STAPPLY_PARQUET) -> list[dict
         connection.close()
 
 
-def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollection:
+def _work_mode(row: dict[str, Any]) -> WorkMode | None:
+    """Stapply's ``workplace_type``; rows without one may still set ``is_remote``."""
+    workplace = row.get("workplace_type")
+    if workplace is None and row.get("is_remote") is True:
+        return WorkMode.REMOTE
+    return source_work_mode(workplace)
+
+
+def rows_to_jobs(rows: Iterable[dict[str, Any]]) -> StapplyCollection:
     result = StapplyCollection(jobs=[], boards=[])
     found_boards: list[Board] = []
     jobs: dict[str, NormalizedJob] = {}
@@ -114,7 +128,10 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             continue
         country = row.get("country_iso")
         places = with_country(parse_places([row.get("location")], known_country=country), country)
-        parsed_location = scoped_location(places, bool(row.get("is_remote")), scope)
+        mode = _work_mode(row)
+        # "onsite_or_remote" is no one mode, but the job can be done remotely.
+        remote = mode is WorkMode.REMOTE or (mode is None and bool(row.get("is_remote")))
+        parsed_location = scoped_location(places, remote=remote)
         if parsed_location is None:
             result.stats["rejected_location"] += 1
             continue
@@ -136,7 +153,7 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             company_name=(str(row.get("company")).strip() or None) if row.get("company") else None,
             location=parsed_location,
             date_posted=_date(row.get("posted_at")),
-            is_remote=bool(row.get("is_remote")) or is_remote_location(parsed_location),
+            work_mode=mode,
             description=description or None,
             raw={
                 "via": "stapply",
@@ -158,4 +175,4 @@ def collect_stapply_jobs(
     *,
     fetch_rows: Callable[[Scope], list[dict[str, Any]]] = fetch_stapply_rows,
 ) -> StapplyCollection:
-    return rows_to_jobs(fetch_rows(scope), scope)
+    return rows_to_jobs(fetch_rows(scope))
