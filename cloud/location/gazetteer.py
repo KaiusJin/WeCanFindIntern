@@ -1,6 +1,7 @@
 """Reference data for places, built from maintained datasets.
 
-- Countries and states/provinces come from pycountry (ISO 3166-1 and 3166-2).
+- Countries come from pycountry (ISO 3166-1); US states and Canadian
+  provinces from its ISO 3166-2 data.
 - Cities come from GeoNames through geonamescache, down to 15,000 people.
   Smaller towns need no entry: postings write their state ("Tarrytown, NY"),
   and an unknown town keeps the state and country it was written with. The
@@ -33,8 +34,6 @@ _MIN_POPULATION = 15_000
 # neighbouring towns ("Franklin" for Columbus). Only large cities contribute
 # them, and only spellings of the same name ("New York" for New York City).
 _ALT_NAME_MIN_POPULATION = 100_000
-# A US/Canadian city this large outranks a foreign region of the same name.
-_SHADOWING_CITY_POPULATION = 50_000
 
 # GeoNames numbers Canadian provinces; ISO 3166-2 uses letters.
 _CA_GEONAMES_ADMIN1 = {
@@ -64,6 +63,9 @@ _COUNTRY_TEXT_ALIASES = {
     "u k": "GB",
     "great britain": "GB",
     "britain": "GB",
+    "england": "GB",
+    "scotland": "GB",
+    "wales": "GB",
 }
 
 # Common short forms of US/Canadian regions that ISO does not list.
@@ -180,81 +182,49 @@ def alpha2_country(token: str) -> str | None:
 
 
 def _load_regions() -> tuple[dict[tuple[str, str], str], dict[str, list[Place]]]:
+    """US states and Canadian provinces/territories, by name and by code.
+
+    Other countries' subdivisions are not indexed: a foreign posting is out of
+    scope whatever its region, and their names ("San Jose" in Costa Rica)
+    would only take US cities away.
+    """
     names: dict[tuple[str, str], str] = {}
     by_key: dict[str, list[Place]] = {}
-    for sub in pycountry.subdivisions:
-        cc = sub.country_code
-        rc = sub.code.split("-", 1)[1]
-        name = strip_accents(sub.name)
-        names[(cc, rc)] = name
-        place = Place("region", cc, rc, name)
-        if cc in SCOPE_COUNTRIES:
+    for cc in sorted(SCOPE_COUNTRIES):
+        for sub in pycountry.subdivisions.get(country_code=cc):
+            rc = sub.code.split("-", 1)[1]
+            name = strip_accents(sub.name)
+            names[(cc, rc)] = name
+            place = Place("region", cc, rc, name)
             by_key.setdefault(norm_key(name), []).append(place)
             by_key.setdefault(rc.casefold(), []).append(place)
-        elif sub.parent_code is None:
-            # Elsewhere only top-level names: "England", not London's boroughs.
-            by_key.setdefault(norm_key(name), []).append(place)
     for key, cc, rc in _REGION_ALIASES:
         by_key.setdefault(key, []).append(Place("region", cc, rc, names[(cc, rc)]))
-    for places in by_key.values():
-        places.sort(key=lambda p: p.country_code not in SCOPE_COUNTRIES)
     return names, by_key
 
 
 REGION_NAMES, _REGIONS_BY_KEY = _load_regions()
-CANADIAN_REGION_NAMES = {rc: name for (cc, rc), name in REGION_NAMES.items() if cc == "CA"}
-US_REGION_NAMES = {rc: name for (cc, rc), name in REGION_NAMES.items() if cc == "US"}
 
 
 def regions(token: str, country: str | None = None) -> list[Place]:
-    """States/provinces named by ``token``; US and Canada first."""
+    """US states and Canadian provinces named by ``token``."""
     places = _REGIONS_BY_KEY.get(norm_key(token), [])
     return [p for p in places if p.country_code == country] if country else list(places)
 
 
-def regions_in_text(token: str, country: str | None = None) -> list[Place]:
-    """Regions a free-text token can mean.
-
-    Without a written country, a foreign region name yields to a sizeable
-    US/Canadian city of the same name: "San Jose" is California, not Costa
-    Rica's province. A hamlet does not count: "England" stays England.
-    """
-    if country:
-        return regions(token, country)
-    places = regions(token)
-    scope = [p for p in places if p.country_code in SCOPE_COUNTRIES]
-    if scope or not places:
-        return scope
-    if any(
-        p.country_code in SCOPE_COUNTRIES and p.population >= _SHADOWING_CITY_POPULATION
-        for p in cities(token)
-    ):
-        return []
-    return places
-
-
 def is_scope_region_code(token: str) -> bool:
     key = norm_key(token)
-    return len(key) == 2 and any(
-        p.country_code in SCOPE_COUNTRIES and p.region_code == key.upper()
-        for p in _REGIONS_BY_KEY.get(key, [])
-    )
+    return len(key) == 2 and key in _REGIONS_BY_KEY
 
 
 def is_scope_region_name(token: str) -> bool:
     key = norm_key(token)
-    return len(key) > 2 and any(
-        p.country_code in SCOPE_COUNTRIES for p in _REGIONS_BY_KEY.get(key, [])
-    )
+    return len(key) > 2 and key in _REGIONS_BY_KEY
 
 
 @cache
 def _fuzzy_vocabulary() -> tuple[str, ...]:
-    keys = {
-        key
-        for key, places in _REGIONS_BY_KEY.items()
-        if len(key) >= 5 and any(p.country_code in SCOPE_COUNTRIES for p in places)
-    }
+    keys = {key for key in _REGIONS_BY_KEY if len(key) >= 5}
     keys |= {
         key for key, code in _COUNTRY_TEXT.items() if len(key) >= 5 and code in SCOPE_COUNTRIES
     }
@@ -279,16 +249,6 @@ def fuzzy_region_or_country(token: str) -> Place | None:
         return found[0]
     code = _COUNTRY_TEXT.get(match[0])
     return Place("country", code, name=COUNTRY_NAMES[code]) if code else None
-
-
-def normalize_region_code(value: str | None, country_code: str | None) -> str | None:
-    """Region code for a structured state/province field, or the value upper-cased."""
-    if not value:
-        return None
-    places = regions(value, country_code) or regions(value)
-    if places and places[0].region_code:
-        return places[0].region_code
-    return value.strip().upper()
 
 
 # --------------------------------------------------------------------------- cities
@@ -336,11 +296,6 @@ def _city_index() -> dict[str, list[Place]]:
     for places in index.values():
         places.sort(key=lambda p: (p.alias, -p.population))
     return index
-
-
-def warm_up() -> None:
-    """Build the city index now instead of on the first lookup."""
-    _city_index()
 
 
 def cities(token: str, country: str | None = None, region: str | None = None) -> list[Place]:

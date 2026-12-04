@@ -48,8 +48,11 @@ from cloud.location import is_remote_location, parse_location
         ("Greater Seattle Area", ("Seattle", "WA", "US")),
         # "CA" after a Canadian city is the country.
         ("Toronto, CA", ("Toronto", "ON", "CA")),
-        # ...but "DE" after Germany's city-state of Berlin is Germany.
-        ("Berlin, DE", (None, "BE", "DE")),
+        # ...and "DE" after a German city is Germany, not Delaware.
+        ("Berlin, DE", ("Berlin", None, "DE")),
+        ("London, England", ("London", None, "GB")),
+        # A foreign region's name does not take a US city away.
+        ("San Jose", ("San Jose", "CA", "US")),
     ],
 )
 def test_location_regressions(text, expected):

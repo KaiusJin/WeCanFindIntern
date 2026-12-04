@@ -9,8 +9,8 @@ from cloud.location import (
     primary_location,
     remote_location,
     resolve_location,
-    split_places,
 )
+from cloud.location.text import split_places
 
 
 def test_structured_fields_are_trusted():

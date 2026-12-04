@@ -122,9 +122,7 @@ def _country_last(tokens: list[str]) -> list[str]:
         return tokens
     first, last = tokens[0], tokens[-1]
     first_is_country = gz.country_from_text(first) and not gz.is_scope_region_name(first)
-    last_is_place_part = (
-        gz.country_from_text(last) or gz.regions_in_text(last) or gz.alpha2_country(last)
-    )
+    last_is_place_part = gz.country_from_text(last) or gz.regions(last) or gz.alpha2_country(last)
     return list(reversed(tokens)) if first_is_country and not last_is_place_part else tokens
 
 
@@ -147,7 +145,7 @@ def _take_region(
     if not tokens:
         return None, country, tokens, None
     last = tokens[-1]
-    places = gz.regions_in_text(last, country)
+    places = gz.regions(last, country)
     if places:
         return places[0].region_code, places[0].country_code, tokens[:-1], last
     if gz.cities(last, country):
@@ -169,9 +167,7 @@ def _lookup_city(token: str, country: str | None, region: str | None) -> list[gz
     return places
 
 
-def _city_within(
-    tokens: Sequence[str], country: str | None, region: str | None
-) -> gz.Place | None:
+def _city_within(tokens: Sequence[str], country: str | None, region: str | None) -> gz.Place | None:
     """The city nearest the region: ``123 Main St, Boston, MA`` -> Boston."""
     for token in reversed(tokens):
         place = gz.best_city(_lookup_city(token, country, region))

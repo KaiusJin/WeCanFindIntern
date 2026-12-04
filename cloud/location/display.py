@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from .gazetteer import COUNTRY_NAMES, REGION_NAMES
 from .model import Location, is_remote_location
-from .parser import parse_location
 
 
 def format_location_display(location: Location, fallback: str | None = None) -> str | None:
@@ -25,11 +24,3 @@ def format_location_display(location: Location, fallback: str | None = None) -> 
         )
         return ", ".join(part for part in parts if part) or fallback
     return fallback or location.city
-
-
-def clean_location_display(value: str | None, *, known_country: str | None = None) -> str | None:
-    """Display spelling for a raw location string."""
-    if not value or not value.strip():
-        return None
-    raw = value.strip()
-    return format_location_display(parse_location(raw, known_country=known_country), fallback=raw)

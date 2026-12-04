@@ -374,7 +374,10 @@ Rules:
   up inside them. A written state is a hard constraint, so "Dayton, MN" stays
   in Minnesota and an unlisted town keeps its written state. Two-letter codes
   are states/provinces unless they follow one of their own country's regions
-  ("Toronto, ON, CA") or no US state or province uses them ("Paris, FR"). Only
+  ("Toronto, ON, CA") or no US state or province uses them ("Paris, FR"); a
+  code that is both falls back to the country when only that makes the city
+  fit ("Toronto, CA", "Berlin, DE"). Only US states and Canadian provinces are
+  indexed as regions: a foreign posting is out of scope whatever its region. Only
   a bare name with neither falls back to the most likely city, with US/Canadian
   cities weighted 3x by population and the searched country preferred.
 - **Remote is Remote.** Any remote marker yields `normalized = "remote"` with

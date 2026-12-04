@@ -11,7 +11,7 @@ from wecanfindintern.domain.location import Location
 
 REMOTE = "remote"
 
-__all__ = ["REMOTE", "Location", "is_remote_location", "remote_location"]
+__all__ = ["Location", "is_remote_location", "remote_location"]
 
 
 def remote_location() -> Location:
