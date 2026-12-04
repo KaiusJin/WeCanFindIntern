@@ -38,7 +38,7 @@ flowchart LR
 
 | Module | Delivered implementation covered |
 |---|---|
-| [Job Ingestion](modules/job-ingestion.md) | JobSpy boundary, recent/full sweep cadence, LinkedIn detail reuse, paging, retry, normalization, persistence, and enrichment |
+| [Job Ingestion](https://github.com/KaiusJin/Intern-Ingestion-Pipeline/blob/master/docs/job-ingestion.md) (intern-ingestion-pipeline) | JobSpy boundary, recent/full sweep cadence, LinkedIn detail reuse, paging, retry, normalization, persistence, and enrichment |
 | [Domain and Data Normalization](modules/domain-normalization.md) | Canonical model, text/location/work-mode normalization, classification, salary, recruiting term, and dedupe inputs |
 | [Database and Data API](modules/database-and-data-api.md) | PostgreSQL schema, initialization, repositories, query construction, cursor pagination, facets, and transaction behavior |
 | [WaterlooWorks](modules/waterlooworks.md) | Dedicated Chrome, authenticated list/detail APIs, five-board state, known-ID reuse, SQLite, submitted sync, and Tracker handoff |
@@ -58,7 +58,7 @@ inside `src/wecanfindintern/` or `desktop/renderer/`.
 |---|---|
 | [Data API](DATA_API.md) | Public job routes, filters, pagination, responses, and performance behavior |
 | [Job Data Taxonomy](JOB_DATA_TAXONOMY.md) | Current canonical vocabulary and display semantics |
-| [JobSpy Integration](JOBSPY_INTEGRATION.md) | Vendored source baseline, stable DataFrame boundary, query restrictions, and upgrade verification |
+| [JobSpy Integration](https://github.com/KaiusJin/Intern-Ingestion-Pipeline/blob/master/docs/JOBSPY_INTEGRATION.md) (intern-ingestion-pipeline) | Vendored source baseline, stable DataFrame boundary, query restrictions, and upgrade verification |
 | [Database Schema](../database/README.md) | Final schema SQL, initialization, extensions, and partitions |
 | [Desktop Native Resources](../desktop/resources/README.md) | Platform resource directory contract used by Electron packaging |
 | [`schemas/`](../schemas/) | Versioned JSON Schemas for the public job list/detail/facets contracts |

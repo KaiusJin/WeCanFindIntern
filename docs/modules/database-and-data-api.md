@@ -17,8 +17,9 @@ flowchart TD
 
 `src/wecanfindintern/db/pool.py` creates the async psycopg pool. `Settings`
 controls minimum/maximum pool size and statement timeout. `read_repository.py`
-is the read-facing job query layer; `cloud/storage/` contains ingestion,
-collection-cache, salary, and recruiting-term repositories.
+is the read-facing job query layer. The ingestion, collection-cache, salary, and
+recruiting-term repositories are in the collector (`cloud/storage/` in
+intern-ingestion-pipeline).
 
 ## Database initialization
 
@@ -31,8 +32,8 @@ The schema covers jobs, sources, raw snapshots, ingestion runs, classification,
 location hierarchy, salary and recruiting-term enrichment, Tracker, Profile,
 interview sessions, recommendation retrieval, LLM cache, and Agent persistence.
 Cloud collection uses the already-provisioned private `job_feed` schema, which
-contains only collection tables. Campaign definitions remain
-in `cloud/config/collection_plans.json`.
+contains only collection tables. Campaign definitions live
+in the collector's `cloud/config/collection_plans.json` (intern-ingestion-pipeline).
 
 ## Core job tables
 
