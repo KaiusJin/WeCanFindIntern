@@ -15,6 +15,7 @@ cloud/
 ├── campaign.py         Orchestrates planning, both source stages and the pipeline
 ├── console.py          Timestamped stdout logging
 ├── config/             collection_plans.json, job_boards.json
+├── location/           Location parsing, US/Canada/Remote scope, display (pycountry + GeoNames)
 ├── planning/           Plan expansion, query locations, sweep cadence
 ├── sources/
 │   ├── jobspy/         Indeed + LinkedIn (derived from JobSpy, MIT) and stage.py
@@ -31,7 +32,9 @@ Dependencies point one way:
 ```text
 run      → campaign, storage, publish, ops
 campaign → planning, sources, pipeline, storage, ops.monitor
-sources  → planning.location_query, storage.collection_cache, wecanfindintern.domain
+sources  → location, planning.location_query, storage.collection_cache, wecanfindintern.domain
+planning, storage → location
+location → wecanfindintern.domain (the Location model only)
 pipeline → storage
 Only run imports campaign; nothing imports run.
 ```

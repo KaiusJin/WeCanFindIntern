@@ -143,9 +143,10 @@ Workday notes:
     co-op. New-grad titles are also kept when `defaults.ats.include_new_grad` is
     true; it is false by default;
   - one of its locations is in the US or Canada.
-- **Locations.** `location_text` always ends with an explicit country, for
-  example "Palo Alto, CA, United States". Without the country, the shared
-  `parse_location()` would read a trailing California "CA" as Canada.
+- **Locations.** Providers hand their structured fields and location text to
+  `cloud.location` (`resolve_location`, `parse_places`, `primary_location`).
+  `location_text` is the display spelling, for example "Palo Alto, California,
+  United States". See "Collector locations" below.
 - **Scheduling.** Boards are queued per API host:
   - Each Workday pod (`wd1`, `wd3`, `wd5`, ...) gets one sequential worker,
     with at least 0.3 s between requests. A pod hosts many tenants and
@@ -302,7 +303,12 @@ the pages already collected, and it counts as a soft failure:
 Other sources continue. Controller state is local to the Python process;
 successful-query checkpoints remain durable separately.
 
-When the request has `country_indeed=Canada` or `USA`/`United States`, the returned location is parsed and records outside the requested country are discarded before persistence. If no country scope is supplied, the adapter does not apply this filter.
+Indeed returns structured city, state and country codes; they reach
+`cloud.location.resolve_location` unparsed (`location_city`, `location_state`,
+`location_country` columns). LinkedIn returns the search card's text, which is
+kept as written and parsed with the searched country as a tie-breaker only.
+Records outside the US and Canada are discarded before persistence; Remote
+records are kept.
 
 The cloud runner calls the campaign implementation directly. GitHub Actions concurrency and a PostgreSQL advisory lock prevent overlapping cloud campaigns. Public scraping is not scheduled or executed by the desktop app.
 
@@ -342,6 +348,41 @@ insertion. New or changed rows continue through source-fingerprint and dedupe-
 block advisory locks, and a new raw snapshot is written only for a changed hash.
 
 The `Public job feed` workflow is the operational entry point for collection and publication. The desktop consumes the published feed; it does not run JobSpy.
+
+## Collector locations
+
+`cloud/location/` owns every location rule the collector applies. It produces
+the domain `Location` model, so stored rows keep one shape; the desktop app
+keeps using `wecanfindintern.domain.location` for display.
+
+| Module | Responsibility |
+|---|---|
+| `model.py` | The domain `Location`, plus `remote_location()` / `is_remote_location()` |
+| `gazetteer.py` | Countries and states/provinces from pycountry (ISO 3166); cities of 15,000+ people from GeoNames via geonamescache; a short list of metro areas and abbreviations |
+| `text.py` | Remote markers, work-mode labels ("Hybrid - ", "(On-site)"), postal codes, placeholders, and splitting lists of places |
+| `parser.py` | `resolve_location()` for structured board fields; `parse_location()` for text |
+| `scope.py` | `parse_places()`, `in_scope()`, `primary_location()` for postings with several places |
+| `display.py` | The `location_text` spelling |
+
+Rules:
+
+- **Structured fields first.** When a board sends city/state/country fields
+  (Indeed, Ashby's postal address, Lever's and Stapply's ISO country), they are
+  trusted and text only fills what they leave out.
+- **Text is read from the right.** `City, Region, Country` with the trailing
+  parts optional: first a country, then a state or province, then a city looked
+  up inside them. A written state is a hard constraint, so "Dayton, MN" stays
+  in Minnesota and an unlisted town keeps its written state. Two-letter codes
+  are states/provinces unless they follow one of their own country's regions
+  ("Toronto, ON, CA") or no US state or province uses them ("Paris, FR"). Only
+  a bare name with neither falls back to the most likely city, with US/Canadian
+  cities weighted 3x by population and the searched country preferred.
+- **Remote is Remote.** Any remote marker yields `normalized = "remote"` with
+  no country, and a remote posting is always in scope.
+- **Several places.** A posting is in scope when any of its places is in the
+  US or Canada, or Remote; the first such place is the one stored.
+- Typo correction (Damerau-Levenshtein, at most 2 edits) applies only to US/
+  Canadian state and province names and country names, never to cities.
 
 ## Failure behavior
 
