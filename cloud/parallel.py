@@ -188,13 +188,12 @@ def plan(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
 
 
 def _listing_to_dict(listing: SimplifyListing) -> dict[str, Any]:
-    data = dataclasses.asdict(listing)
-    data["countries"] = sorted(listing.countries)
-    return data
+    return dataclasses.asdict(listing)
 
 
 def _listing_from_dict(data: dict[str, Any]) -> SimplifyListing:
-    return SimplifyListing(**{**data, "countries": set(data.get("countries") or [])})
+    fields = {field.name for field in dataclasses.fields(SimplifyListing)}
+    return SimplifyListing(**{key: value for key, value in data.items() if key in fields})
 
 
 def discover(out: Path, config_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:

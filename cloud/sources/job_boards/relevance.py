@@ -1,16 +1,8 @@
-"""Title filtering and thin location delegation for ATS postings."""
+"""Title filtering for ATS postings. Location scope lives in ``domain.location``."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
-
-from wecanfindintern.domain.location import (
-    COUNTRY_NAMES,
-    Location,
-    format_location_display,
-    parse_location,
-)
 
 # Strong signals mark a CS role even next to a business word.
 CS_TITLE = re.compile(
@@ -51,9 +43,6 @@ INTERN_TITLE = re.compile(
     re.I,
 )
 
-_SPLIT = re.compile(r"[;|/\n]| or | and |·")
-_REMOTE_STRIP = re.compile(r"\b(?:remote|worldwide|work from home|wfh|anywhere)\b", re.I)
-
 
 def title_kind(title: str, *, intern_hint: bool = False) -> str | None:
     """Return 'internship' for in-scope CS internship titles, else None."""
@@ -67,49 +56,3 @@ def title_kind(title: str, *, intern_hint: bool = False) -> str | None:
         return "internship"
     return None
 
-
-def _chunks(text: str | None) -> list[str]:
-    return [c.strip() for c in _SPLIT.split(text or "") if c.strip()]
-
-
-def countries_in(text: str | None) -> set[str]:
-    """Extract recognized country codes from a multi-location string."""
-    found: set[str] = set()
-    for chunk in _chunks(text):
-        loc = parse_location(chunk)
-        code = loc.country_code
-        if code is None and loc.normalized == "remote":
-            remainder = _REMOTE_STRIP.sub("", chunk).strip(" ,-:/()")
-            if remainder:
-                code = parse_location(remainder).country_code
-        if code in COUNTRY_NAMES:
-            found.add(code)
-    return found
-
-
-def pick_parsed_location(candidates: Iterable[str | None], countries: set[str]) -> Location:
-    """Pick and parse one in-scope Location via domain.location."""
-    chunks = [chunk for text in candidates for chunk in _chunks(text)]
-    for chunk in chunks:
-        loc = parse_location(chunk)
-        if loc.normalized == "remote":
-            return loc
-        if loc.country_code in countries:
-            return loc
-    known = next(iter(countries)) if len(countries) == 1 else None
-    if known:
-        for chunk in chunks:
-            loc = parse_location(chunk, known_country=known)
-            if loc.country_code in countries:
-                return loc
-        return (
-            parse_location(chunks[0], known_country=known)
-            if chunks
-            else parse_location(COUNTRY_NAMES[known])
-        )
-    return parse_location(chunks[0]) if chunks else Location()
-
-
-def pick_location(candidates: Iterable[str | None], countries: set[str]) -> str | None:
-    """Pick and normalize one in-scope display location via domain.location."""
-    return format_location_display(pick_parsed_location(candidates, countries))

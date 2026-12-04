@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from cloud.location import Location, is_remote_location, parse_places, primary_location
 from cloud.sources.job_boards.boards import (
     Board,
     board_from_url,
@@ -28,11 +29,7 @@ from cloud.sources.job_boards.boards import (
     merge_boards,
 )
 from cloud.sources.job_boards.providers import Scope
-from cloud.sources.job_boards.relevance import (
-    countries_in,
-    pick_parsed_location,
-    title_kind,
-)
+from cloud.sources.job_boards.relevance import title_kind
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
 
 LISTINGS = {
@@ -68,7 +65,6 @@ class SimplifyListing:
     title: str
     url: str
     locations: list[str]
-    countries: set[str]
     kind: str
     date_posted: int | None
     category: str | None
@@ -137,11 +133,7 @@ def parse_listings(
                 stats["out_of_scope_title"] += 1
                 continue
             locations = [str(loc) for loc in row.get("locations") or []]
-            countries = set()
-            for location in locations:
-                countries |= countries_in(location)
-            countries &= set(scope.countries)
-            if not countries:
+            if primary_location(parse_places(locations), scope.countries) is None:
                 stats["out_of_scope_location"] += 1
                 continue
             listings.append(
@@ -152,7 +144,6 @@ def parse_listings(
                     title=title,
                     url=url,
                     locations=locations,
-                    countries=countries,
                     kind=kind,
                     date_posted=row.get("date_posted"),
                     category=category,
@@ -272,7 +263,7 @@ def gap_fill_jobs(
     for listing in listings:
         if listing in index:
             continue
-        parsed_location = pick_parsed_location(listing.locations, listing.countries)
+        parsed_location = primary_location(parse_places(listing.locations)) or Location()
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(
                 "simplify", listing.listing_id, listing.url
@@ -285,7 +276,7 @@ def gap_fill_jobs(
             company_name=listing.company or None,
             location=parsed_location,
             date_posted=_posted(listing.date_posted),
-            is_remote=parsed_location.normalized == "remote",
+            is_remote=is_remote_location(parsed_location),
             raw={"via": "simplify"},
         )
         jobs[job.source_fingerprint] = job

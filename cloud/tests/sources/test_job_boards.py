@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from cloud.config import DEFAULT_BOARDS_PATH
+from cloud.location import is_remote_location
 from cloud.sources.job_boards import (
     Board,
     board_from_url,
@@ -21,12 +22,7 @@ from cloud.sources.job_boards.providers import (
     fetch_greenhouse,
     fetch_lever,
 )
-from cloud.sources.job_boards.relevance import (
-    countries_in,
-    pick_location,
-    title_kind,
-)
-from wecanfindintern.domain.location import parse_location
+from cloud.sources.job_boards.relevance import title_kind
 
 # ----------------------------------------------------------------------------- boards
 
@@ -109,37 +105,6 @@ def test_title_kind(title, expected):
 
 def test_title_kind_uses_provider_intern_hint():
     assert title_kind("Backend Engineer", intern_hint=True) == "internship"
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("Palo Alto, CA", {"US"}),
-        ("Toronto, ON", {"CA"}),
-        ("Seattle, San Francisco, New York City", {"US"}),
-        ("New York, NY; Toronto, Ontario, Canada", {"US", "CA"}),
-        ("London, UK", {"GB"}),
-        ("Remote - US", {"US"}),
-        ("Bangalore, India", {"IN"}),
-    ],
-)
-def test_countries_in(text, expected):
-    assert countries_in(text) == expected
-
-
-@pytest.mark.parametrize(
-    ("candidates", "countries", "country", "region"),
-    [
-        (["Palo Alto, CA"], {"US"}, "US", "CA"),
-        (["San Francisco, CA USA"], {"US"}, "US", "CA"),
-        (["London, UK; Toronto, ON"], {"CA"}, "CA", "ON"),
-        (["Remote"], {"US"}, None, None),
-        (["US, CA, Santa Clara"], {"US"}, "US", "CA"),
-    ],
-)
-def test_pick_location_is_unambiguous_for_shared_parser(candidates, countries, country, region):
-    location = parse_location(pick_location(candidates, countries))
-    assert (location.country_code, location.region_code) == (country, region)
 
 
 # ----------------------------------------------------------------------------- providers
@@ -237,6 +202,34 @@ def test_lever_uses_country_and_commitment():
     assert job.company_name == "Acme Co"
     assert job.location.country_code == "CA"
     assert "You will" in job.description and "ship" in job.description
+
+
+def test_lever_structured_country_keeps_an_unrecognized_place():
+    url = "https://api.lever.co/v0/postings/acme"
+    get = FakeGet(
+        {
+            url: [
+                {
+                    "id": "a",
+                    "text": "Software Engineer Intern",
+                    "hostedUrl": "https://jobs.lever.co/acme/a",
+                    "categories": {"location": "HQ"},
+                    "country": "US",
+                },
+                {
+                    "id": "b",
+                    "text": "Software Engineer Intern",
+                    "hostedUrl": "https://jobs.lever.co/acme/b",
+                    "categories": {"location": "Berlin"},
+                    "country": "DE",
+                    "workplaceType": "remote",
+                },
+            ]
+        }
+    )
+    result = fetch_lever(Board("lever", "acme"), get, Scope())
+    assert [job.location.country_code for job in result.jobs] == ["US", None]
+    assert is_remote_location(result.jobs[1].location) and result.jobs[1].is_remote
 
 
 def test_ashby_secondary_location_and_unlisted():
@@ -590,7 +583,7 @@ def test_simplify_parse_scope_and_discovery():
 
     listings, boards, stats = parse_listings({"internships": SIMPLIFY_ROWS}, Scope())
     assert [item.listing_id for item in listings] == ["a", "b"]
-    assert listings[1].countries == {"CA"}
+    assert listings[1].locations == ["Toronto, ON"]
     # Inactive postings still reveal a board worth polling.
     assert [(b.provider, b.token) for b in boards] == [("greenhouse", "acme"), ("lever", "gone")]
     assert stats["out_of_scope_location"] == 1

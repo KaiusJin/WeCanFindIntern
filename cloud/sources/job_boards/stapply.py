@@ -19,17 +19,20 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from cloud.location import is_remote_location, parse_places
 from cloud.sources.job_boards.boards import (
     Board,
     board_from_url,
     merge_boards,
 )
-from cloud.sources.job_boards.providers import Scope, _date, html_to_markdown
-from cloud.sources.job_boards.relevance import (
-    countries_in,
-    pick_parsed_location,
-    title_kind,
+from cloud.sources.job_boards.providers import (
+    Scope,
+    _date,
+    html_to_markdown,
+    scoped_location,
+    with_country,
 )
+from cloud.sources.job_boards.relevance import title_kind
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -109,10 +112,10 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
         if kind is None:
             result.stats["rejected_title"] += 1
             continue
-        country = str(row.get("country_iso") or "").upper()
-        location = row.get("location")
-        countries = ({country} | countries_in(location)) & set(scope.countries)
-        if not countries:
+        country = row.get("country_iso")
+        places = with_country(parse_places([row.get("location")], known_country=country), country)
+        parsed_location = scoped_location(places, bool(row.get("is_remote")), scope)
+        if parsed_location is None:
             result.stats["rejected_location"] += 1
             continue
         url = row.get("url") or row.get("apply_url")
@@ -123,7 +126,6 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
         description = row.get("description")
         if description and "<" in description and ">" in description:
             description = html_to_markdown(description)
-        parsed_location = pick_parsed_location(str(location or "").split(";"), countries)
         job = NormalizedJob(
             source_fingerprint=build_source_fingerprint(ats, job_id, url),
             source=ats,
@@ -134,7 +136,7 @@ def rows_to_jobs(rows: Iterable[dict[str, Any]], scope: Scope) -> StapplyCollect
             company_name=(str(row.get("company")).strip() or None) if row.get("company") else None,
             location=parsed_location,
             date_posted=_date(row.get("posted_at")),
-            is_remote=bool(row.get("is_remote") or parsed_location.normalized == "remote"),
+            is_remote=bool(row.get("is_remote")) or is_remote_location(parsed_location),
             description=description or None,
             raw={
                 "via": "stapply",

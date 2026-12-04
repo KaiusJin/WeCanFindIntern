@@ -10,12 +10,19 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
-from cloud.sources.job_boards.boards import Board
-from cloud.sources.job_boards.relevance import (
-    countries_in,
-    pick_parsed_location,
-    title_kind,
+from cloud.location import (
+    SCOPE_COUNTRIES,
+    Location,
+    country_from_field,
+    is_remote,
+    is_remote_location,
+    parse_places,
+    primary_location,
+    remote_location,
+    resolve_location,
 )
+from cloud.sources.job_boards.boards import Board
+from cloud.sources.job_boards.relevance import title_kind
 from wecanfindintern.domain.normalized_job import NormalizedJob, build_source_fingerprint
 
 
@@ -26,7 +33,7 @@ class HttpGet(Protocol):
 
 @dataclass
 class Scope:
-    countries: frozenset[str] = frozenset({"US", "CA"})
+    countries: frozenset[str] = SCOPE_COUNTRIES
     deadline: float | None = None  # clock() value; long boards stop early
     clock: Callable[[], float] = time.monotonic
 
@@ -71,22 +78,17 @@ def _job(
     url: str,
     title: str,
     company: str | None,
-    locations: list[str | None],
-    hint_countries: set[str],
+    places: list[Location],
     kind: str,
     posted: Any,
     description: str | None,
-    is_remote: bool,
+    remote: bool,
     scope: Scope,
 ) -> NormalizedJob | None:
-    countries = set(hint_countries)
-    for text in locations:
-        countries |= countries_in(text)
-    countries &= scope.countries
-    if not countries:
+    location = scoped_location(places, remote, scope)
+    if location is None:
         return None
     source = board.provider
-    parsed_location = pick_parsed_location(locations, countries)
     return NormalizedJob(
         source_fingerprint=build_source_fingerprint(source, job_id, url),
         source=source,
@@ -96,11 +98,27 @@ def _job(
         title=title.strip(),
         company_name=company or board.company or board.token,
         ats_board=board.token,
-        location=parsed_location,
+        location=location,
         date_posted=_date(posted),
-        is_remote=bool(is_remote or parsed_location.normalized == "remote"),
+        is_remote=remote or is_remote_location(location),
         description=description,
     )
+
+
+def scoped_location(places: list[Location], remote: bool, scope: Scope) -> Location | None:
+    """The job's stored place: its first US/Canadian place, else Remote, else out of scope."""
+    location = primary_location(places, scope.countries)
+    if location is None and remote:
+        return remote_location()
+    return location
+
+
+def with_country(places: list[Location], country: str | None) -> list[Location]:
+    """Add the board's structured country when no parsed place already carries it."""
+    code = country_from_field(country)
+    if code is None or any(place.country_code == code for place in places):
+        return places
+    return [*places, resolve_location(country=code)]
 
 
 # --------------------------------------------------------------------------- Greenhouse
@@ -121,10 +139,9 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             continue
         offices = [o.get("location") or o.get("name") for o in item.get("offices") or []]
         location = (item.get("location") or {}).get("name")
-        hints = countries_in(location)
-        for office in offices:
-            hints |= countries_in(office)
-        if not hints & scope.countries:
+        places = parse_places([location, *offices])
+        remote = is_remote(location)
+        if scoped_location(places, remote, scope) is None:
             continue
         detail = get(f"{GREENHOUSE_API.format(token=board.token)}/{item['id']}") or {}
         job = _job(
@@ -133,12 +150,11 @@ def fetch_greenhouse(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             url=item.get("absolute_url") or "",
             title=item.get("title") or "",
             company=item.get("company_name") or detail.get("company_name"),
-            locations=[location, *offices],
-            hint_countries=hints,
+            places=places,
             kind=kind,
             posted=item.get("first_published") or item.get("updated_at"),
             description=html_to_markdown(html.unescape(detail.get("content") or "")),
-            is_remote="remote" in (location or "").casefold(),
+            remote=remote,
             scope=scope,
         )
         if job is not None and job.source_url:
@@ -165,8 +181,12 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
         )
         if kind is None:
             continue
-        country = (item.get("country") or "").upper()
-        locations = [categories.get("location"), *(categories.get("allLocations") or [])]
+        # Lever's ISO ``country`` belongs to the primary location.
+        country = item.get("country")
+        places = with_country(
+            parse_places([categories.get("location")], known_country=country), country
+        )
+        places += parse_places(categories.get("allLocations") or [])
         sections = [item.get("descriptionPlain") or ""]
         for block in item.get("lists") or []:
             sections.append(
@@ -179,12 +199,11 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
             url=item.get("hostedUrl") or "",
             title=item.get("text") or "",
             company=None,
-            locations=locations,
-            hint_countries={country} if country else set(),
+            places=places,
             kind=kind,
             posted=item.get("createdAt"),
             description="\n\n".join(s.strip() for s in sections if s and s.strip()) or None,
-            is_remote=item.get("workplaceType") == "remote",
+            remote=item.get("workplaceType") == "remote",
             scope=scope,
         )
         if job is not None and job.source_url:
@@ -197,15 +216,19 @@ def fetch_lever(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
 ASHBY_API = "https://api.ashbyhq.com/posting-api/job-board/{token}"
 
 
-def _ashby_address(address: dict | None) -> tuple[str | None, str | None]:
+def _ashby_places(address: dict | None, text: str | None) -> list[Location]:
+    """Ashby's structured postal address, falling back to its display text."""
     postal = (address or {}).get("postalAddress") or {}
-    parts = [
-        postal.get("addressLocality"),
-        postal.get("addressRegion"),
-        postal.get("addressCountry"),
-    ]
-    text = ", ".join(p for p in parts if p) or None
-    return text, postal.get("addressCountry")
+    if any(postal.get(key) for key in ("addressLocality", "addressRegion", "addressCountry")):
+        return [
+            resolve_location(
+                city=postal.get("addressLocality"),
+                region=postal.get("addressRegion"),
+                country=postal.get("addressCountry"),
+                text=text,
+            )
+        ]
+    return parse_places([text])
 
 
 def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
@@ -223,28 +246,21 @@ def fetch_ashby(board: Board, get: HttpGet, scope: Scope) -> BoardResult:
         )
         if kind is None:
             continue
-        locations: list[str | None] = []
-        hints: set[str] = set()
-        address_text, address_country = _ashby_address(item.get("address"))
-        locations += [address_text, item.get("location")]
-        hints |= countries_in(address_country)
+        places = _ashby_places(item.get("address"), item.get("location"))
         for secondary in item.get("secondaryLocations") or []:
-            text, country = _ashby_address(secondary.get("address"))
-            locations += [text, secondary.get("location")]
-            hints |= countries_in(country)
+            places += _ashby_places(secondary.get("address"), secondary.get("location"))
         job = _job(
             board,
             job_id=str(item["id"]),
             url=item.get("jobUrl") or "",
             title=item.get("title") or "",
             company=None,
-            locations=locations,
-            hint_countries=hints,
+            places=places,
             kind=kind,
             posted=item.get("publishedAt"),
             description=html_to_markdown(item.get("descriptionHtml"))
             or item.get("descriptionPlain"),
-            is_remote=bool(item.get("isRemote")),
+            remote=bool(item.get("isRemote")),
             scope=scope,
         )
         if job is not None and job.source_url:
