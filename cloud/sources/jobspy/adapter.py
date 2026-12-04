@@ -13,11 +13,11 @@ from typing import Any, Literal
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from cloud.location import Location, is_remote_location, parse_location, resolve_location
 from cloud.sources.jobspy.linkedin import LinkedIn
 from cloud.sources.jobspy.shared.dispatch import scrape_jobs
 from cloud.sources.jobspy.shared.model import DescriptionFormat
 from cloud.sources.jobspy.shared.util import extract_emails_from_text
-from wecanfindintern.domain.location import parse_location
 from wecanfindintern.domain.normalized_job import (
     CompanyDetails,
     NormalizedJob,
@@ -47,6 +47,9 @@ JOBSPY_COLUMNS: tuple[str, ...] = (
     "title",
     "company",
     "location",
+    "location_city",
+    "location_state",
+    "location_country",
     "date_posted",
     "job_type",
     "salary_source",
@@ -257,8 +260,7 @@ def normalize_record(
     source_url = _required_text(record.get("job_url"), "job_url")
     title = _required_text(record.get("title"), "title")
     source_id = optional_text(record.get("id"))
-    raw_location = optional_text(record.get("location"))
-    parsed_location = parse_location(raw_location, known_country=known_country)
+    parsed_location = record_location(record, known_country=known_country)
 
     salary = Salary(
         interval=optional_text(record.get("interval")),
@@ -280,12 +282,27 @@ def normalize_record(
         company_name=optional_text(record.get("company")),
         location=parsed_location,
         date_posted=optional_date(record.get("date_posted")),
-        is_remote=parsed_location.normalized == "remote",
+        is_remote=is_remote_location(parsed_location),
         description=optional_text(record.get("description")),
         salary=salary,
         work_from_home_type=optional_text(record.get("work_from_home_type")),
         raw=record,
     )
+
+
+def record_location(record: Mapping[str, Any], *, known_country: str | None = None) -> Location:
+    """Indeed's structured fields when present, else the board's location text."""
+    text = optional_text(record.get("location"))
+    country = optional_text(record.get("location_country"))
+    region = optional_text(record.get("location_state"))
+    if country or region:
+        return resolve_location(
+            city=optional_text(record.get("location_city")),
+            region=region,
+            country=country,
+            text=text,
+        )
+    return parse_location(text, known_country=known_country)
 
 
 LINKEDIN_DETAIL_FIELDS: tuple[str, ...] = (

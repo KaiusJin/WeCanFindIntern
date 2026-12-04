@@ -322,19 +322,11 @@ class LinkedIn(Scraper):
             location_tag = metadata_card.find(
                 "span", class_="job-search-card__location"
             )
-            location_string = location_tag.text.strip() if location_tag else "N/A"
-            parts = location_string.split(", ")
-            if len(parts) == 2:
-                city, state = parts
-                location = Location(
-                    city=city,
-                    state=state,
-                    country=Country.from_string(self.country),
-                )
-            elif len(parts) == 3:
-                city, state, country = parts
-                country = Country.from_string(country)
-                location = Location(city=city, state=state, country=country)
+            location_string = location_tag.text.strip() if location_tag else ""
+            # Keep the card text as written; the pipeline parses it. Splitting it
+            # here would stamp the searched country onto "Seattle, WA".
+            if location_string:
+                location = Location(text=location_string)
         return location
 
     def _parse_job_url_direct(self, soup: BeautifulSoup) -> str | None:

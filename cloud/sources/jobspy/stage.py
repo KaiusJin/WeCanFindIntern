@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cloud.console import log
+from cloud.location import in_scope
 from cloud.planning.location_query import resolve_query_location
 from cloud.sources.jobspy.adapter import (
     JobSpyQuery,
@@ -219,7 +220,7 @@ async def collect_queries(
                     job
                     for job in result.jobs
                     if job.source_fingerprint not in seen_for_query
-                    and _is_in_country_scope(job, values.get("country_indeed"))
+                    and in_scope(job.location)
                 ]
                 seen_for_query.update(job.source_fingerprint for job in new_jobs)
                 query_jobs.extend(new_jobs)
@@ -428,13 +429,3 @@ def _record_score(job: NormalizedJob) -> tuple[int, int]:
         bool(job.salary and (job.salary.minimum is not None or job.salary.maximum is not None))
     )
     return has_salary, len(job.description or "")
-
-
-def _is_in_country_scope(job: NormalizedJob, requested_country: str | None) -> bool:
-    requested_code = {"canada": "CA", "usa": "US", "united states": "US"}.get(
-        (requested_country or "").casefold()
-    )
-    if requested_code is None:
-        return True
-    parsed = job.location
-    return parsed.normalized == "remote" or parsed.country_code == requested_code

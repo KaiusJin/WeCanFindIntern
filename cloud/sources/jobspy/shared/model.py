@@ -163,8 +163,12 @@ class Location(BaseModel):
     country: Country | str | None = None
     city: Optional[str] = None
     state: Optional[str] = None
+    # The board's own location text, when it gave text instead of fields.
+    text: Optional[str] = None
 
     def display_location(self) -> str:
+        if self.text:
+            return self.text
         location_parts = []
         if self.city:
             location_parts.append(self.city)

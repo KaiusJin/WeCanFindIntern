@@ -127,9 +127,15 @@ def scrape_jobs(
                 ", ".join(job_data["emails"]) if job_data["emails"] else None
             )
             if job_data["location"]:
-                job_data["location"] = Location(
-                    **job_data["location"]
-                ).display_location()
+                location = Location(**job_data["location"])
+                job_data["location"] = location.text or location.display_location()
+                if location.text is None:
+                    # Structured fields (Indeed): pass them on unparsed.
+                    job_data["location_city"] = location.city
+                    job_data["location_state"] = location.state
+                    job_data["location_country"] = (
+                        location.country if isinstance(location.country, str) else None
+                    )
 
             # Handle compensation
             compensation_obj = job_data.get("compensation")

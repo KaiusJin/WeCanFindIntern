@@ -204,3 +204,74 @@ def test_default_dispatch_only_calls_indeed_and_linkedin(monkeypatch) -> None:
     assert all(sites == {"indeed", "linkedin"} for sites in calls)
     assert set(frame["site"]) == {"indeed", "linkedin"}
     assert dispatch.__all__ == ["scrape_jobs"]
+
+
+def test_dispatch_passes_indeed_fields_and_linkedin_text(monkeypatch) -> None:
+    from cloud.sources.jobspy.shared.model import Location
+
+    locations = {
+        "indeed": Location(city="Waterloo", state="ON", country="CA"),
+        "linkedin": Location(text="Seattle, WA"),
+    }
+
+    def fake(site):
+        class FakeScraper:
+            def __init__(self, **kwargs):
+                pass
+
+            def scrape(self, query):
+                return JobResponse(jobs=[JobPost(
+                    title="Software Engineer Intern",
+                    company_name="Example Co",
+                    job_url=f"https://example.com/{site}",
+                    location=locations[site],
+                )])
+
+        return FakeScraper
+
+    monkeypatch.setattr(dispatch, "Indeed", fake("indeed"))
+    monkeypatch.setattr(dispatch, "LinkedIn", fake("linkedin"))
+    frame = dispatch.scrape_jobs(search_term="intern", country_indeed="Canada")
+    records = {row["site"]: row for row in dataframe_to_records(stabilize_jobspy_frame(frame))}
+
+    indeed = records["indeed"]
+    assert (indeed["location_city"], indeed["location_state"], indeed["location_country"]) == (
+        "Waterloo",
+        "ON",
+        "CA",
+    )
+    linkedin = records["linkedin"]
+    assert linkedin["location"] == "Seattle, WA"
+    assert linkedin["location_country"] is None
+    # A Canadian search does not stamp Canada onto a Seattle card.
+    assert normalize_record(linkedin, known_country="Canada").location.country_code == "US"
+
+
+def test_linkedin_card_location_keeps_its_text() -> None:
+    from bs4 import BeautifulSoup
+
+    from cloud.sources.jobspy.linkedin import LinkedIn
+
+    scraper = LinkedIn()
+    scraper.country = "canada"
+    card = BeautifulSoup(
+        '<div><span class="job-search-card__location">Greater Toronto Area</span></div>',
+        "html.parser",
+    )
+    assert scraper._get_location(card).text == "Greater Toronto Area"
+
+
+def test_normalize_record_trusts_indeed_structured_fields() -> None:
+    row = {
+        **sample_row(),
+        "location": "Waterloo, ON, CA",
+        "location_city": "Waterloo",
+        "location_state": "ON",
+        "location_country": "CA",
+    }
+    job = normalize_record(row, known_country="USA")
+    assert (job.location.city, job.location.region_code, job.location.country_code) == (
+        "Waterloo",
+        "ON",
+        "CA",
+    )
