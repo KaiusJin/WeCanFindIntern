@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -28,15 +27,13 @@ from wecanfindintern.domain.normalization import (
     normalize_title,
     to_decimal,
 )
-from wecanfindintern.domain.normalized_job import NormalizedJob, Salary, canonicalize_url
+from wecanfindintern.domain.normalized_job import (
+    NormalizedJob,
+    Salary,
+    WorkMode,
+    canonicalize_url,
+)
 from wecanfindintern.domain.salary import validated_salary
-
-
-class WorkMode(StrEnum):
-    ONSITE = "onsite"
-    HYBRID = "hybrid"
-    REMOTE = "remote"
-    UNKNOWN = "unknown"
 
 
 class SalaryRange(BaseModel):
@@ -278,10 +275,15 @@ def normalize_canonical_job_description(job: CanonicalJobInput) -> CanonicalJobI
 
 
 def derive_work_mode(job: NormalizedJob) -> WorkMode:
+    """The source's own work mode, then a Remote location, then the description."""
+    if job.work_mode is not None:
+        return job.work_mode
     source_value = normalize_text(job.work_from_home_type)
     if "hybrid" in source_value:
         return WorkMode.HYBRID
     if "remote" in source_value or job.is_remote is True:
+        return WorkMode.REMOTE
+    if job.location.normalized == WorkMode.REMOTE.value:
         return WorkMode.REMOTE
     inferred = infer_work_mode_from_text(job.description)
     if inferred:

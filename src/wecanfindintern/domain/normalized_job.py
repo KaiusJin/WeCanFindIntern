@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field
 
 from wecanfindintern.domain.location import Location
+
+
+class WorkMode(StrEnum):
+    ONSITE = "onsite"
+    HYBRID = "hybrid"
+    REMOTE = "remote"
+    UNKNOWN = "unknown"
 
 
 class Salary(BaseModel):
@@ -56,6 +64,8 @@ class NormalizedJob(BaseModel):
     source_skills: list[str] = Field(default_factory=list)
     vacancy_count: int | None = None
     work_from_home_type: str | None = None
+    # The work mode as the source states it; None lets derive_work_mode infer it.
+    work_mode: WorkMode | None = None
     details_fetched_at: datetime | None = None
     raw: dict[str, Any] = Field(default_factory=dict)
 
