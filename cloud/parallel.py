@@ -107,9 +107,8 @@ def _load_config(config_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any
 
 def linkedin_shard_key(definition: dict[str, Any]) -> str:
     """``<country>-<search term>``, e.g. ``us-software-engineer-intern``."""
-    query = definition["query"]
-    country = str((query.get("location") or {}).get("country_code", "")).casefold()
-    return slug(f"{country} {query['search_term']}")
+    country = str(definition.get("country_code", "")).casefold()
+    return slug(f"{country} {definition['query']['search_term']}")
 
 
 def linkedin_shards(definitions: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -122,7 +121,7 @@ def linkedin_shards(definitions: list[dict[str, Any]]) -> list[dict[str, str]]:
                 linkedin_shard_key(definition),
                 {
                     "term": query["search_term"],
-                    "country": str((query.get("location") or {}).get("country_code", "")),
+                    "country": str(definition.get("country_code", "")),
                 },
             )
     return [{"shard": key, **value} for key, value in sorted(shards.items())]

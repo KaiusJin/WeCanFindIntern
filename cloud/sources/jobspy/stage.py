@@ -12,7 +12,6 @@ from typing import Any
 
 from cloud.console import log
 from cloud.location import in_scope
-from cloud.planning.location_query import resolve_query_location
 from cloud.sources.jobspy.adapter import (
     JobSpyQuery,
     NormalizedJob,
@@ -35,6 +34,8 @@ def linkedin_wait_seconds(error: LinkedInRateLimitException) -> float:
     return min(LINKEDIN_MAX_WAIT_SECONDS, max(LINKEDIN_MIN_WAIT_SECONDS, wait)) + random.uniform(
         0, 5
     )
+
+
 _PERMANENT_ERROR_MARKERS = ("location not parsed", "has no attribute")
 
 
@@ -127,7 +128,6 @@ async def collect_queries(
                 values = dict(definition["query"])
                 overrides = values.pop("source_overrides", {})
                 values.update(overrides.get(source, {}))
-                values = resolve_query_location(values, source)
                 if hours_old_override is not None and source in {"indeed", "linkedin"}:
                     values["hours_old"] = hours_old_override
                 if source == "linkedin" and defer_linkedin_descriptions:
@@ -219,8 +219,7 @@ async def collect_queries(
                 new_jobs = [
                     job
                     for job in result.jobs
-                    if job.source_fingerprint not in seen_for_query
-                    and in_scope(job.location)
+                    if job.source_fingerprint not in seen_for_query and in_scope(job.location)
                 ]
                 seen_for_query.update(job.source_fingerprint for job in new_jobs)
                 query_jobs.extend(new_jobs)

@@ -10,7 +10,6 @@ The ingestion module turns source-specific JobSpy results into stable internal r
 |---|---|---|
 | Query contract | `cloud/sources/jobspy/adapter.py` | Validates the arguments passed to JobSpy |
 | JobSpy boundary | `cloud/sources/jobspy/adapter.py` | Calls vendored JobSpy and normalizes rows |
-| Query location | `cloud/planning/location_query.py` | Applies source-specific location/country query values |
 | Collection catalog | `cloud/planning/collection_catalog.py` | Expands JSON plans into executable definitions |
 | Detail cache | `cloud/storage/collection_cache.py` | Reads durable campaign counts and reusable LinkedIn detail payloads |
 | Sweep cadence | `cloud/planning/sweep.py` | Chooses a full sweep or a rolling `hours_old` window |

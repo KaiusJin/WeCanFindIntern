@@ -16,7 +16,7 @@ cloud/
 ├── console.py          Timestamped stdout logging
 ├── config/             collection_plans.json, job_boards.json
 ├── location/           Location parsing, US/Canada/Remote scope, display (pycountry + GeoNames)
-├── planning/           Plan expansion, query locations, sweep cadence
+├── planning/           Plan expansion, sweep cadence
 ├── sources/
 │   ├── jobspy/         Indeed + LinkedIn (derived from JobSpy, MIT) and stage.py
 │   └── job_boards/     Greenhouse / Lever / Ashby / Workday, SimplifyJobs, Stapply, and stage.py
@@ -32,7 +32,7 @@ Dependencies point one way:
 ```text
 run      → campaign, storage, publish, ops
 campaign → planning, sources, pipeline, storage, ops.monitor
-sources  → location, planning.location_query, storage.collection_cache, wecanfindintern.domain
+sources  → location, storage.collection_cache, wecanfindintern.domain
 planning, storage → location
 location → wecanfindintern.domain (the Location model only)
 pipeline → storage

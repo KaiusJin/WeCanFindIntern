@@ -22,7 +22,7 @@ def _definition(name: str, source: str) -> dict:
         "sites": [source],
         "query": {
             "search_term": "software engineer intern",
-            "location": {"country_code": "CA"},
+            "location": "Canada",
             "country_indeed": "Canada",
         },
         "page_size": 1,

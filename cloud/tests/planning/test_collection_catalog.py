@@ -59,3 +59,16 @@ def test_default_sites_and_unsupported_country() -> None:
                 "keyword_groups": [{"domain": "x", "keywords": ["intern"]}],
             }
         )
+
+
+def test_plans_search_the_whole_country_by_name() -> None:
+    plans = expand_collection_catalog(
+        {
+            "locations": [{"country_code": "us"}, {"country_code": "CA"}],
+            "keyword_groups": [{"domain": "x", "keywords": ["intern"]}],
+        }
+    )
+    assert [(p["query"]["location"], p["query"]["country_indeed"]) for p in plans] == [
+        ("United States", "USA"),
+        ("Canada", "Canada"),
+    ]

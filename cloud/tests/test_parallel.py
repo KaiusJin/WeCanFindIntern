@@ -25,8 +25,9 @@ def definition(term: str, country: str, sites=("indeed", "linkedin")) -> dict:
     return {
         "name": f"{country}-{term}",
         "enabled": True,
+        "country_code": country,
         "sites": list(sites),
-        "query": {"search_term": term, "location": {"country_code": country}},
+        "query": {"search_term": term, "location": country},
     }
 
 
