@@ -379,6 +379,11 @@ Rules:
   indexed as regions: a foreign posting is out of scope whatever its region. Only
   a bare name with neither falls back to the most likely city, with US/Canadian
   cities weighted 3x by population and the searched country preferred.
+- **Metro areas.** A metro area around one city is that city: "Greater
+  Seattle Area", "Greater Toronto", "GTA" and "Metro Vancouver" store Seattle,
+  Toronto and Vancouver. Only areas spanning several cities keep their own name
+  (San Francisco Bay Area, Silicon Valley, Dallas-Fort Worth, Research
+  Triangle, Tri-State Area).
 - **Remote is Remote.** Any remote marker yields `normalized = "remote"` with
   no country, and a remote posting is always in scope.
 - **Several places.** A posting is in scope when any of its places is in the

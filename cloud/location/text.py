@@ -26,8 +26,10 @@ _POSTAL_CODE = re.compile(
     r"\b(?:\d{5}(?:-\d{4})?|[A-Z]\d[A-Z]\s?\d[A-Z]\d)\b",
     re.IGNORECASE,
 )
+# "Greater Seattle Area", "Greater Toronto", "Metro Vancouver", "NYC Metro".
 _METRO = re.compile(
-    r"^(?:greater\s+)?(?P<core>.+?)\s+(?:metropolitan\s+|metro\s+)?area$",
+    r"^(?:(?:greater|metro)\s+(?P<after>.+?)(?:\s+(?:metropolitan\s+|metro\s+)?area)?"
+    r"|(?P<before>.+?)\s+(?:(?:metropolitan\s+|metro\s+)?area|metro))$",
     re.IGNORECASE,
 )
 
@@ -91,4 +93,4 @@ def parts(text: str) -> list[str]:
 def metro_core(part: str) -> str | None:
     """``"Greater Seattle Area"`` -> ``"Seattle"``; None when not a metro phrase."""
     match = _METRO.match(part)
-    return match["core"] if match else None
+    return (match["after"] or match["before"]) if match else None

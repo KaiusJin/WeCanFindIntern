@@ -45,7 +45,18 @@ from cloud.location import is_remote_location, parse_location
         ("US, CA, Santa Clara", ("Santa Clara", "CA", "US")),
         ("Kitchener-Waterloo", ("Kitchener", "ON", "CA")),
         ("Boston, MA 02110", ("Boston", "MA", "US")),
+        # A metro area around one city is that city, however it is written.
         ("Greater Seattle Area", ("Seattle", "WA", "US")),
+        ("Greater Seattle", ("Seattle", "WA", "US")),
+        ("Greater Toronto Area", ("Toronto", "ON", "CA")),
+        ("Greater Toronto", ("Toronto", "ON", "CA")),
+        ("GTA", ("Toronto", "ON", "CA")),
+        ("Metro Vancouver", ("Vancouver", "BC", "CA")),
+        ("NYC Metro", ("New York City", "NY", "US")),
+        ("DC Metro", ("Washington", "DC", "US")),
+        # Areas spanning several cities keep their own name.
+        ("Bay Area", ("San Francisco Bay Area", "CA", "US")),
+        ("DFW", ("Dallas-Fort Worth", "TX", "US")),
         # "CA" after a Canadian city is the country.
         ("Toronto, CA", ("Toronto", "ON", "CA")),
         # ...and "DE" after a German city is Germany, not Delaware.

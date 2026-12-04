@@ -79,33 +79,31 @@ _REGION_ALIASES = (
     ("washington state", "US", "WA"),
 )
 
-# Metro areas -> (country, region, display name).
-AREAS: dict[str, tuple[str, str, str]] = {
-    "gta": ("CA", "ON", "Greater Toronto Area"),
-    "greater toronto area": ("CA", "ON", "Greater Toronto Area"),
-    "greater vancouver": ("CA", "BC", "Greater Vancouver"),
-    "metro vancouver": ("CA", "BC", "Greater Vancouver"),
-    "greater montreal": ("CA", "QC", "Greater Montreal"),
+# A metro area around one city is that city: "Greater Seattle", "GTA" and
+# "Metro Vancouver" are Seattle, Toronto and Vancouver (``text.metro_core``
+# strips the metro words, ``_CITY_ABBREVIATIONS`` holds the short forms).
+# Only areas spanning several cities keep their own name:
+# area -> (country, region, display name).
+_AREAS: dict[str, tuple[str, str, str]] = {
     "bay area": ("US", "CA", "San Francisco Bay Area"),
     "sf bay area": ("US", "CA", "San Francisco Bay Area"),
     "san francisco bay area": ("US", "CA", "San Francisco Bay Area"),
     "silicon valley": ("US", "CA", "Silicon Valley"),
-    "nyc metro": ("US", "NY", "New York Metro Area"),
     "tri state area": ("US", "NY", "Tri-State Area"),
-    "dmv": ("US", "DC", "Washington Metro Area"),
-    "dc metro": ("US", "DC", "Washington Metro Area"),
     "dfw": ("US", "TX", "Dallas-Fort Worth"),
-    "greater seattle": ("US", "WA", "Greater Seattle Area"),
-    "greater boston": ("US", "MA", "Greater Boston Area"),
-    "chicagoland": ("US", "IL", "Greater Chicago Area"),
+    "dallas fort worth": ("US", "TX", "Dallas-Fort Worth"),
     "research triangle": ("US", "NC", "Research Triangle"),
 }
 
-# Abbreviations postings use for cities -> the GeoNames name they stand for.
+# Short names postings use for a city -> the GeoNames name they stand for.
 _CITY_ABBREVIATIONS = {
     "sf": "san francisco",
     "south sf": "south san francisco",
     "nyc": "new york city",
+    "gta": "toronto",
+    "dc": "washington",
+    "dmv": "washington",
+    "chicagoland": "chicago",
 }
 
 
@@ -285,7 +283,7 @@ def _city_index() -> dict[str, list[Place]]:
             ):
                 index.setdefault(alt_key, []).append(alias)
 
-    for key, (cc, rc, display) in AREAS.items():
+    for key, (cc, rc, display) in _AREAS.items():
         index.setdefault(key, []).append(Place("city", cc, rc, display, 1_000_000))
     for short, target in _CITY_ABBREVIATIONS.items():
         index.setdefault(short, []).extend(
