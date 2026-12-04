@@ -1,4 +1,8 @@
+from cloud.location import is_remote
 from cloud.sources.jobspy.shared.model import CompensationInterval, JobType, Compensation
+
+# Indeed attribute labels that mean the job is done remotely.
+REMOTE_ATTRIBUTES = frozenset({"remote", "fully remote", "temporarily remote", "work from home"})
 from cloud.sources.jobspy.shared.util import get_enum_from_job_type
 
 
@@ -49,23 +53,18 @@ def get_compensation(compensation: dict) -> Compensation | None:
     )
 
 
-def is_job_remote(job: dict, description: str) -> bool:
+def is_remote_job(job: dict) -> bool:
+    """Indeed marks a remote job with a remote attribute or a "Remote" location.
+
+    "Hybrid remote" is neither. The description is not read: mentioning
+    remote work there does not make the job remote.
     """
-    Searches the description, location, and attributes to check if job is remote
-    """
-    remote_keywords = ["remote", "work from home", "wfh"]
-    is_remote_in_attributes = any(
-        any(keyword in attr["label"].lower() for keyword in remote_keywords)
-        for attr in job["attributes"]
-    )
-    is_remote_in_description = any(
-        keyword in description.lower() for keyword in remote_keywords
-    )
-    is_remote_in_location = any(
-        keyword in job["location"]["formatted"]["long"].lower()
-        for keyword in remote_keywords
-    )
-    return is_remote_in_attributes or is_remote_in_description or is_remote_in_location
+    labels = {
+        (attribute.get("label") or "").strip().casefold()
+        for attribute in job.get("attributes") or []
+    }
+    formatted = ((job.get("location") or {}).get("formatted") or {}).get("long")
+    return bool(labels & REMOTE_ATTRIBUTES) or is_remote(formatted)
 
 
 def get_compensation_interval(interval: str) -> CompensationInterval:

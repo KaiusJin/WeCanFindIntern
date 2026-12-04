@@ -255,7 +255,7 @@ def normalize_record(
     *,
     known_country: str | None = None,
 ) -> NormalizedJob:
-    record = {key: clean_scalar(value) for key, value in record.items() if key != "is_remote"}
+    record = {key: clean_scalar(value) for key, value in record.items()}
     source = _required_text(record.get("site"), "site")
     source_url = _required_text(record.get("job_url"), "job_url")
     title = _required_text(record.get("title"), "title")

@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Tuple
 
 from cloud.sources.jobspy.indeed.constant import job_search_query, api_headers
-from cloud.sources.jobspy.indeed.util import get_compensation, get_job_type
+from cloud.sources.jobspy.indeed.util import get_compensation, get_job_type, is_remote_job
 from cloud.sources.jobspy.shared.model import (
     Scraper,
     ScraperInput,
@@ -223,10 +223,15 @@ class Indeed(Scraper):
             company_url_direct=(
                 employer["links"]["corporateWebsite"] if employer else None
             ),
-            location=Location(
-                city=job.get("location", {}).get("city"),
-                state=job.get("location", {}).get("admin1Code"),
-                country=job.get("location", {}).get("countryCode"),
+            # Remote is Remote: its city and country are not kept.
+            location=(
+                Location(text="Remote")
+                if is_remote_job(job)
+                else Location(
+                    city=job.get("location", {}).get("city"),
+                    state=job.get("location", {}).get("admin1Code"),
+                    country=job.get("location", {}).get("countryCode"),
+                )
             ),
             job_type=job_type,
             compensation=get_compensation(job["compensation"]),

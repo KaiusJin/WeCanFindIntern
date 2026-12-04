@@ -321,7 +321,6 @@ desired_order = [
     "min_amount",
     "max_amount",
     "currency",
-    "is_remote",
     "job_level",
     "job_function",
     "listing_type",

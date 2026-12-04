@@ -1,6 +1,6 @@
 from bs4 import BeautifulSoup
 
-from cloud.sources.jobspy.shared.model import JobType, Location
+from cloud.sources.jobspy.shared.model import JobType
 from cloud.sources.jobspy.shared.util import get_enum_from_job_type
 
 
@@ -84,13 +84,3 @@ def parse_company_industry(soup_industry: BeautifulSoup) -> str | None:
 
     return industry
 
-
-def is_job_remote(title: dict, description: str, location: Location) -> bool:
-    """
-    Searches the title, location, and description to check if job is remote
-    """
-    remote_keywords = ["remote", "work from home", "wfh"]
-    location = location.display_location()
-    full_string = f'{title} {description} {location}'.lower()
-    is_remote = any(keyword in full_string for keyword in remote_keywords)
-    return is_remote

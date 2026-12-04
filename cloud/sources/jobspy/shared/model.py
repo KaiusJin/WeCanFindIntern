@@ -234,7 +234,6 @@ class JobPost(BaseModel):
     compensation: Compensation | None = None
     date_posted: date | None = None
     emails: list[str] | None = None
-    is_remote: bool | None = None
     listing_type: str | None = None
 
     # LinkedIn specific
