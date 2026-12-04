@@ -6,32 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-REGION_NAMES = {
-    "CA": {
-        "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba",
-        "NB": "New Brunswick", "NL": "Newfoundland and Labrador",
-        "NS": "Nova Scotia", "NT": "Northwest Territories", "NU": "Nunavut",
-        "ON": "Ontario", "PE": "Prince Edward Island", "QC": "Quebec",
-        "SK": "Saskatchewan", "YT": "Yukon",
-    },
-    "US": {
-        "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
-        "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware",
-        "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho",
-        "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
-        "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
-        "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
-        "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
-        "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
-        "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
-        "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island",
-        "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee",
-        "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
-        "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin",
-        "WY": "Wyoming", "DC": "District of Columbia",
-    },
-}
-COUNTRY_NAMES = {"CA": "Canada", "US": "United States"}
+from cloud.location import COUNTRY_NAMES, REGION_NAMES, SCOPE_COUNTRIES
 
 
 class CollectionLocation(BaseModel):
@@ -49,12 +24,12 @@ class CollectionLocation(BaseModel):
     @field_validator("country_code")
     @classmethod
     def supported_country(cls, value: str) -> str:
-        if value not in COUNTRY_NAMES:
+        if value not in SCOPE_COUNTRIES:
             raise ValueError(f"unsupported collection country: {value}")
         return value
 
     def validate_region(self) -> None:
-        if self.region_code and self.region_code not in REGION_NAMES[self.country_code]:
+        if self.region_code and (self.country_code, self.region_code) not in REGION_NAMES:
             raise ValueError(
                 f"unknown region {self.region_code} for country {self.country_code}"
             )
@@ -68,11 +43,7 @@ def provider_location(value: str | dict[str, Any], source: str) -> str:
     location = CollectionLocation.model_validate(value)
     location.validate_region()
     country_name = COUNTRY_NAMES[location.country_code]
-    region_name = (
-        REGION_NAMES[location.country_code].get(location.region_code)
-        if location.region_code
-        else None
-    )
+    region_name = REGION_NAMES.get((location.country_code, location.region_code))
     if source == "indeed":
         return (
             ", ".join(item for item in (location.city, location.region_code) if item)

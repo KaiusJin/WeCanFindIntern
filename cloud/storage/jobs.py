@@ -19,6 +19,7 @@ from psycopg import AsyncConnection, sql
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
+from cloud.location import format_location_display
 from cloud.storage.deduplication import (
     CandidateJob,
     DedupeAction,
@@ -29,7 +30,6 @@ from wecanfindintern.domain.jobs import (
     CanonicalJobInput,
     normalize_canonical_job_description,
 )
-from wecanfindintern.domain.location import format_location_display
 
 
 class IngestionOutcome(StrEnum):
