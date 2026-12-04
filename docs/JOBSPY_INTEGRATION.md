@@ -6,7 +6,7 @@ This document is the stable reference for the external JobSpy boundary. For the 
 flowchart LR
     Q[Validated JobSpyQuery] --> V[Shared source dispatch]
     V --> D[Pandas DataFrame]
-    D --> S[Stable 34-column frame]
+    D --> S[Stable 21-column frame]
     S --> N[NormalizedJob list]
     N --> L{Campaign LinkedIn row}
     L -->|yes| H[Post-deduplication cached or fresh detail hydration]
@@ -28,7 +28,7 @@ The source lives in separate `cloud/sources/jobspy/linkedin/` and `cloud/sources
 
 ## JobSpy DataFrame columns
 
-`shared.dispatch.scrape_jobs()` returns a pandas DataFrame. The adapter stabilizes these 34 fields:
+`shared.dispatch.scrape_jobs()` returns a pandas DataFrame with the columns in `shared.util.desired_order`; the adapter's `JOBSPY_COLUMNS` is that same list:
 
 | Field | Meaning |
 |---|---|
@@ -38,33 +38,18 @@ The source lives in separate `cloud/sources/jobspy/linkedin/` and `cloud/sources
 | `job_url_direct` | Direct application URL |
 | `title` | Job title |
 | `company` | Company name |
-| `location` | Flattened source location |
+| `location` | The board's location text (LinkedIn card text; "Remote" for an Indeed remote job) |
+| `location_city` / `location_state` / `location_country` | Indeed's structured location fields, parsed by `cloud.location.resolve_location()` |
 | `date_posted` | Source posted date |
 | `job_type` | Comma-separated source employment types |
+| `work_mode` | The work mode Indeed's attributes state (`remote`, `hybrid`, `onsite`); empty for LinkedIn |
 | `salary_source` | Provider salary origin |
 | `interval` | Salary interval |
 | `min_amount` / `max_amount` | Salary bounds |
 | `currency` | Salary currency |
-| `is_remote` | Provider remote flag |
-| `job_level` | Source seniority value where supplied |
-| `job_function` | Source function |
+| `job_level` | LinkedIn seniority value where supplied |
 | `listing_type` | Source listing type |
-| `emails` | Comma-separated contact emails |
 | `description` | Job description |
-| `company_industry` | Company industry |
-| `company_url` | Source company URL |
-| `company_logo` | Logo URL |
-| `company_url_direct` | Company website URL |
-| `company_addresses` | Company addresses |
-| `company_num_employees` | Employee-count label |
-| `company_revenue` | Revenue label |
-| `company_description` | Company description |
-| `skills` | Source skill string |
-| `experience_range` | Source experience range |
-| `company_rating` | Source rating |
-| `company_reviews_count` | Source review count |
-| `vacancy_count` | Number of vacancies |
-| `work_from_home_type` | Source work-from-home type |
 
 JobSpy may return zero rows and zero columns for an empty search. `stabilize_jobspy_frame()` adds the full column set and preserves the same output contract for empty and non-empty runs.
 

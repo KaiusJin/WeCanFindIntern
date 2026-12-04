@@ -45,7 +45,7 @@ The source restrictions enforced by JobSpy remain relevant at the caller boundar
 
 JobSpy returns a pandas DataFrame. A no-result response can have zero rows and zero columns; stabilization converts it into zero rows with the full stable column contract. Flattened source fields such as `job_type`, `emails`, and source skill lists remain source-bound strings until the project normalizer splits and cleans them.
 
-`NormalizedJob` preserves both normalized values and `raw`. The normalized fields include source fingerprint, source job id, source/direct URLs, title, company, location text, posted date, employment types, remote flag, job function, description, source contact emails, salary, company details, source skills, vacancy count, and work-from-home type.
+`NormalizedJob` preserves both normalized values and `raw`. The normalized fields include source fingerprint, source job id, source/direct URLs, title, company, location text, posted date, employment types, remote flag, job function, description, source contact emails, salary, company details, source skills, vacancy count, work-from-home type, and the source's own work mode.
 
 The raw row is retained for diagnostics and reprocessing. It is not the public API payload.
 
@@ -388,6 +388,11 @@ Rules:
   no country, and a remote posting is always in scope.
 - **Several places.** A posting is in scope when any of its places is in the
   US or Canada, or Remote; the first such place is the one stored.
+- **Work mode is not a place.** A board's own work-mode field (Lever/Ashby
+  `workplaceType`, Stapply `workplace_type`, Indeed's work attributes) becomes
+  `NormalizedJob.work_mode`. A hybrid job keeps its place and is not Remote;
+  a remote job with no US/Canadian place is stored as Remote. Without a stated
+  mode, a Remote location gives `remote`, then the description decides.
 - Typo correction (Damerau-Levenshtein, at most 2 edits) applies only to US/
   Canadian state and province names and country names, never to cities.
 

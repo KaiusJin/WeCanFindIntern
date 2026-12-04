@@ -64,7 +64,13 @@ If parsing is incomplete, `raw` remains available and the untrusted portion is n
 
 ## Work mode
 
-`WorkMode` is `onsite`, `hybrid`, `remote`, or `unknown`. The canonical converter combines the provider remote flag, work-from-home text, location text, and description signals. A missing remote marker is not treated as proof of onsite work; it remains unknown unless the source or text gives a reliable signal.
+`WorkMode` is `onsite`, `hybrid`, `remote`, or `unknown`. `derive_work_mode()` takes the first of:
+
+1. the mode the source states itself (`NormalizedJob.work_mode`; for WaterlooWorks, its workplace field or remote flag);
+2. `remote` when the stored location is Remote;
+3. explicit wording in the description ("hybrid", "fully remote", "on site").
+
+A missing remote marker is not treated as proof of onsite work; it remains unknown unless the source or text gives a reliable signal.
 
 ## Classification
 
