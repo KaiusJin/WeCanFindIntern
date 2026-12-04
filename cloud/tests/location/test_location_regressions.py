@@ -83,3 +83,21 @@ def test_known_country_only_settles_bare_names():
     assert parse_location("London", known_country="Canada").country_code == "CA"
     assert parse_location("London").country_code == "GB"
     assert parse_location("London, UK", known_country="Canada").country_code == "GB"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Hybrid (Remote 2 days/week), Toronto, ON", ("Toronto", "ON", "CA")),
+        ("Remote - Hybrid, Seattle, WA", ("Seattle", "WA", "US")),
+        ("Toronto, ON (Hybrid)", ("Toronto", "ON", "CA")),
+    ],
+)
+def test_hybrid_is_its_place_not_remote(text, expected):
+    location = parse_location(text)
+    assert not is_remote_location(location)
+    assert (location.city, location.region_code, location.country_code) == expected
+
+
+def test_hybrid_without_a_place_is_unknown_not_remote():
+    assert parse_location("Hybrid remote").normalized == ""

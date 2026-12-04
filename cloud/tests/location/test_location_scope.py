@@ -56,6 +56,7 @@ def test_structured_without_country_parses_the_parts():
     [
         ("New York, NY; Toronto, Ontario, Canada", ["New York, NY", "Toronto, Ontario, Canada"]),
         ("Toronto / Remote", ["Toronto", "Remote"]),
+        ("Hybrid (Remote 2 days/week), Toronto", ["Hybrid (Remote 2 days/week), Toronto"]),
         ("New York or San Francisco", ["New York", "San Francisco"]),
         ("St. John's, Newfoundland and Labrador", ["St. John's, Newfoundland and Labrador"]),
         ("Multiple Locations", []),
