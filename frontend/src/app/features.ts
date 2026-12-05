@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import type { TabId } from "../shared/lib/navigation";
 import { CoverLetterPage } from "../features/cover-letter";
+import { InterviewPage } from "../features/interview";
 import { JobMatchPage, ResumeScorePage } from "../features/resume";
 import { SettingsPage } from "../features/settings";
 
@@ -12,5 +13,6 @@ export const tabPages: TabPage[] = [
   { tab: "tab-ats-score", className: "diagnostic-page", Page: ResumeScorePage },
   { tab: "tab-ats-match", className: "diagnostic-page", Page: JobMatchPage },
   { tab: "tab-cover-letter", Page: CoverLetterPage },
+  { tab: "tab-interview", className: "practice-room", Page: InterviewPage },
   { tab: "tab-settings", Page: SettingsPage },
 ];

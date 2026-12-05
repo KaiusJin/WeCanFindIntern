@@ -70,14 +70,14 @@ const actions = {
 } as const;
 export type CareerActionName = keyof typeof actions;
 
-export function CareerAction({ action, onClick, disabled, hidden, children }: {
-  action: CareerActionName; onClick?: () => void; disabled?: boolean; hidden?: boolean; children?: ReactNode;
+export function CareerAction({ action, onClick, disabled, hidden, feedback, children }: {
+  action: CareerActionName; onClick?: () => void; disabled?: boolean; hidden?: boolean; feedback?: "success"; children?: ReactNode;
 }) {
   const { label, icon, variant } = actions[action];
   return (
     <span data-career-action={action}>
       <GlassButton id={"btn-" + action} size="sm" icon={<Icon name={icon} />} variant={variant}
-        tint={action === "stop-record" ? "var(--danger)" : "var(--accent)"} hidden={hidden} disabled={disabled} onClick={onClick}>
+        tint={action === "stop-record" ? "var(--danger)" : "var(--accent)"} hidden={hidden} disabled={disabled} data-feedback={feedback} onClick={onClick}>
         {children ?? label}
       </GlassButton>
     </span>
