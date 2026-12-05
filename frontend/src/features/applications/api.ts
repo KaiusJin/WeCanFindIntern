@@ -1,4 +1,6 @@
 import { getJson, request, sendJson } from "../../shared/lib/http";
+export type TrackerContract = { stages: Record<string, string>; sources: Record<string, string> };
+export const fetchContract = () => getJson<Partial<TrackerContract>>("/api/v1/tracker/contract", { failure: "Could not load Tracker contract" });
 import type { Application, ApplicationEvent, ApplicationPage } from "./model";
 
 export type Filters = { query: string; stage: string; sort: string; direction: string };

@@ -108,10 +108,10 @@ jobs:
         run: npm ci
 
       - name: Install renderer dependencies
-        run: npm ci --prefix desktop/renderer
+        run: npm ci --prefix frontend
 
       - name: Build renderer assets
-        run: npm --prefix desktop/renderer run build
+        run: npm --prefix frontend run build
 
       - name: Build macOS PostgreSQL runtime
         if: runner.os == 'macOS' && steps.postgres-runtime.outputs.cache-hit != 'true'

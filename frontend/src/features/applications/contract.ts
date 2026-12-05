@@ -1,10 +1,9 @@
 // Stage and source names come from the server; these are the fallbacks.
-import { getJson } from "../../shared/lib/http";
+import { fetchContract, type TrackerContract } from "./api";
 import { createStore, useStore } from "../../shared/lib/store";
 
-type Contract = { stages: Record<string, string>; sources: Record<string, string> };
 
-export const contract = createStore<Contract>({
+export const contract = createStore<TrackerContract>({
   stages: { interested: "Interested", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" },
   sources: {
     wecanfindintern: "WeCanFindIntern", linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor",
@@ -15,7 +14,7 @@ export const contract = createStore<Contract>({
 let loading: Promise<void> | null = null;
 
 export function loadContract(): Promise<void> {
-  loading ??= getJson<Partial<Contract>>("/api/v1/tracker/contract", { failure: "Could not load Tracker contract" })
+  loading ??= fetchContract()
     .then((loaded) => {
       const current = contract.get();
       contract.set({

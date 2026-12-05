@@ -84,12 +84,13 @@ export function formatRelativeTime(dateValue: string | number | Date | null | un
 }
 
 export type Salary = {
-  minimum?: number | null;
-  maximum?: number | null;
+  // Pydantic serializes Decimal values as strings; local adapters may use numbers.
+  minimum?: number | string | null;
+  maximum?: number | string | null;
   interval?: string | null;
   currency?: string | null;
-  annualized_minimum?: number | null;
-  annualized_maximum?: number | null;
+  annualized_minimum?: number | string | null;
+  annualized_maximum?: number | string | null;
 };
 
 // Public feed salaries are hourly {minimum, maximum} with no interval or currency.

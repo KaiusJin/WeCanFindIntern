@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { renderMarkdown } from "../modules/markdown.js";
+import { renderMarkdown } from "./markdown";
 
 test("pipeline headings render at their own level", () => {
   const html = renderMarkdown("# Role\n\n## About\n\n### Perks\n\n**Bold line**");

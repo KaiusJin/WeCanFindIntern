@@ -2,146 +2,74 @@
 
 ## Architecture
 
-The Electron renderer lives in `desktop/renderer/`. React and TypeScript define the pages under `src/`. Run `npm ci` to install the build dependencies and `npm run build` before the first launch and after editing TSX. The build produces `web/index.html` and bundles the interactive Liquid Glass controls, styles and licenses in `web/vendor/`. Installed npm dependencies and generated Liquid Glass bundles are ignored by Git; `package.json` and `package-lock.json` remain versioned so builds can reproduce them. `npm run check` regenerates the ignored bundles and verifies the checked-in HTML. The map's manually vendored D3, TopoJSON and geographic data remain versioned because they have no build-time restoration step. The FastAPI sidecar serves these local files in the Electron window. The controls mount before the feature modules initialize navigation and API calls.
+The renderer lives in `frontend/` and runs as a single React 19 application. TypeScript is strict. esbuild bundles `src/main.tsx` and its CSS imports into content-hashed files in `dist/assets/`, generates `dist/index.html`, copies `public/`, and writes third-party notices to `dist/licenses.txt`. Build output and installed dependencies are ignored by Git. D3 and TopoJSON come from the locked npm dependencies; geographic data stays versioned in `public/geo/`.
 
-The desktop toolbar links directly to LinkedIn / Indeed public jobs, WaterlooWorks, Applications, AI Assistant, Profile and Settings. Career tools groups the four writing, matching and practice tools. Narrow windows use a workspace picker in the toolbar. Settings contains appearance, AI model and embedding preferences. Public Jobs includes a List/Map switch. WaterlooWorks uses its own dataset and sync controls.
-
-The browser calls the versioned REST API directly with `fetch`. API route order is defined before the static mount so `/api/...` paths are not shadowed by the HTML fallback.
-
-```mermaid
-flowchart LR
-    T[React page components] --> H[Generated index.html]
-    H --> M[main.js]
-    M --> N[navigation and lazy section loaders]
-    N --> F[Feature ES modules]
-    F -->|fetch and SSE| A[FastAPI routes]
-    A -->|JSON, streams and files| F
-    F --> R[Escaped/validated DOM rendering]
-    E[Electron preload] -. desktop IPC only .-> F
+```text
+frontend/
+├── build.mjs                 # production build or --watch
+├── public/                   # appearance bootstrap, icons, geographic data
+├── scripts/check-boundaries.mjs
+└── src/
+    ├── main.tsx              # one React root, desktop bridge and settings startup
+    ├── app/                  # shell, hash routing, feature registry, CSS order
+    ├── shared/
+    │   ├── lib/              # HTTP, SSE, Markdown, formatting, observable stores
+    │   ├── hooks/            # debounce, pagination, action feedback
+    │   ├── ui/               # menus, field errors, confirmations and toasts
+    │   ├── posting/          # job cards, search, filters and reader
+    │   ├── career/           # resume uploads, writing fields and actions
+    │   ├── events.ts         # typed cross-feature notifications
+    │   └── styles/           # shared presentation
+    └── features/
+        ├── jobs/             # public search, map and desktop sync status
+        ├── waterlooworks/    # campus search, connection and sync
+        ├── applications/    # pipeline, records and public bookmark interface
+        ├── profile/         # autosave editor, import and candidate sources
+        ├── resume/          # ATS score and job match
+        ├── cover-letter/    # generation and exports
+        ├── interview/       # questions, recording, analysis and history
+        ├── assistant/       # conversations, streaming, approvals and memory
+        └── settings/        # appearance, AI configuration and secure secrets
 ```
 
-## Module map
+Each feature owns its page, components, API functions, model, state and styles. Other features and the app import its public `index.ts`. `app → features → shared` is the dependency direction; shared never imports a feature. Cross-feature notifications use `shared/events.ts`. Only `shared/lib/http.ts` calls `fetch`; request construction and endpoint strings belong in feature API modules (`api.ts`, plus Profile's `resumeApi.ts`). A feature can call another feature's exported API without reaching inside its directory. `app/styles.ts` is the explicit exception that assembles feature CSS in the established cascade order.
 
-| Module | Main responsibility |
-|---|---|
-| `main.js` | Application startup and global interactions |
-| `navigation.js` | Toolbar navigation, URL hashes and Public Jobs List/Map state |
-| `helpers.js` | HTML escaping, Markdown rendering, labels, dates, salary formatting, timeout fetch, drop zones |
-| `pagination.js` | IntersectionObserver-based infinite scrolling within a selected scroll root |
-| `bookmarks.js` | Shared public/WaterlooWorks bookmark state and mutations |
-| `job-context.js` | Stable open-job context shared with career tools and Agent |
-| `resume-source.js` | Shared current Profile/resume projection for career tools |
-| `sse.js` | Shared Server-Sent Events parsing and completion handling |
-| `tracker-contract.js` | Backend-owned Tracker stage/source vocabulary |
-| `heatmap.js` | Job geo-distribution map rendering |
-| `jobs.js` | Public job search/list/detail and facets |
-| `waterlooworks.js` | Local source status, collection, list, and detail |
-| `tracker.js` | Application list, bookmarks, drawer, events, bulk operations, CSV, custom jobs |
-| `profile.js` | Profile editor, resume upload/import draft, history, save/delete |
-| `ats-shared.js` | Shared resume upload, ATS request, and score-breakdown rendering |
-| `ats-score.js` | Standalone resume ATS parsing score plus grounded AI commentary |
-| `ats-match.js` | Standalone resume-to-job match section |
-| `cover-letter.js` | Profile/resume input, generation, review, DOCX/PDF export |
-| `interview.js` | Questions, TTS, camera/recording, answer analysis |
-| `agent.js` | Sessions, chat, tools, approval, memory, preferences |
-| `settings.js` | Provider/model/Ollama settings, browser storage, and desktop secure-key bridge |
+Pages mount on their first visit and remain mounted when hidden, preserving form drafts. This is lazy mounting within a single bundle, not runtime code splitting. Hash routes retain existing links, including `#public-jobs`, `#public-jobs/map`, `#waterlooworks`, `#applications`, `#resume-ats`, `#job-match`, `#cover-letter`, `#interview-coach`, `#assistant`, `#profile` and `#settings`.
 
-## Public job flow
+FastAPI serves the built renderer and API on the same origin. Electron keeps the existing loopback/token security model and restricted preload bridge. Forge copies `frontend/dist` to the packaged `Resources/dist` (macOS) or `resources/dist` (Windows). Python's desktop runtime resolves the repository build in development and the packaged resource directory in releases. The entry HTML uses `no-store`; successful hashed assets are immutable; unhashed public assets revalidate regularly.
 
-`jobs.js` loads `/api/v1/jobs/facets`, maps structured facet codes into filter
-options, reads search/filter controls, and builds repeated query parameters.
-Any new filter resets the keyset cursor. `loadJobs({append})` shows
-loading/error state, requests a page, appends or replaces cards, renders
-`total_count` and `last_updated_at`, saves `next_cursor`, and stops infinite
-scrolling when `has_more=false`.
+## Development and checks
 
-Opening a card requests `/api/v1/jobs/{uuid}` and renders canonical title/company/location, salary, tags, description, source links, and Tracker action in an adjacent detail pane. The Filters button opens a nonmodal panel with Role, Location and Pay sections. Infinite scrolling runs inside the results pane. The List/Map switch opens Opportunity Map within the public jobs destination.
+```sh
+npm ci --prefix frontend
+npm --prefix frontend run build
+# In a separate terminal while editing:
+npm --prefix frontend run dev
+# Start the existing FastAPI sidecar with an explicit disposable DATABASE_URL.
+make frontend-check
+make check
+```
 
-## WaterlooWorks flow
+The watch command rebuilds files; refresh the same-origin page to load changes. It does not create a separate API origin. `make frontend-check` runs TypeScript, architectural boundaries, behavior tests, the production build, Electron syntax checks and packaging tests. `make contract` scans TypeScript API references against FastAPI's OpenAPI paths. Backend-only tests and contract tooling can import the app before building the renderer; serving the UI still requires a build.
 
-`waterlooworks.js` polls `/status` while connecting or synchronizing and uses a
-sync panel to select job postings, submitted applications, or both. When both
-are selected, posting collection finishes first and application synchronization
-is queued next. Board source, work mode, and opportunity type are multi-select
-filters; company, skill, category, location hierarchy, and posted date are also
-available. New filter requests abort or supersede older list requests, reset the
-cursor, and scroll the results root to its start.
+## Feature behavior
 
-On desktop, sync controls, the posting list, and posting detail are sibling
-panes; on narrow screens the detail pane becomes an overlay. Details are fetched
-separately. A local Job ID remains distinguishable from a public UUID in Tracker
-and Agent actions, and WaterlooWorks postings remain outside the Public Jobs
-list.
+Public Jobs and WaterlooWorks share the posting UI but retain separate APIs and data. Search supersedes stale requests, resets cursors and supports infinite scrolling. The shared reader loads full details, validates application links, exposes bookmarks, and sends a typed job context to career tools. The map requests geographic distribution and selects a public-jobs country/region filter. A last-viewed job context remains available to the Assistant attachment picker.
 
-## Tracker flow
+WaterlooWorks polls connection and run status. Sync choices include postings, submitted applications, or both. When both are selected, posting collection completes before submitted applications are synchronized. Successful application sync broadcasts `applications:changed`. Source-board, opportunity-type, work-mode, location and posted-date filters retain the previous contracts.
 
-The Tracker module keeps filters and numbered paging in the URL, fetches
-applications and both bookmark lists in parallel, and updates cards/buttons
-after mutations. The desktop layout presents the application list and selected
-application as sibling panes.
-Bulk actions operate on selected application IDs; custom-job creation calls the
-full tracker create endpoint.
+Applications owns bookmarks and the backend stage vocabulary. Its pipeline supports persistent URL filters, numbered paging, bulk changes/deletion, custom records, detail editing, history and CSV export. The public `BookmarkButton` shares state with job lists and recommendation cards.
 
-## Profile and generated-content flow
+Profile edits autosave with stable record keys and field validation. Resume imports produce reviewable drafts that can be applied or discarded. Career tools share Profile/PDF candidate sources, job handoff and field feedback. ATS scoring and matching remain deterministic; optional commentary, cover-letter generation and interview generation use the selected AI provider.
 
-Profile forms are generated from section configuration. Repeated records can be added/removed in local state and then saved. Resume upload shows an import draft without overwriting saved data. Cover-letter and interview tools use the selected provider; ATS parsing readiness and job matching are deterministic and do not use provider settings.
+Assistant owns conversation creation, selection/deletion, streamed replies, recommendation cards, pending-action review, and career memory. At most five jobs are attached, distinguished by source and ID. Switching conversations invalidates old requests; stopping generation keeps a partial response. Streams must contain a final result. History restores message-associated tool cards and pending approvals. Approvals require explicit review before writes; completed Tracker/Profile mutations broadcast the corresponding feature event. Attachment, memory and job-detail panels preserve the conversation beside them. Narrow layouts show one pane at a time.
 
-## Agent flow
+## State and rendering safety
 
-`agent.js` creates or restores sessions, loads messages and pending approvals,
-posts the current message with the selected provider/model/key, renders
-assistant text and typed job/tool results, and shows approval buttons for
-pending writes. The composer can attach up to five source-aware jobs selected
-from Public Jobs or WaterlooWorks. Attachments and the currently open job are
-sent as request context, allowing analysis, comparison, and Tracker operations
-to resolve stable identities. Session rename/delete, preferences, memory status,
-and memory deletion use their dedicated endpoints.
+React renders ordinary text. The shared Markdown renderer escapes HTML and filters unsafe URL schemes before job descriptions or generated text are inserted. Field errors stay beside their controls, destructive operations use confirmation sheets, and errors use contextual toasts. API errors preserve readable backend validation details.
 
-## Rendering and safety
+AI settings remain local because each generation request carries its configuration. Electron encrypts API keys through the OS secure store and persists only non-secret settings in local storage; browser development retains the existing local fallback. Server-backed data remains authoritative in PostgreSQL/SQLite. Stores and `useSyncExternalStore` coordinate feature state; there is no new global state framework.
 
-`escapeHtml()` is used for ordinary dynamic text. Markdown rendering handles job descriptions and generated text through the shared helper rather than injecting raw provider output. Buttons and links are created from validated IDs/URLs where possible. Editable errors appear next to the field. Button actions report progress and success in place: saves show Saving… then a green Saved state until the next edit, while Copy and exports briefly show Copied or Download started before restoring their original appearance. Profile autosaves use a persistent status beside the editor. Successful deletions update their lists and announce the result to screen readers without a second visual notice. Transient toasts report errors and results that need additional explanation. Destructive decisions and application faults use a Liquid Glass sheet.
+## Migration scope
 
-The API contract verifier scans front-end fetch/link references and checks that corresponding FastAPI routes exist. Node syntax checks run over every feature ES module.
-
-## Browser state
-
-AI settings are stored locally because the service receives them per request. In the Electron desktop build, API keys are encrypted through the operating-system secure store and only non-secret preferences remain in renderer local storage; the browser development build retains its local-storage fallback. Tracker filter state is reflected in the URL for reload/share behavior. Server-backed application data—profile, jobs, resumes, Tracker, Agent conversations, approvals, memory, and preferences—comes from PostgreSQL/SQLite API calls rather than being treated as browser-only state.
-
-## Loading, failure, and retry behavior
-
-The UI distinguishes initial loading, empty success, partial/board progress, and
-request failure. Filter changes reset keyset cursors; failed list/detail calls do
-not advance the saved cursor. WaterlooWorks status is polled while a background
-task is active, and the displayed board counters remain usable when one board
-fails. Agent approval buttons are disabled/updated from the returned approval
-state so a browser retry cannot assume that a write occurred.
-
-Public Jobs pairs a searchable index with a reading view. Applications opens a record inspector beside the pipeline ledger. Profile displays one editable chapter at a time. The ATS and writing tools move from source material into a report or draft. The Electron window supports desktop sizes from 1050 × 700.
-
-The frontend does not implement an independent automatic retry loop for every
-HTTP request. It displays the server's readable error and lets the user retry;
-server-side collection, provider, and repository layers own bounded retries and
-idempotency. In desktop mode, the preload bridge is the only path for secrets,
-backup, tray, and public job synchronization commands.
-
-## UI state scenarios
-
-| Situation | Frontend state transition |
-|---|---|
-| Initial section visit | lazy-load module, show loading state, then content/empty/error |
-| Filter changes | clear cursor/page continuation before requesting fresh results |
-| List/detail request fails | preserve prior usable view and do not advance pagination |
-| SSE sends progress then completion | render bounded progress and reconcile with final result event |
-| SSE ends after a persisted operation | reload authoritative session/Tracker/Profile state |
-| WaterlooWorks board is skipped | keep the run successful when all accessible work completes and retain the board's skipped state |
-| WaterlooWorks board is partial | keep successful board counters/items and show failed board evidence |
-| Approval is decided | disable/update approval UI and refresh affected domain state |
-| Desktop secret/backup action | call the restricted preload method; renderer never reads filesystem/Node APIs |
-
-## Verification surface
-
-`scripts/dev/verify_frontend_api_contract.py` compares frontend route references
-with FastAPI routes. `make frontend-check` runs Node syntax validation for every
-`desktop/renderer/web/modules/*.js` file and checks the navigation/layout contract in
-`desktop/renderer/web/tests/navigation.test.mjs`. Route/service tests validate the response
-contracts the modules consume.
+The old prerendered HTML, React islands and imperative DOM feature modules have been removed. Existing API routes, CSS classes and user-facing workflows are retained. The backend DDD migration is a separate follow-up; this frontend migration changes backend code only where necessary to serve and package the new build.

@@ -14,6 +14,5 @@
     "allowImportingTsExtensions": false,
     "types": ["node"]
   },
-  "include": ["src", "build.mjs", "scripts"],
-  "exclude": ["src/features/jobs/map/vendor"]
+  "include": ["src", "build.mjs", "scripts"]
 }

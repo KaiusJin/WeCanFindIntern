@@ -41,7 +41,7 @@ async function licenses() {
   const notices = [
     ["Liquid Glass", resolve(library, "../LICENSE")],
     ["Liquid Glass third-party notices", resolve(library, "../THIRD_PARTY_NOTICES.md")],
-    ...["react", "react-dom", "scheduler", "d3-array", "d3-geo", "d3-selection", "topojson-client"].map((name) => [name, resolve(root, "node_modules", name, "LICENSE")]),
+    ...["react", "react-dom", "scheduler", "d3-array", "d3-geo", "d3-selection", "internmap", "topojson-client"].map((name) => [name, resolve(root, "node_modules", name, "LICENSE")]),
   ];
   const texts = await Promise.all(notices.map(async ([name, file]) => `${name}\n\n${(await readFile(file, "utf8")).replaceAll("\r\n", "\n").trim()}`));
   return texts.join("\n\n") + "\n";

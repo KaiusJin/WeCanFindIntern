@@ -3,6 +3,7 @@ import { geoAlbersUsa, geoMercator, geoPath, type GeoProjection } from "d3-geo";
 import type { Feature as GeoFeature, FeatureCollection, Geometry } from "geojson";
 import { select } from "d3-selection";
 import { feature } from "topojson-client";
+import { loadMapGeometry } from "../api";
 
 export const US_NAME_TO_CODE: Record<string, string> = {
   Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT",
@@ -65,10 +66,7 @@ function draw(container: HTMLElement, features: Feature[], projection: GeoProjec
 export async function renderMaps({ us, ca, counts, maxCount, handlers }: {
   us: HTMLElement; ca: HTMLElement; counts: Record<string, number>; maxCount: number; handlers: Handlers;
 }): Promise<Record<string, string>> {
-  const [usTopo, caGeo] = await Promise.all([
-    fetch("/geo/us-states-10m.json").then((response) => response.json()),
-    fetch("/geo/canada-provinces.geojson").then((response) => response.json()),
-  ]);
+  const [usTopo, caGeo] = await loadMapGeometry();
   const usStates = feature(usTopo, usTopo.objects.states) as unknown as Regions;
   const caRegions = caGeo as Regions;
   const usRegion = (item: Feature): Region => {

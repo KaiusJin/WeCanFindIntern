@@ -197,18 +197,19 @@ def create_app() -> FastAPI:
             # The entry document must always revalidate so new deployments are
             # picked up immediately.
             response.headers["Cache-Control"] = "no-store"
-        elif (
-            path.startswith("/modules/")
-            or path.startswith("/vendor/")
-            or path.startswith("/ui/")
+        elif path.startswith("/assets/") and response.status_code == 200:
+            # Bundle names contain their content hash.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/geo/") or path in (
+            "/icons.svg", "/mark.svg", "/appearance.js", "/licenses.txt"
         ):
-            # Static assets: short client cache; StaticFiles emits ETags, so
-            # expired entries revalidate with a 304 instead of a full download.
+            # Unhashed public assets revalidate regularly.
             response.headers["Cache-Control"] = "public, max-age=300"
         return response
 
     app.add_middleware(GZipMiddleware, minimum_size=1024)
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    # API-only tests and OpenAPI tools can import the app before the frontend build.
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True, check_dir=False), name="web")
     return app
 
 

@@ -130,7 +130,7 @@ Facets are generated from active jobs and return counts for opportunities, sched
 ### `GET /api/v1/jobs/geo-distribution`
 
 Returns active-job counts per Canadian province/territory and US state, with
-country and overall totals for `desktop/renderer/web/modules/heatmap.js`.
+country and overall totals for `frontend/src/features/jobs/map/`.
 
 ## Query and index design
 

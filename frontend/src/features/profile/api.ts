@@ -16,7 +16,7 @@ export function loadProfile(): Promise<Profile> {
 export async function saveProfile(target: { importId: string | null; confirm: boolean }, payload: Profile): Promise<Profile> {
   const { importId, confirm } = target;
   const url = importId
-    ? `/api/v1/profile/imports/${encodeURIComponent(importId)}${confirm ? "/confirm" : ""}`
+    ? confirm ? `/api/v1/profile/imports/${encodeURIComponent(importId)}/confirm` : `/api/v1/profile/imports/${encodeURIComponent(importId)}`
     : "/api/v1/profile";
   const response = await send(url, { method: confirm ? "POST" : "PUT", json: payload });
   const result = await response.json().catch(() => ({}));

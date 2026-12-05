@@ -1,6 +1,13 @@
 import { getJson } from "../../shared/lib/http";
 import type { PublicJob } from "../../shared/posting";
 import type { Facets } from "./model";
+import type { FeatureCollection, Geometry } from "geojson";
+import type { Topology, GeometryCollection } from "topojson-specification";
+
+export const loadMapGeometry = () => Promise.all([
+  getJson<Topology<{ states: GeometryCollection }>>("/geo/us-states-10m.json"),
+  getJson<FeatureCollection<Geometry, { name: string; code?: string }>>("/geo/canada-provinces.geojson"),
+]);
 
 export type JobPage = { items: PublicJob[]; next_cursor?: string | null; has_more?: boolean; total_count?: number; last_updated_at?: string };
 
