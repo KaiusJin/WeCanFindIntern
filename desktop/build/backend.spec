@@ -6,7 +6,12 @@ from PyInstaller.utils.hooks import collect_all
 
 project_root = Path(SPEC).resolve().parents[2]
 
-datas = []
+datas = [
+    (
+        str(project_root / "src" / "wecanfindintern" / "db" / "schemas"),
+        "wecanfindintern/db/schemas",
+    ),
+]
 binaries = []
 hiddenimports = []
 

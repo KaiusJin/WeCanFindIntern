@@ -82,7 +82,6 @@ def main() -> None:
     if initialize_database(
         user_db_path=paths.user_database,
         catalog_db_path=paths.catalog_database,
-        schema_dir=paths.schema_dir,
     ):
         logging.getLogger(__name__).info("Initialized desktop SQLite databases")
     asyncio.run(_serve(args.host, args.port))

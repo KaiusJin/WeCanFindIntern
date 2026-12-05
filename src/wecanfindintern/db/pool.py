@@ -7,9 +7,7 @@ from pathlib import Path
 from wecanfindintern.config import Settings
 from wecanfindintern.db.sqlite import SqliteStore
 
-
-def _default_schema_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "database"
+DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
 
 
 class Database:
@@ -33,7 +31,7 @@ class Database:
         )
 
     def _schema_sql(self, filename: str) -> str:
-        schema_dir = self.settings.schema_dir or _default_schema_dir()
+        schema_dir = self.settings.schema_dir or DEFAULT_SCHEMA_DIR
         return (schema_dir / filename).read_text(encoding="utf-8")
 
     async def open(self) -> None:

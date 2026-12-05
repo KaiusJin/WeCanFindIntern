@@ -27,7 +27,7 @@ from wecanfindintern.catalog.features.recommend_jobs.repository import (
 from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.catalog.features.sync_feed.sync import apply_package
 from wecanfindintern.config import Settings
-from wecanfindintern.db.pool import Database
+from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry
@@ -36,7 +36,7 @@ from wecanfindintern.scheduler import TaskScheduler
 from wecanfindintern.tracker.models import ApplicationStage, TrackerUpdateRequest
 from wecanfindintern.tracker.repository import TrackerRepository
 
-SCHEMA_DIR = Path(__file__).resolve().parents[1] / "database"
+SCHEMA_DIR = DEFAULT_SCHEMA_DIR
 
 
 def _sample_job(
