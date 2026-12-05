@@ -217,15 +217,24 @@ async function loadHeatmap() {
     const caGeo = await (await fetch("/vendor/canada-provinces.geojson")).json();
     $("#heatmap-us").replaceChildren();
     $("#heatmap-ca").replaceChildren();
-    renderUsMap(getTopojson().feature(usTopo, usTopo.objects.states), counts, maxCount);
+    const usStates = getTopojson().feature(usTopo, usTopo.objects.states);
+    renderUsMap(usStates, counts, maxCount);
     renderCaMap(caGeo, counts, maxCount);
+    const names = {};
+    for (const feature of usStates.features) {
+      const code = US_NAME_TO_CODE[feature.properties.name];
+      if (code) names[`US:${code}`] = feature.properties.name;
+    }
+    for (const feature of caGeo.features) names[`CA:${feature.properties.code}`] = feature.properties.name;
+    renderTopList(data.regions, data.total, names);
   } catch {
     loaded = false;
     showToast("Could not load the opportunity map. Try reopening the map.", { variant: "error" });
   }
 }
 
-function renderTopList(regions, total) {
+// The API returns region codes only; names come from the map's own features once loaded.
+function renderTopList(regions, total, names = {}) {
   const list = $("#heatmap-top-list");
   if (!list) return;
   const top = regions.slice(0, 12);
@@ -240,7 +249,7 @@ function renderTopList(regions, total) {
       return `
       <button class="heatmap-top-row control-glass" type="button" data-country="${escapeHtml(region.country)}" data-region="${escapeHtml(region.region_code)}">
         <span class="heatmap-top-country">${flag}</span>
-        <span class="heatmap-top-name">${escapeHtml(region.region_name)}</span>
+        <span class="heatmap-top-name">${escapeHtml(names[`${region.country}:${region.region_code}`] || region.region_code)}</span>
         <span class="heatmap-top-bar"><span style="width: ${width}%"></span></span>
         <span class="heatmap-top-count">${region.count}</span>
       </button>`;

@@ -35,8 +35,6 @@ def test_job_list_filters_normalize_multiple_facet_values() -> None:
         regions=["on,ca", "ny,us"],
         cities=["Toronto", "New York"],
         work_modes=["remote", "hybrid"],
-        opportunity_types=["internship", "co_op"],
-        schedule_types=["full_time", "part_time"],
         categories=["software_development", "data_analytics"],
         skills=["python", "react"],
         recruiting_terms=["Summer 2027", "Fall 2026"],
@@ -46,3 +44,20 @@ def test_job_list_filters_normalize_multiple_facet_values() -> None:
     assert filters.regions == ["ON,CA", "NY,US"]
     assert filters.work_modes == ["remote", "hybrid"]
     assert filters.recruiting_terms == ["Summer 2027", "Fall 2026"]
+
+
+def test_job_list_filters_have_no_removed_feed_filters() -> None:
+    from wecanfindintern.api.models import JobListFilters
+
+    removed = {
+        "employment_type",
+        "opportunity_type",
+        "opportunity_types",
+        "schedule_type",
+        "schedule_types",
+        "currency",
+        "salary_min",
+        "annual_salary_min",
+        "annual_salary_max",
+    }
+    assert removed.isdisjoint(JobListFilters.model_fields)

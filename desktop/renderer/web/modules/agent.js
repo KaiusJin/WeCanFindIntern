@@ -874,7 +874,7 @@ async function fetchAttachJobList(url, source) {
     job_id: String(job.id),
     title: job.title,
     company: job.company_name,
-    location: job.location?.display_name,
+    location: job.location?.text,
   }));
 }
 

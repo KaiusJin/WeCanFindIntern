@@ -178,7 +178,6 @@ async def sync_feed(manifest_url, cache: Path):
                 applied += await apply_package(db, rows, snapshot, snapshot=True)
                 cursor = target
                 path.unlink(missing_ok=True)
-            await db.execute("UPDATE public_job_sync SET synced_at=now()")
     for stale in cache.glob("*.part"):
         stale.unlink(missing_ok=True)
     return {"status": "success", "version": cursor, "records_applied": applied}

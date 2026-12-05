@@ -207,7 +207,7 @@ function postingFields(job, waterlooWorks) {
   return {
     id: job.id,
     company: job.company_name,
-    location: job.location?.display_name,
+    location: job.location?.text,
     term: job.recruiting_term?.display_name,
   };
 }
@@ -350,16 +350,19 @@ function formatRelativeTime(dateValue) {
   return `${diffYear}y ago`;
 }
 
+// Public feed salaries are hourly {minimum, maximum} with no interval or currency.
+// WaterlooWorks salaries keep their interval, currency and annualized values.
 function formatSalary(salary) {
   if (!salary || (salary.minimum == null && salary.maximum == null && salary.annualized_minimum == null && salary.annualized_maximum == null)) return "Salary not disclosed";
   const rawValues = [salary.minimum, salary.maximum].filter((value) => value != null).map(Number);
   if (rawValues.some((value) => !Number.isFinite(value) || value < 0)) return "Salary not disclosed";
   // Plausibility validation belongs to the backend salary domain.  The browser
   // only guards malformed transport values before formatting them.
-  const hourlyMinimum = salary.interval === "hourly"
+  const isHourly = !salary.interval || salary.interval === "hourly";
+  const hourlyMinimum = isHourly
     ? salary.minimum
     : (salary.annualized_minimum == null ? null : Number(salary.annualized_minimum) / 2080);
-  const hourlyMaximum = salary.interval === "hourly"
+  const hourlyMaximum = isHourly
     ? salary.maximum
     : (salary.annualized_maximum == null ? null : Number(salary.annualized_maximum) / 2080);
   if (hourlyMinimum == null && hourlyMaximum == null) return "Salary not disclosed";

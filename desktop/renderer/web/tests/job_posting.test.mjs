@@ -24,15 +24,20 @@ test("WaterlooWorks rows and details show every source board, the current deadli
   }
 });
 
-test("public rows and details retain the recruiting term and share the salary format", () => {
+test("public rows and details show the feed's location text, recruiting term and hourly pay", () => {
+  // Public feed salaries are hourly with no interval or currency.
   const job = {
     id: "public-123", title: "Developer", company_name: "R&D", recruiting_term: { display_name: "Winter 2027" },
-    date_posted: "2026-11-21", sources: [{ url: "https://example.com/apply" }], salary,
+    location: { text: "Toronto, Ontario, Canada", city: "Toronto", region_code: "ON", country_code: "CA" },
+    date_posted: "2026-11-21", sources: [{ url: "https://example.com/apply" }],
+    salary: { minimum: "25.00", maximum: "35.00" },
   };
   for (const render of [renderJobCard, renderJobDetail]) {
     const html = render(job);
     assert.match(html, /Winter 2027/);
-    assert.ok(html.includes("CAD $25.00–$35.00/hour"));
+    assert.match(html, /Toronto, Ontario, Canada/);
+    assert.ok(html.includes("$25.00–$35.00/hour"));
+    assert.doesNotMatch(html, /CAD|USD|Salary not disclosed/);
     assert.doesNotMatch(html, /Job ID|Source board|Application deadline/);
   }
   assert.match(renderJobDetail(job), /href="https:\/\/example\.com\/apply"/);
