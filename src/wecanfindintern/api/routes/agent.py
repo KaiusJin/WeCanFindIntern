@@ -55,7 +55,7 @@ def _public_agent_error(error: ToolError) -> tuple[int, str]:
 
 
 def get_agent_repo(request: Request) -> AgentRepository:
-    return AgentRepository(request.app.state.database.pool)
+    return AgentRepository(request.app.state.database.user)
 
 
 AgentRepoDep = Annotated[AgentRepository, Depends(get_agent_repo)]
@@ -79,7 +79,7 @@ def _build_agent_deps(
         llm_config=llm_config,
         embedding_config=embedding_config,
         memory=_memory_manager(request),
-        recommendation_repo=RecommendationRepository(request.app.state.database.pool),
+        recommendation_repo=RecommendationRepository(request.app.state.database.catalog),
     )
 
 

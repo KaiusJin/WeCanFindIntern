@@ -1,32 +1,46 @@
-"""Content-addressed cache for LLM responses.
+"""Content-addressed SQLite cache for LLM responses.
 
 Keys are SHA-256 over provider + model + system prompt + user prompt, so
-identical inputs return the stored response without a provider call. The
-store is a synchronous psycopg connection: cache lookups run alongside the
-(usually thread-pooled) LLM call, and misses simply fall through.
+identical inputs return the stored response without a provider call.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
+import sqlite3
+from datetime import UTC, datetime, timedelta
 
-import psycopg
+from wecanfindintern.db.helpers import format_dt, utc_now_iso
+from wecanfindintern.db.sqlite import WRITE_PRIORITY_BACKGROUND, SqliteStore
 
 DEFAULT_TTL_DAYS = 7
 
-_cache_dsn: str | None = None
+_cache_store: SqliteStore | None = None
 
 
-def configure(database_url: str | None) -> None:
-    """Point the cache at a database; ``None`` disables caching."""
+def configure(store: SqliteStore | None) -> None:
+    """Point the cache at the catalog SqliteStore; ``None`` disables caching."""
 
-    global _cache_dsn
-    _cache_dsn = database_url
+    global _cache_store
+    _cache_store = store
 
 
 def cache_enabled() -> bool:
-    return bool(_cache_dsn)
+    return _cache_store is not None
+
+
+def _ttl_days() -> float:
+    raw = os.getenv("LLM_CACHE_TTL", f"{DEFAULT_TTL_DAYS}").strip().lower()
+    token = raw.split()[0] if raw else str(DEFAULT_TTL_DAYS)
+    try:
+        return max(0.0, float(token))
+    except ValueError:
+        return float(DEFAULT_TTL_DAYS)
+
+
+def _cutoff_iso() -> str:
+    return format_dt(datetime.now(UTC) - timedelta(days=_ttl_days())) or utc_now_iso()
 
 
 def cache_key(provider: str, model: str, system_prompt: str, user_prompt: str) -> str:
@@ -40,53 +54,54 @@ def cache_key(provider: str, model: str, system_prompt: str, user_prompt: str) -
 def lookup(key: str) -> str | None:
     """Return the cached response, or None on miss/disabled/expiry."""
 
-    if not _cache_dsn:
+    if _cache_store is None:
         return None
+    cutoff = _cutoff_iso()
     try:
-        with psycopg.connect(_cache_dsn, connect_timeout=3) as connection:
-            row = connection.execute(
-                """
-                SELECT response, created_at FROM llm_cache
-                WHERE cache_key = %s
-                  AND created_at > now() - %s::interval
-                """,
-                (key, os.getenv("LLM_CACHE_TTL", f"{DEFAULT_TTL_DAYS} days")),
+        row = _cache_store.read_sync(
+            lambda conn: conn.execute(
+                """SELECT response FROM llm_cache
+                WHERE cache_key = ? AND created_at > ?;""",
+                (key, cutoff),
             ).fetchone()
-            return row[0] if row else None
-    except psycopg.Error:
+        )
+        return row["response"] if row else None
+    except (sqlite3.Error, RuntimeError):
         return None
 
 
 def store(key: str, provider: str, model: str, response: str) -> None:
-    if not _cache_dsn:
+    if _cache_store is None:
         return
+    now = utc_now_iso()
     try:
-        with psycopg.connect(_cache_dsn, connect_timeout=3) as connection:
-            connection.execute(
-                """
-                INSERT INTO llm_cache (cache_key, provider, model, response)
-                VALUES (%s, %s, %s, %s)
+        _cache_store.write_sync(
+            lambda conn: conn.execute(
+                """INSERT INTO llm_cache (cache_key, provider, model, response, created_at)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (cache_key) DO UPDATE SET
-                    response = EXCLUDED.response,
-                    created_at = now()
-                """,
-                (key, provider, model, response),
-            )
-            connection.commit()
-    except psycopg.Error:
+                    response = excluded.response,
+                    created_at = excluded.created_at;""",
+                (key, provider, model, response, now),
+            ),
+            priority=WRITE_PRIORITY_BACKGROUND,
+        )
+    except (sqlite3.Error, RuntimeError):
         return
 
 
 def purge_expired() -> int:
-    if not _cache_dsn:
+    if _cache_store is None:
         return 0
+    cutoff = _cutoff_iso()
     try:
-        with psycopg.connect(_cache_dsn, connect_timeout=3) as connection:
-            cursor = connection.execute(
-                "DELETE FROM llm_cache WHERE created_at < now() - %s::interval",
-                (os.getenv("LLM_CACHE_TTL", f"{DEFAULT_TTL_DAYS} days"),),
-            )
-            connection.commit()
-            return cursor.rowcount
-    except psycopg.Error:
+        return _cache_store.write_sync(
+            lambda conn: conn.execute(
+                "DELETE FROM llm_cache WHERE created_at < ?;",
+                (cutoff,),
+            ).rowcount
+            or 0,
+            priority=WRITE_PRIORITY_BACKGROUND,
+        )
+    except (sqlite3.Error, RuntimeError):
         return 0

@@ -16,8 +16,8 @@ dependencies = [
   "google-generativeai>=0.8",
   "gTTS>=2.5",
   "httpx>=0.27,<1.0",
+  "numpy>=1.26",
   "openai>=2.0,<3.0",
-  "psycopg[binary,pool]>=3.2,<4.0",
   "pycountry>=24.6.1",
   "pypdf>=6.0",
   "python-docx>=1.2",
@@ -39,7 +39,7 @@ addopts = "-q --import-mode=importlib"
 testpaths = ["src/wecanfindintern", "scripts", "tests"]
 pythonpath = [".", "src"]
 markers = [
-  "db: integration tests requiring a live PostgreSQL database (deselected by default in CI unit step)",
+  "db: integration tests exercising the dual-SQLite databases (deselected by default in unit step)",
 ]
 
 [tool.ruff]

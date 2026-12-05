@@ -1,13 +1,12 @@
-"""Read-optimized queries used by the public data API."""
+"""Read-optimized SQLite + FTS5 queries used by the public data API."""
 
 from __future__ import annotations
 
-import re
+import sqlite3
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
-
-from psycopg_pool import AsyncConnectionPool
 
 from wecanfindintern.application.job_models import (
     FacetCount,
@@ -19,7 +18,15 @@ from wecanfindintern.application.job_models import (
     decode_cursor,
     encode_cursor,
 )
+from wecanfindintern.db.helpers import (
+    build_fts5_query,
+    format_date,
+    format_dt,
+    in_clause,
+    parse_dt,
+)
 from wecanfindintern.db.job_projection import JOB_SELECT, job_list_item
+from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.domain.classification import normalize_tag
 from wecanfindintern.domain.normalization import normalize_company
 
@@ -27,15 +34,19 @@ FACETS_CACHE_TTL_SECONDS = 120
 _facets_cache_at = 0.0
 _facets_cache_payload: JobFacetsResponse | None = None
 
-
-# Jobs published more than a month ago are likely filled, so relevance search
-# halves their rank. Date-sorted lists already show them last.
-STALE_AFTER = "30 days"
-_SEARCH_RANK = (
-    "(ts_rank_cd(j.search_document, websearch_to_tsquery('simple', %s))"
-    f" * CASE WHEN j.published_sort_at >= now() - interval '{STALE_AFTER}'"
-    " THEN 1 ELSE 0.5 END)::real"
+STALE_AFTER_DAYS = 30
+# FTS5 bm25() returns negative scores (more negative = better match).
+# Negate so higher score = more relevant, then halve jobs older than 30 days.
+_SEARCH_RANK_EXPR = (
+    "((-bm25(jobs_fts, 10.0, 10.0, 5.0, 5.0))"
+    " * CASE WHEN j.published_sort_at >= ? THEN 1.0 ELSE 0.5 END)"
 )
+
+
+def invalidate_facets_cache() -> None:
+    global _facets_cache_at, _facets_cache_payload
+    _facets_cache_at = 0.0
+    _facets_cache_payload = None
 
 
 def _combined_filter_values(values: list[str], value: str | None) -> list[str]:
@@ -45,127 +56,182 @@ def _combined_filter_values(values: list[str], value: str | None) -> list[str]:
 
 
 class JobReadRepository:
-    def __init__(self, pool: AsyncConnectionPool) -> None:
-        self.pool = pool
+    def __init__(self, store: SqliteStore) -> None:
+        self.store = store
 
     async def list_jobs(self, filters: JobListFilters) -> JobPage:
-        filter_predicates = ["TRUE"]
+        fts_query = build_fts5_query(filters.query) if filters.query else ""
+        if filters.query and not fts_query:
+            return JobPage(
+                items=[],
+                total_count=0,
+                last_updated_at=None,
+                next_cursor=None,
+                has_more=False,
+            )
+
+        use_fts = bool(fts_query)
+        from_clause = (
+            "FROM jobs_fts JOIN jobs j ON j.id = jobs_fts.rowid"
+            if use_fts
+            else "FROM jobs j"
+        )
+        filter_predicates: list[str] = ["1 = 1"]
         filter_parameters: list[Any] = []
 
-        if filters.query:
-            filter_predicates.append("j.search_document @@ websearch_to_tsquery('simple', %s)")
-            filter_parameters.append(filters.query)
+        if use_fts:
+            filter_predicates.append("jobs_fts MATCH ?")
+            filter_parameters.append(fts_query)
+
         if filters.location:
             filter_predicates.append(
-                "concat_ws(' ',j.location_text,j.city,j.region_code,j.country_code) ILIKE %s"
+                "lower(coalesce(j.location_text,'') || ' ' || coalesce(j.city,'') || ' ' "
+                "|| coalesce(j.region_code,'') || ' ' || coalesce(j.country_code,'')) LIKE ?"
             )
-            filter_parameters.append(f"%{filters.location}%")
+            filter_parameters.append(f"%{filters.location.lower()}%")
+
         countries = _combined_filter_values(filters.countries, filters.country)
         if countries:
-            filter_predicates.append("j.country_code = ANY(%s)")
-            filter_parameters.append(countries)
+            clause, params = in_clause(countries)
+            filter_predicates.append(f"j.country_code IN {clause}")
+            filter_parameters.extend(params)
+
         regions = _combined_filter_values(filters.regions, filters.region)
         if regions:
             composite_regions = [value for value in regions if "," in value]
             region_codes = [value for value in regions if "," not in value]
             if composite_regions and region_codes:
+                c1, p1 = in_clause(composite_regions)
+                c2, p2 = in_clause(region_codes)
                 filter_predicates.append(
-                    "(concat(j.region_code, ',', j.country_code) = ANY(%s) "
-                    "OR j.region_code = ANY(%s))"
+                    f"((j.region_code || ',' || j.country_code) IN {c1} OR j.region_code IN {c2})"
                 )
-                filter_parameters.extend([composite_regions, region_codes])
+                filter_parameters.extend([*p1, *p2])
             elif composite_regions:
-                filter_predicates.append("concat(j.region_code, ',', j.country_code) = ANY(%s)")
-                filter_parameters.append(composite_regions)
+                c1, p1 = in_clause(composite_regions)
+                filter_predicates.append(f"(j.region_code || ',' || j.country_code) IN {c1}")
+                filter_parameters.extend(p1)
             else:
-                filter_predicates.append("j.region_code = ANY(%s)")
-                filter_parameters.append(region_codes)
+                c2, p2 = in_clause(region_codes)
+                filter_predicates.append(f"j.region_code IN {c2}")
+                filter_parameters.extend(p2)
+
         cities = _combined_filter_values(filters.cities, filters.city)
         if cities:
-            filter_predicates.append("lower(j.city) = ANY(%s)")
-            filter_parameters.append([value.lower() for value in cities])
+            clause, params = in_clause([value.lower() for value in cities])
+            filter_predicates.append(f"lower(j.city) IN {clause}")
+            filter_parameters.extend(params)
+
         if filters.company:
-            filter_predicates.append("j.company_normalized = %s")
+            filter_predicates.append("j.company_normalized = ?")
             filter_parameters.append(normalize_company(filters.company))
+
         work_modes = _combined_filter_values(filters.work_modes, filters.work_mode)
         if work_modes:
-            filter_predicates.append("j.work_mode = ANY(%s)")
-            filter_parameters.append(work_modes)
+            clause, params = in_clause(work_modes)
+            filter_predicates.append(f"j.work_mode IN {clause}")
+            filter_parameters.extend(params)
+
         categories = _combined_filter_values(filters.categories, filters.category)
         if categories:
-            filter_predicates.append("j.job_category = ANY(%s)")
-            filter_parameters.append(categories)
+            clause, params = in_clause(categories)
+            filter_predicates.append(f"j.job_category IN {clause}")
+            filter_parameters.extend(params)
+
         if filters.subcategory:
-            filter_predicates.append("%s = ANY(j.job_subcategories)")
+            filter_predicates.append(
+                "EXISTS (SELECT 1 FROM job_subcategories jsc "
+                "WHERE jsc.job_id = j.id AND jsc.subcategory = ?)"
+            )
             filter_parameters.append(filters.subcategory)
+
         skills = _combined_filter_values(filters.skills, filters.skill)
         if skills:
-            filter_predicates.append("j.skill_tags && %s::text[]")
-            filter_parameters.append([normalize_tag(value) for value in skills])
-        if filters.recruiting_terms:
+            norm_skills = [normalize_tag(value) for value in skills]
+            clause, params = in_clause(norm_skills)
             filter_predicates.append(
-                "concat(initcap(j.recruiting_season), ' ', j.recruiting_year) = ANY(%s)"
+                f"EXISTS (SELECT 1 FROM job_skill_tags jst "
+                f"WHERE jst.job_id = j.id AND jst.tag IN {clause})"
             )
-            filter_parameters.append(filters.recruiting_terms)
+            filter_parameters.extend(params)
+
+        if filters.recruiting_terms:
+            term_clauses: list[str] = []
+            for term in filters.recruiting_terms:
+                parts = term.strip().split()
+                if len(parts) == 2 and parts[1].isdigit():
+                    term_clauses.append("(j.recruiting_season = ? AND j.recruiting_year = ?)")
+                    filter_parameters.extend([parts[0].lower(), int(parts[1])])
+            if term_clauses:
+                filter_predicates.append("(" + " OR ".join(term_clauses) + ")")
+            else:
+                filter_predicates.append("1 = 0")
+
         if filters.season:
-            filter_predicates.append("j.recruiting_season = %s")
+            filter_predicates.append("j.recruiting_season = ?")
             filter_parameters.append(filters.season)
         if filters.recruiting_year:
-            filter_predicates.append("j.recruiting_year = %s")
+            filter_predicates.append("j.recruiting_year = ?")
             filter_parameters.append(filters.recruiting_year)
         if filters.has_recruiting_term is True:
             filter_predicates.append("j.recruiting_season IS NOT NULL")
         elif filters.has_recruiting_term is False:
             filter_predicates.append("j.recruiting_season IS NULL")
+
         if filters.posted_after:
-            filter_predicates.append("j.date_posted >= %s")
-            filter_parameters.append(filters.posted_after)
-        # Salaries are hourly rates.
+            filter_predicates.append("j.date_posted >= ?")
+            filter_parameters.append(format_date(filters.posted_after))
+
         if filters.hourly_salary_min is not None:
-            filter_predicates.append("coalesce(j.salary_max, j.salary_min) >= %s")
-            filter_parameters.append(filters.hourly_salary_min)
+            filter_predicates.append("coalesce(j.salary_max, j.salary_min) >= ?")
+            filter_parameters.append(float(filters.hourly_salary_min))
         if filters.hourly_salary_max is not None:
-            filter_predicates.append("coalesce(j.salary_min, j.salary_max) <= %s")
-            filter_parameters.append(filters.hourly_salary_max)
+            filter_predicates.append("coalesce(j.salary_min, j.salary_max) <= ?")
+            filter_parameters.append(float(filters.hourly_salary_max))
         if filters.has_salary is True:
             filter_predicates.append("coalesce(j.salary_min, j.salary_max) IS NOT NULL")
         elif filters.has_salary is False:
             filter_predicates.append("j.salary_min IS NULL AND j.salary_max IS NULL")
+
         if filters.source:
             filter_predicates.append(
-                "EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source = %s)"
+                "EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source = ?)"
             )
             filter_parameters.append(filters.source)
 
         total_count_sql = f"""
             SELECT count(*) AS total,
-                   (SELECT synced_at FROM public_job_sync) AS last_updated_at
-            FROM jobs j
+                   (SELECT synced_at FROM public_job_sync WHERE singleton = 1) AS last_updated_at
+            {from_clause}
             WHERE {" AND ".join(filter_predicates)}
         """
 
-        relevance_sort = bool(filters.query and filters.sort_by_relevance)
-        rank_select = "NULL::real AS search_rank"
+        relevance_sort = bool(use_fts and filters.sort_by_relevance)
+        stale_cutoff = format_dt(datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS))
+        rank_select = "NULL AS search_rank"
         rank_parameters: list[Any] = []
         if relevance_sort:
-            rank_select = f"{_SEARCH_RANK} AS search_rank"
-            rank_parameters.append(filters.query)
+            rank_select = f"{_SEARCH_RANK_EXPR} AS search_rank"
+            rank_parameters.append(stale_cutoff)
 
         select_predicates = list(filter_predicates)
         select_parameters = [*rank_parameters, *filter_parameters]
 
         if filters.cursor:
             cursor_time, cursor_id, cursor_relevance = decode_cursor(filters.cursor)
+            cursor_time_str = format_dt(cursor_time)
             if relevance_sort:
                 if cursor_relevance is None:
                     raise ValueError("A relevance cursor is required for ranked search")
                 select_predicates.append(
-                    f"({_SEARCH_RANK}, j.published_sort_at, j.id) < (%s, %s, %s)"
+                    f"({_SEARCH_RANK_EXPR}, j.published_sort_at, j.id) < (?, ?, ?)"
                 )
-                select_parameters.extend((filters.query, cursor_relevance, cursor_time, cursor_id))
+                select_parameters.extend(
+                    (stale_cutoff, cursor_relevance, cursor_time_str, cursor_id)
+                )
             else:
-                select_predicates.append("(j.published_sort_at, j.id) < (%s, %s)")
-                select_parameters.extend((cursor_time, cursor_id))
+                select_predicates.append("(j.published_sort_at, j.id) < (?, ?)")
+                select_parameters.extend((cursor_time_str, cursor_id))
 
         select_parameters.append(filters.limit + 1)
         order_by = (
@@ -174,19 +240,23 @@ class JobReadRepository:
             else "j.published_sort_at DESC, j.id DESC"
         )
         sql = f"""
-            SELECT {JOB_SELECT},{rank_select}
-            FROM jobs j
+            SELECT {JOB_SELECT}, {rank_select}
+            {from_clause}
             WHERE {" AND ".join(select_predicates)}
             ORDER BY {order_by}
-            LIMIT %s
+            LIMIT ?
         """
-        async with self.pool.connection() as connection:
-            total_count_row = await (
-                await connection.execute(total_count_sql, filter_parameters)
-            ).fetchone()
-            total_count = int(total_count_row["total"]) if total_count_row else 0
-            last_updated_at = total_count_row["last_updated_at"] if total_count_row else None
-            rows = await (await connection.execute(sql, select_parameters)).fetchall()
+
+        def _read(conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+            count_row = conn.execute(total_count_sql, filter_parameters).fetchone()
+            rows = conn.execute(sql, select_parameters).fetchall()
+            return count_row, rows
+
+        total_count_row, rows = await self.store.read(_read)
+        total_count = int(total_count_row["total"]) if total_count_row else 0
+        last_updated_at = (
+            parse_dt(total_count_row["last_updated_at"]) if total_count_row else None
+        )
 
         has_more = len(rows) > filters.limit
         page_rows = rows[: filters.limit]
@@ -195,8 +265,8 @@ class JobReadRepository:
         if has_more and page_rows:
             last = page_rows[-1]
             next_cursor = encode_cursor(
-                last["published_sort_at"],
-                last["internal_id"],
+                parse_dt(last["published_sort_at"]),
+                int(last["internal_id"]),
                 relevance=(float(last["search_rank"]) if relevance_sort else None),
             )
         return JobPage(
@@ -210,16 +280,12 @@ class JobReadRepository:
     async def jobs_library_version(self) -> str:
         """Cheap fingerprint of the job library for cache keys."""
 
-        async with self.pool.connection() as connection:
-            row = await (
-                await connection.execute(
-                    """
-                    SELECT count(*) AS total,
-                           coalesce(max(updated_at)::text, '') AS newest
-                    FROM jobs
-                    """
-                )
+        def _read(conn: sqlite3.Connection) -> dict[str, Any] | None:
+            return conn.execute(
+                "SELECT count(*) AS total, coalesce(max(updated_at), '') AS newest FROM jobs;"
             ).fetchone()
+
+        row = await self.store.read(_read)
         return f"{int(row['total']) if row else 0}:{row['newest'] if row else ''}"
 
     async def list_jobs_for_recommendation(
@@ -232,41 +298,52 @@ class JobReadRepository:
         work_modes: list[str] | None = None,
         limit: int = 120,
     ) -> list[dict[str, Any]]:
-        """Recall recommendation candidates in one query.
+        """Recall recommendation candidates in one query."""
 
-        Matches normalized ``skill_tags`` (GIN-indexed array overlap) or the
-        title/company full-text document, excludes already-tracked jobs, and
-        returns the description excerpt plus one application URL inline so the
-        caller never needs per-job follow-up queries.
-        """
-
-        from wecanfindintern.domain.classification import normalize_tag
-
-        predicates = ["TRUE"]
+        predicates = ["1 = 1"]
         parameters: list[Any] = []
         if exclude_public_ids:
-            predicates.append("j.job_id <> ALL(%s::uuid[])")
-            parameters.append([str(value) for value in exclude_public_ids])
+            clause, params = in_clause([str(value) for value in exclude_public_ids])
+            predicates.append(f"j.job_id NOT IN {clause}")
+            parameters.extend(params)
         if target_roles:
-            predicates.append("lower(j.title) LIKE ANY(%s)")
-            parameters.append([f"%{value.lower()}%" for value in target_roles])
+            role_clauses = ["lower(j.title) LIKE ?" for _ in target_roles]
+            predicates.append("(" + " OR ".join(role_clauses) + ")")
+            parameters.extend(f"%{value.lower()}%" for value in target_roles)
         if locations:
-            predicates.append("lower(coalesce(j.location_text,'')) LIKE ANY(%s)")
-            parameters.append([f"%{value.lower()}%" for value in locations])
+            loc_clauses = ["lower(coalesce(j.location_text,'')) LIKE ?" for _ in locations]
+            predicates.append("(" + " OR ".join(loc_clauses) + ")")
+            parameters.extend(f"%{value.lower()}%" for value in locations)
         if work_modes:
-            predicates.append("j.work_mode = ANY(%s)")
-            parameters.append(work_modes)
+            clause, params = in_clause(work_modes)
+            predicates.append(f"j.work_mode IN {clause}")
+            parameters.extend(params)
+
         normalized_tags = sorted({normalize_tag(skill) for skill in skills if skill})
-        tsquery = _recommendation_tsquery(skills)
-        if normalized_tags or tsquery:
+        fts_query = build_fts5_query(" OR ".join(skills[:20]), default_operator="OR")
+        if normalized_tags and fts_query:
+            clause, params = in_clause(normalized_tags)
             predicates.append(
-                "(j.skill_tags && %s::text[] OR j.search_document @@ to_tsquery('simple', %s))"
+                f"(EXISTS (SELECT 1 FROM job_skill_tags jst "
+                f"WHERE jst.job_id = j.id AND jst.tag IN {clause}) "
+                f"OR j.id IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?))"
             )
-            parameters.extend((normalized_tags, tsquery))
+            parameters.extend([*params, fts_query])
+        elif normalized_tags:
+            clause, params = in_clause(normalized_tags)
+            predicates.append(
+                f"EXISTS (SELECT 1 FROM job_skill_tags jst "
+                f"WHERE jst.job_id = j.id AND jst.tag IN {clause})"
+            )
+            parameters.extend(params)
+        elif fts_query:
+            predicates.append("j.id IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)")
+            parameters.append(fts_query)
+
         parameters.append(limit)
         sql = f"""
             SELECT {JOB_SELECT},
-                   LEFT(j.description, 4000) AS description_excerpt,
+                   substr(j.description, 1, 4000) AS description_excerpt,
                    (
                        SELECT coalesce(js.direct_url, js.source_url)
                        FROM job_sources js
@@ -277,45 +354,41 @@ class JobReadRepository:
             FROM jobs j
             WHERE {" AND ".join(predicates)}
             ORDER BY j.published_sort_at DESC, j.id DESC
-            LIMIT %s
+            LIMIT ?
         """
-        async with self.pool.connection() as connection:
-            rows = await (await connection.execute(sql, parameters)).fetchall()
-        results: list[dict[str, Any]] = []
-        for row in rows:
-            results.append(
-                {
-                    "item": job_list_item(row),
-                    "description": row["description_excerpt"],
-                    "url": row["application_url"],
-                }
-            )
-        return results
+
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            return conn.execute(sql, parameters).fetchall()
+
+        rows = await self.store.read(_read)
+        return [
+            {
+                "item": job_list_item(row),
+                "description": row["description_excerpt"],
+                "url": row["application_url"],
+            }
+            for row in rows
+        ]
 
     async def get_job(self, job_id: UUID) -> JobDetail | None:
-        sql = f"""
-            SELECT {JOB_SELECT}, j.description
-            FROM jobs j
-            WHERE j.job_id = %s
-        """
-        async with self.pool.connection() as connection:
-            row = await (await connection.execute(sql, (job_id,))).fetchone()
-            if row is None:
-                return None
-            source_rows = await (
-                await connection.execute(
-                    """
-                    SELECT source, source_job_id, source_url, direct_url
-                    FROM job_sources
-                    WHERE job_id = %s
-                    ORDER BY id
-                    """,
-                    (row["internal_id"],),
-                )
-            ).fetchall()
+        sql = f"SELECT {JOB_SELECT}, j.description FROM jobs j WHERE j.job_id = ?;"
 
-        # JobDetail owns a newer schema contract than the list projection.
-        # Exclude the list discriminator so the detail model applies its own.
+        def _read(conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+            row = conn.execute(sql, (str(job_id),)).fetchone()
+            if row is None:
+                return None, []
+            source_rows = conn.execute(
+                """SELECT source, source_job_id, source_url, direct_url
+                FROM job_sources
+                WHERE job_id = ?
+                ORDER BY id;""",
+                (row["internal_id"],),
+            ).fetchall()
+            return row, source_rows
+
+        row, source_rows = await self.store.read(_read)
+        if row is None:
+            return None
         base = job_list_item(row).model_dump(exclude={"schema_version"})
         return JobDetail(
             **base,
@@ -334,18 +407,16 @@ class JobReadRepository:
     async def geo_distribution(self) -> list[dict[str, Any]]:
         """Job counts per U.S. state and Canadian province."""
 
-        async with self.pool.connection() as connection:
-            rows = await (
-                await connection.execute(
-                    """
-                    SELECT country_code, region_code, count(*) AS job_count
-                    FROM jobs
-                    WHERE country_code IN ('US', 'CA') AND region_code IS NOT NULL
-                    GROUP BY country_code, region_code
-                    ORDER BY job_count DESC
-                    """
-                )
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            return conn.execute(
+                """SELECT country_code, region_code, count(*) AS job_count
+                FROM jobs
+                WHERE country_code IN ('US', 'CA') AND region_code IS NOT NULL
+                GROUP BY country_code, region_code
+                ORDER BY job_count DESC;"""
             ).fetchall()
+
+        rows = await self.store.read(_read)
         return [
             {
                 "country": row["country_code"],
@@ -361,87 +432,67 @@ class JobReadRepository:
         if _facets_cache_payload is not None and now - _facets_cache_at < FACETS_CACHE_TTL_SECONDS:
             return _facets_cache_payload
 
-        async with self.pool.connection() as connection:
-            row = await (
-                await connection.execute(
-                    """
-                    SELECT
-                        (SELECT coalesce(jsonb_agg(item ORDER BY item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', job_category,
-                                                        'count', count(*)) AS item
-                               FROM jobs
-                               GROUP BY job_category) grouped) AS job_categories,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', work_mode,
-                                                        'count', count(*)) AS item
-                               FROM jobs
-                               GROUP BY work_mode) grouped) AS work_modes,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
-                                                            item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', value,
-                                                        'count', count(*)) AS item
-                               FROM jobs, unnest(skill_tags) value
-                               GROUP BY value
-                               ORDER BY count(*) DESC, value
-                               LIMIT 100) grouped) AS skills,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', country_code,
-                                                        'count', count(*)) AS item
-                               FROM jobs WHERE country_code IS NOT NULL
-                               GROUP BY country_code) grouped) AS countries,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object(
-                                                        'value', concat(
-                                                            region_code, ',', country_code
-                                                        ),
-                                                        'count', count(*)) AS item
-                               FROM jobs
-                               WHERE region_code IS NOT NULL
-                                 AND country_code IS NOT NULL
-                               GROUP BY region_code, country_code) grouped) AS regions,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
-                                                            item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', city,
-                                                        'count', count(*)) AS item
-                               FROM jobs WHERE city IS NOT NULL
-                               GROUP BY city
-                               ORDER BY count(*) DESC, city
-                               LIMIT 200) grouped) AS cities,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
-                                                            item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', company_name,
-                                                        'count', count(*)) AS item
-                               FROM jobs WHERE company_name IS NOT NULL
-                               GROUP BY company_name
-                               ORDER BY count(*) DESC, company_name
-                               LIMIT 100) grouped) AS companies,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
-                                                            item->>'value'), '[]')
-                         FROM (
-                             SELECT jsonb_build_object(
-                                 'value',
-                                 concat(initcap(recruiting_season), ' ', recruiting_year),
-                                 'count', count(*)
-                             ) AS item
-                             FROM jobs
-                             WHERE recruiting_season IS NOT NULL
-                               AND recruiting_year IS NOT NULL
-                             GROUP BY recruiting_season, recruiting_year
-                         ) grouped) AS recruiting_terms,
-                        (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
-                                                            item->>'value'), '[]')
-                         FROM (SELECT jsonb_build_object('value', recruiting_season,
-                                                        'count', count(*)) AS item
-                               FROM jobs WHERE recruiting_season IS NOT NULL
-                               GROUP BY recruiting_season) grouped) AS recruiting_seasons,
-                        (SELECT synced_at FROM public_job_sync) AS last_updated_at
-                    """
-                )
+        def _read(conn: sqlite3.Connection) -> dict[str, Any]:
+            sync_row = conn.execute(
+                "SELECT synced_at FROM public_job_sync WHERE singleton = 1;"
             ).fetchone()
+            return {
+                "last_updated_at": parse_dt(sync_row["synced_at"]) if sync_row else None,
+                "job_categories": conn.execute(
+                    "SELECT job_category AS value, count(*) AS count FROM jobs "
+                    "GROUP BY job_category ORDER BY job_category;"
+                ).fetchall(),
+                "work_modes": conn.execute(
+                    "SELECT work_mode AS value, count(*) AS count FROM jobs "
+                    "GROUP BY work_mode ORDER BY work_mode;"
+                ).fetchall(),
+                "skills": conn.execute(
+                    "SELECT tag AS value, count(*) AS count FROM job_skill_tags "
+                    "GROUP BY tag ORDER BY count DESC, tag LIMIT 100;"
+                ).fetchall(),
+                "countries": conn.execute(
+                    "SELECT country_code AS value, count(*) AS count FROM jobs "
+                    "WHERE country_code IS NOT NULL GROUP BY country_code ORDER BY country_code;"
+                ).fetchall(),
+                "regions": conn.execute(
+                    "SELECT (region_code || ',' || country_code) AS value, count(*) AS count "
+                    "FROM jobs WHERE region_code IS NOT NULL AND country_code IS NOT NULL "
+                    "GROUP BY region_code, country_code ORDER BY value;"
+                ).fetchall(),
+                "cities": conn.execute(
+                    "SELECT city AS value, count(*) AS count FROM jobs "
+                    "WHERE city IS NOT NULL GROUP BY city ORDER BY count DESC, city LIMIT 200;"
+                ).fetchall(),
+                "companies": conn.execute(
+                    "SELECT company_name AS value, count(*) AS count FROM jobs "
+                    "WHERE company_name IS NOT NULL GROUP BY company_name "
+                    "ORDER BY count DESC, company_name LIMIT 100;"
+                ).fetchall(),
+                "recruiting_terms": [
+                    {
+                        "value": f"{r['recruiting_season'].title()} {r['recruiting_year']}",
+                        "count": r["count"],
+                    }
+                    for r in conn.execute(
+                        "SELECT recruiting_season, recruiting_year, count(*) AS count "
+                        "FROM jobs "
+                        "WHERE recruiting_season IS NOT NULL AND recruiting_year IS NOT NULL "
+                        "GROUP BY recruiting_season, recruiting_year "
+                        "ORDER BY count DESC, recruiting_season, recruiting_year;"
+                    ).fetchall()
+                ],
+                "recruiting_seasons": conn.execute(
+                    "SELECT recruiting_season AS value, count(*) AS count FROM jobs "
+                    "WHERE recruiting_season IS NOT NULL GROUP BY recruiting_season "
+                    "ORDER BY count DESC, recruiting_season;"
+                ).fetchall(),
+            }
+
+        data = await self.store.read(_read)
         response = JobFacetsResponse(
-            last_updated_at=row["last_updated_at"] if row else None,
+            last_updated_at=data["last_updated_at"],
             **{
-                key: [FacetCount.model_validate(item) for item in row[key]]
+                key: [FacetCount.model_validate(item) for item in data[key]]
                 for key in (
                     "job_categories",
                     "work_modes",
@@ -458,20 +509,3 @@ class JobReadRepository:
         _facets_cache_at = now
         _facets_cache_payload = response
         return response
-
-
-def _recommendation_tsquery(skills: list[str], max_phrases: int = 20) -> str:
-    """Build a safe OR-of-AND tsquery from free-text profile skills.
-
-    ``to_tsquery`` treats ``& | ! ( ) : *`` as operators, and skills like
-    ``c++`` or ``c#`` cannot round-trip through lexemes. Strip every skill to
-    alphanumeric tokens; skills without tokens are skipped and rely on the
-    ``skill_tags`` array overlap instead.
-    """
-
-    phrases: list[str] = []
-    for skill in skills[:max_phrases]:
-        tokens = re.findall(r"[a-z0-9]+", skill.lower())
-        if tokens:
-            phrases.append(" & ".join(tokens))
-    return " | ".join(phrases)

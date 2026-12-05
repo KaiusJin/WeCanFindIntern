@@ -1,38 +1,50 @@
-"""Environment configuration with intentionally small surface area."""
+"""Environment configuration for the dual-SQLite local desktop runtime."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+
+def _default_data_dir() -> Path:
+    user_data = os.getenv("WCFI_USER_DATA_DIR")
+    if user_data:
+        return Path(user_data).expanduser().resolve() / "data"
+    explicit = os.getenv("WCFI_DATA_DIR")
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    return (Path.cwd() / ".runtime" / "data").resolve()
+
+
+def _default_schema_dir() -> Path:
+    resource_dir = os.getenv("WCFI_RESOURCE_DIR")
+    if resource_dir:
+        candidate = Path(resource_dir).expanduser().resolve() / "database"
+        if candidate.is_dir():
+            return candidate
+    return Path(__file__).resolve().parents[2] / "database"
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    database_url: str
-    db_pool_min_size: int = 2
-    db_pool_max_size: int = 20
-    db_statement_timeout_ms: int = 5_000
+    user_db_path: Path
+    catalog_db_path: Path
+    schema_dir: Path
 
     @classmethod
     def from_env(cls) -> Settings:
-        database_url = os.getenv("DATABASE_URL")
-        if not database_url and os.path.exists(".env"):
-            with open(".env", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        k, v = line.split("=", 1)
-                        os.environ.setdefault(k.strip(), v.strip().strip("'\""))
-            database_url = os.getenv("DATABASE_URL")
-        if not database_url:
-            raise RuntimeError("DATABASE_URL is required")
-        minimum = int(os.getenv("DB_POOL_MIN_SIZE", "2"))
-        maximum = int(os.getenv("DB_POOL_MAX_SIZE", "20"))
-        if minimum < 0 or maximum < 1 or minimum > maximum:
-            raise RuntimeError("Invalid DB_POOL_MIN_SIZE/DB_POOL_MAX_SIZE")
+        data_dir = _default_data_dir()
+        user_db = os.getenv("WCFI_USER_DB_PATH")
+        catalog_db = os.getenv("WCFI_CATALOG_DB_PATH")
         return cls(
-            database_url=database_url,
-            db_pool_min_size=minimum,
-            db_pool_max_size=maximum,
-            db_statement_timeout_ms=int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "5000")),
+            user_db_path=(
+                Path(user_db).expanduser().resolve() if user_db else data_dir / "user.sqlite3"
+            ),
+            catalog_db_path=(
+                Path(catalog_db).expanduser().resolve()
+                if catalog_db
+                else data_dir / "catalog.sqlite3"
+            ),
+            schema_dir=_default_schema_dir(),
         )

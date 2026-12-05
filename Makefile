@@ -4,7 +4,7 @@ NODE ?= node
 
 .PHONY: check lint test test-db contract frontend-check format-check
 
-check: lint test contract frontend-check
+check: lint test test-db contract frontend-check
 
 lint:
 	$(RUFF) check src tests scripts desktop/build
@@ -13,7 +13,6 @@ test:
 	PYTHONPATH=src $(PYTHON) -m pytest -m "not db"
 
 test-db:
-	@test -n "$$TEST_DATABASE_URL" || (echo "Set TEST_DATABASE_URL to a disposable PostgreSQL database" >&2; exit 1)
 	PYTHONPATH=src $(PYTHON) -m pytest tests/integration -m db
 
 contract:

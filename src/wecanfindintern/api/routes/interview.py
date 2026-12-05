@@ -42,7 +42,7 @@ interview_router = APIRouter(prefix="/api/v1/interview", tags=["Mock Interview C
 
 
 def _repo(request: Request) -> InterviewRepository:
-    return InterviewRepository(request.app.state.database.pool)
+    return InterviewRepository(request.app.state.database.user)
 
 
 @interview_router.post("/sessions", status_code=201)

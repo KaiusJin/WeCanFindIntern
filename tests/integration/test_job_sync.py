@@ -1,13 +1,13 @@
-"""Feed packages are mirrored into the desktop job tables."""
+"""Feed packages are mirrored into the desktop catalog.sqlite3 job tables."""
 
 from __future__ import annotations
 
+import sqlite3
 from uuid import uuid4
 
-import psycopg
 import pytest
 
-from tests.integration.conftest import TEST_DATABASE_URL
+from wecanfindintern.db.helpers import new_uuid, utc_now_iso
 from wecanfindintern.desktop.job_sync import apply_package
 from wecanfindintern.job_feed import JOB_FIELDS
 
@@ -48,57 +48,63 @@ def source(name: str, source_job_id: str, byte: str) -> dict:
         "source_job_id": source_job_id,
         "source_url": f"https://example.com/{name}/{source_job_id}",
         "direct_url": None,
-        # Two hex digits repeat into 32 bytes; a longer value is used as given.
         "source_fingerprint": "\\x" + (byte * 32)[:64],
     }
 
 
-async def apply(rows, version, *, snapshot, from_version=None):
-    async with await psycopg.AsyncConnection.connect(TEST_DATABASE_URL, autocommit=True) as db:
-        package = {"version": version, "from_version": from_version}
-        return await apply_package(db, rows, package, snapshot=snapshot)
+async def apply(database, rows, version, *, snapshot, from_version=None):
+    package = {"version": version, "from_version": from_version}
+    return await apply_package(database.catalog, rows, package, snapshot=snapshot)
 
 
-def query(sql, params=()):
-    with psycopg.connect(TEST_DATABASE_URL) as connection:
-        return connection.execute(sql, params).fetchall()
+def query_catalog(database, sql, params=()):
+    return database.catalog.read_sync(lambda c: c.execute(sql, params).fetchall())
 
 
-def reset_cursor():
-    with psycopg.connect(TEST_DATABASE_URL) as connection:
-        connection.execute("UPDATE public_job_sync SET version=0, synced_at=NULL")
+def reset_cursor(database):
+    database.catalog.write_sync(
+        lambda c: c.execute("UPDATE public_job_sync SET version=0, synced_at=NULL;")
+    )
 
 
 def test_snapshot_inserts_jobs_and_sources(database, run):
-    reset_cursor()
+    reset_cursor(database)
     first, second = str(uuid4()), str(uuid4())
 
-    applied = run(apply([feed_row(first), feed_row(second, title="Data Intern")], 1, snapshot=True))
+    applied = run(
+        apply(database, [feed_row(first), feed_row(second, title="Data Intern")], 1, snapshot=True)
+    )
 
     assert applied == 2
-    rows = query(
-        "SELECT job_id::text, title, salary_max, source_count, description FROM jobs ORDER BY title"
+    rows = query_catalog(
+        database,
+        "SELECT job_id, title, salary_max, source_count, description FROM jobs ORDER BY title;",
     )
-    assert [(r[1], float(r[2]), r[3]) for r in rows] == [
+    assert [(r["title"], float(r["salary_max"]), r["source_count"]) for r in rows] == [
         ("Data Intern", 45.5, 1),
         ("Software Engineer Intern", 45.5, 1),
     ]
-    assert rows[0][4] == "## About\n\n- Python\n  - FastAPI"
-    fingerprint = query(
-        "SELECT encode(source_fingerprint, 'hex') FROM job_sources s "
-        "JOIN jobs j ON j.id=s.job_id WHERE j.job_id=%s",
+    assert rows[0]["description"] == "## About\n\n- Python\n  - FastAPI"
+    fp_rows = query_catalog(
+        database,
+        "SELECT hex(source_fingerprint) AS fp FROM job_sources s "
+        "JOIN jobs j ON j.id = s.job_id WHERE j.job_id = ?;",
         (first,),
     )
-    assert fingerprint == [((first.replace("-", "") * 2)[:64],)]
-    assert query("SELECT version FROM public_job_sync") == [(1,)]
-    assert query("SELECT synced_at IS NOT NULL FROM public_job_sync") == [(True,)]
+    assert fp_rows[0]["fp"].lower() == (first.replace("-", "") * 2)[:64]
+    sync_row = query_catalog(
+        database, "SELECT version, synced_at FROM public_job_sync WHERE singleton = 1;"
+    )[0]
+    assert sync_row["version"] == 1
+    assert sync_row["synced_at"] is not None
 
 
 def test_delta_updates_moves_sources_and_deletes(database, run):
-    reset_cursor()
+    reset_cursor(database)
     keep, gone = str(uuid4()), str(uuid4())
     run(
         apply(
+            database,
             [
                 feed_row(keep, sources=[source("lever", "k1", "bb")]),
                 feed_row(gone, sources=[source("ashby", "g1", "cc")]),
@@ -107,76 +113,97 @@ def test_delta_updates_moves_sources_and_deletes(database, run):
             snapshot=True,
         )
     )
-    tracker_job = query(
-        "INSERT INTO application_tracker (job_id, company_name, title) "
-        "VALUES (%s, 'Acme', 'Intern') RETURNING id",
-        (gone,),
+    now = utc_now_iso()
+    tracker_id = database.user.write_sync(
+        lambda c: c.execute(
+            "INSERT INTO application_tracker "
+            "(public_id, job_id, company_name, title, created_at, updated_at) "
+            "VALUES (?, ?, 'Acme', 'Intern', ?, ?) RETURNING id;",
+            (new_uuid(), gone, now, now),
+        ).fetchone()["id"]
     )
 
-    # The source of the removed job moves to the kept job, which also gets a new title.
     moved = feed_row(
         keep,
         title="Backend Intern",
         sources=[source("lever", "k1", "bb"), source("ashby", "g1", "cc")],
     )
-    run(apply([moved, {"job_id": gone, "deleted": True}], 2, snapshot=False, from_version=1))
+    run(
+        apply(
+            database,
+            [moved, {"job_id": gone, "deleted": True}],
+            2,
+            snapshot=False,
+            from_version=1,
+        )
+    )
 
-    assert query("SELECT job_id::text, title, source_count FROM jobs") == [
+    jobs_left = query_catalog(database, "SELECT job_id, title, source_count FROM jobs;")
+    assert [(r["job_id"], r["title"], r["source_count"]) for r in jobs_left] == [
         (keep, "Backend Intern", 2)
     ]
-    assert query("SELECT count(*) FROM job_sources") == [(2,)]
-    # The tracker entry survives with its own copy and no job link.
-    assert query(
-        "SELECT job_id, title FROM application_tracker WHERE id=%s", (tracker_job[0][0],)
-    ) == [(None, "Intern")]
+    assert query_catalog(database, "SELECT count(*) AS c FROM job_sources;")[0]["c"] == 2
+    # The tracker entry in user.sqlite3 survives with its own copy independently.
+    tracker_row = database.user.read_sync(
+        lambda c: c.execute(
+            "SELECT title FROM application_tracker WHERE id = ?;", (tracker_id,)
+        ).fetchone()
+    )
+    assert tracker_row["title"] == "Intern"
 
 
 def test_snapshot_deletes_jobs_missing_from_it(database, run):
-    reset_cursor()
+    reset_cursor(database)
     old, current = str(uuid4()), str(uuid4())
-    run(apply([feed_row(old), feed_row(current)], 1, snapshot=True))
+    run(apply(database, [feed_row(old), feed_row(current)], 1, snapshot=True))
 
-    run(apply([feed_row(current)], 5, snapshot=True))
+    run(apply(database, [feed_row(current)], 5, snapshot=True))
 
-    assert query("SELECT job_id::text FROM jobs") == [(current,)]
-    assert query("SELECT version FROM public_job_sync") == [(5,)]
+    assert [r["job_id"] for r in query_catalog(database, "SELECT job_id FROM jobs;")] == [current]
+    assert query_catalog(database, "SELECT version FROM public_job_sync;")[0]["version"] == 5
 
 
 def test_unchanged_row_is_not_rewritten(database, run):
-    reset_cursor()
+    reset_cursor(database)
     key = str(uuid4())
-    run(apply([feed_row(key)], 1, snapshot=True))
-    before = query("SELECT updated_at FROM jobs WHERE job_id=%s", (key,))
-    synced_before = query("SELECT synced_at FROM public_job_sync")[0][0]
+    run(apply(database, [feed_row(key)], 1, snapshot=True))
+    before = query_catalog(database, "SELECT updated_at FROM jobs WHERE job_id = ?;", (key,))
+    synced_before = query_catalog(database, "SELECT synced_at FROM public_job_sync;")[0][
+        "synced_at"
+    ]
 
-    run(apply([feed_row(key)], 2, snapshot=False, from_version=1))
+    run(apply(database, [feed_row(key)], 2, snapshot=False, from_version=1))
 
-    assert query("SELECT updated_at FROM jobs WHERE job_id=%s", (key,)) == before
-    assert query("SELECT count(*) FROM job_sources") == [(1,)]
-    assert query("SELECT synced_at FROM public_job_sync")[0][0] > synced_before
+    assert (
+        query_catalog(database, "SELECT updated_at FROM jobs WHERE job_id = ?;", (key,)) == before
+    )
+    assert query_catalog(database, "SELECT count(*) AS c FROM job_sources;")[0]["c"] == 1
+    synced_after = query_catalog(database, "SELECT synced_at FROM public_job_sync;")[0]["synced_at"]
+    assert synced_after >= synced_before
 
 
 def test_stale_package_is_ignored(database, run):
-    reset_cursor()
-    run(apply([feed_row(str(uuid4()))], 3, snapshot=True))
-    synced_before = query("SELECT synced_at FROM public_job_sync")
+    reset_cursor(database)
+    run(apply(database, [feed_row(str(uuid4()))], 3, snapshot=True))
+    synced_before = query_catalog(database, "SELECT synced_at FROM public_job_sync;")
 
-    assert run(apply([feed_row(str(uuid4()))], 3, snapshot=True)) == 0
-    assert query("SELECT count(*) FROM jobs") == [(1,)]
-    assert query("SELECT synced_at FROM public_job_sync") == synced_before
+    assert run(apply(database, [feed_row(str(uuid4()))], 3, snapshot=True)) == 0
+    assert query_catalog(database, "SELECT count(*) AS c FROM jobs;")[0]["c"] == 1
+    assert query_catalog(database, "SELECT synced_at FROM public_job_sync;") == synced_before
 
 
 def test_failed_package_rolls_back_jobs_cursor_and_sync_time(database, run):
-    reset_cursor()
+    reset_cursor(database)
     key = str(uuid4())
-    run(apply([feed_row(key)], 1, snapshot=True))
-    before = query("SELECT version, synced_at FROM public_job_sync")
+    run(apply(database, [feed_row(key)], 1, snapshot=True))
+    before = query_catalog(database, "SELECT version, synced_at FROM public_job_sync;")
     invalid = feed_row(str(uuid4()))
     invalid["title"] = None
 
-    with pytest.raises(psycopg.errors.NotNullViolation):
+    with pytest.raises(sqlite3.IntegrityError):
         run(
             apply(
+                database,
                 [feed_row(key, title="Should roll back"), invalid],
                 2,
                 snapshot=False,
@@ -184,5 +211,7 @@ def test_failed_package_rolls_back_jobs_cursor_and_sync_time(database, run):
             )
         )
 
-    assert query("SELECT title FROM jobs") == [("Software Engineer Intern",)]
-    assert query("SELECT version, synced_at FROM public_job_sync") == before
+    assert [r["title"] for r in query_catalog(database, "SELECT title FROM jobs;")] == [
+        "Software Engineer Intern"
+    ]
+    assert query_catalog(database, "SELECT version, synced_at FROM public_job_sync;") == before

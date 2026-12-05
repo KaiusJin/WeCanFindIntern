@@ -10,6 +10,7 @@ from wecanfindintern.application.job_models import (
     RecruitingTermResponse,
     SalaryResponse,
 )
+from wecanfindintern.db.helpers import loads_json, parse_date, parse_dt, parse_uuid
 
 JOB_SELECT = """
     j.id AS internal_id,
@@ -42,11 +43,11 @@ def job_list_item(row: dict[str, Any]) -> JobListItem:
     if row["recruiting_season"] is not None and row["recruiting_year"] is not None:
         recruiting_term = RecruitingTermResponse(
             season=row["recruiting_season"],
-            year=row["recruiting_year"],
+            year=int(row["recruiting_year"]),
             display_name=f"{row['recruiting_season'].title()} {row['recruiting_year']}",
         )
     return JobListItem(
-        id=row["job_id"],
+        id=parse_uuid(row["job_id"]),
         title=row["title"],
         company_name=row["company_name"],
         location=LocationResponse(
@@ -57,11 +58,11 @@ def job_list_item(row: dict[str, Any]) -> JobListItem:
         ),
         work_mode=row["work_mode"],
         job_category=row["job_category"],
-        job_subcategories=row["job_subcategories"] or [],
-        date_posted=row["date_posted"],
-        published_at=row["published_sort_at"],
+        job_subcategories=loads_json(row["job_subcategories"], []) or [],
+        date_posted=parse_date(row["date_posted"]),
+        published_at=parse_dt(row["published_sort_at"]),
         salary=salary,
         recruiting_term=recruiting_term,
-        skill_tags=row["skill_tags"] or [],
-        source_count=row["source_count"],
+        skill_tags=loads_json(row["skill_tags"], []) or [],
+        source_count=int(row["source_count"] or 0),
     )

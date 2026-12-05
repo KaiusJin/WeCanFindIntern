@@ -6,15 +6,17 @@ function desktopPaths(app) {
   const target = `${process.platform}-${process.arch}`;
   const resources = app.isPackaged ? process.resourcesPath : projectRoot;
   const nativeRoot = app.isPackaged ? process.resourcesPath : path.join(projectRoot, "desktop", "resources");
+  const data = path.join(userData, "data");
   return {
     projectRoot,
     userData,
     resources,
+    data,
+    userDatabase: path.join(data, "user.sqlite3"),
+    catalogDatabase: path.join(data, "catalog.sqlite3"),
     runtime: path.join(userData, "runtime"),
     logs: path.join(userData, "logs"),
     backups: path.join(userData, "backups"),
-    postgresData: path.join(userData, "postgres", "data"),
-    postgresBundle: path.join(nativeRoot, "postgres", target),
     backendBundle: path.join(nativeRoot, "backend", target),
   };
 }
