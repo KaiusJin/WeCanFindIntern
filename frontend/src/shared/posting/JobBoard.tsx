@@ -8,6 +8,7 @@ import { showToast } from "../ui/feedback";
 import { Icon } from "../ui/Icon";
 import { JobCard } from "./JobCard";
 import { JobDetail } from "./JobDetail";
+import { activeJobContext } from "./context";
 import { jobContext, postingId, type Posting } from "./model";
 
 export type EmptyState = { title: string; message: string; action?: { label: string; run: () => void } };
@@ -77,7 +78,10 @@ export function JobBoard(props: Props) {
     if (focus) requestAnimationFrame(() => pane.current?.querySelector<HTMLElement>(".job-detail-pane-close")?.focus({ preventScroll: true }));
     try {
       const posting = await props.loadDetail(id, controller.signal);
-      if (!controller.signal.aborted) setDetail(posting);
+      if (!controller.signal.aborted) {
+        setDetail(posting);
+        activeJobContext.set(jobContext(posting));
+      }
     } catch {
       if (controller.signal.aborted) return;
       close(false);
@@ -85,14 +89,20 @@ export function JobBoard(props: Props) {
     }
   }, [props.loadDetail, close, kind]);
 
-  // New results: start at the top, drop a selection that left the list, and preview the first job.
+  // New results: start at the top and drop a selection that left the list. Then, unless the
+  // reader was closed by hand, preview the first job.
+  const seenVersion = useRef(resultsVersion);
   useEffect(() => {
-    scrollRoot.current?.scrollTo({ top: 0, behavior: "instant" });
-    if (selectedId && !postings.some((posting) => postingId(posting) === selectedId)) close(false);
-  }, [resultsVersion]);
-
-  useEffect(() => {
-    if (!active || collapsed.current || selectedId || !postings.length || matchMedia("(max-width: 680px)").matches) return;
+    let selection = selectedId;
+    if (seenVersion.current !== resultsVersion) {
+      seenVersion.current = resultsVersion;
+      scrollRoot.current?.scrollTo({ top: 0, behavior: "instant" });
+      if (selection && !postings.some((posting) => postingId(posting) === selection)) {
+        close(false);
+        selection = null;
+      }
+    }
+    if (!active || collapsed.current || selection || !postings.length || matchMedia("(max-width: 680px)").matches) return;
     void open(postingId(postings[0]), false);
   }, [resultsVersion, active, postings.length]);
 
