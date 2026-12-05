@@ -10,6 +10,7 @@ import pytest
 
 from wecanfindintern.agent.recommend.rerank import rerank_with_llm
 from wecanfindintern.agent.recommend.scoring import (
+    PENALTY_STALE,
     enforce_company_diversity,
     expand_skill_tags,
     expand_skill_terms,
@@ -108,11 +109,34 @@ def test_freshness_and_deadline_bonuses():
     assert urgent.signals["deadline"] == "closing_soon"
 
     stale = score_candidate(
-        set(),
-        {"title": "", "skill_tags": [], "date_posted": "2026-01-01"},
+        {"python"},
+        {"title": "Python", "skill_tags": ["python"], "date_posted": "2026-01-01"},
         today=TODAY,
     )
-    assert "freshness" not in stale.signals
+    current = score_candidate(
+        {"python"},
+        {"title": "Python", "skill_tags": ["python"], "date_posted": "2026-08-10"},
+        today=TODAY,
+    )
+    assert stale.signals["freshness"] == "stale"
+    assert stale.signals["penalties"]["stale"] == PENALTY_STALE
+    assert "freshness" not in stale.signals["components"]
+    assert current.score - stale.score == PENALTY_STALE + 2
+
+
+def test_feed_publish_time_decides_age_over_date_posted():
+    # published_at comes from the feed's published_sort_at and wins over date_posted.
+    scored = score_candidate(
+        set(),
+        {
+            "title": "",
+            "skill_tags": [],
+            "date_posted": "2026-08-28",
+            "published_at": "2026-06-01T00:00:00+00:00",
+        },
+        today=TODAY,
+    )
+    assert scored.signals["freshness"] == "stale"
 
 
 def test_preference_components_apply():
@@ -309,9 +333,7 @@ def test_rerank_applies_valid_adjustments():
             ]
         }
     )
-    with patch(
-        "wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload
-    ):
+    with patch("wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload):
         outcome = rerank_with_llm(
             llm_config=_llm_config(),
             candidates=[{"title": "A"}, {"title": "B"}],
@@ -344,9 +366,7 @@ def test_rerank_applies_valid_adjustments():
     ],
 )
 def test_rerank_rejects_invalid_payloads(payload):
-    with patch(
-        "wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload
-    ):
+    with patch("wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload):
         outcome = rerank_with_llm(
             llm_config=_llm_config(),
             candidates=[{"title": "A"}, {"title": "B"}],

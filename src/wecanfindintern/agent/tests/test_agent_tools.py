@@ -40,6 +40,7 @@ def make_job(
         work_mode="hybrid",
         recruiting_term=SimpleNamespace(display_name="Fall 2026"),
         date_posted=None,
+        published_at=datetime.now(UTC),
         skill_tags=list(skills),
         description=description,
     )

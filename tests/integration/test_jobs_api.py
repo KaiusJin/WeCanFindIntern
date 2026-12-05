@@ -1,5 +1,6 @@
 """HTTP contracts backed by a real database populated from feed packages."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -9,7 +10,9 @@ from fastapi import FastAPI
 from tests.integration.test_job_sync import apply, feed_row, reset_cursor, source
 from wecanfindintern.api.routes.jobs import jobs_router
 from wecanfindintern.api.routes.tracker import tracker_router
+from wecanfindintern.application.job_models import JobListFilters
 from wecanfindintern.db import read_repository
+from wecanfindintern.db.read_repository import JobReadRepository
 
 pytestmark = pytest.mark.db
 
@@ -137,3 +140,35 @@ def test_job_api_pagination_facets_details_and_bookmark(api, run):
     assert run(request("GET", f"/jobs/{uuid4()}")).status_code == 404
     assert run(request("GET", "/jobs", params={"cursor": "invalid"})).status_code == 422
     assert run(request("GET", "/jobs", params={"hourly_salary_min": "bad"})).status_code == 422
+
+
+def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, run):
+    reset_cursor()
+    now = datetime.now(UTC)
+    # The stale job matches "rust" in its title and skills (A + B weight), the fresh
+    # one only in its title (A), so the stale job ranks first unless it is down-weighted.
+    stale = {
+        **feed_row(str(uuid4()), title="Rust Intern", sources=[source("lever", "s", "a1")]),
+        "skill_tags": ["rust"],
+        "published_sort_at": (now - timedelta(days=60)).isoformat(),
+    }
+    fresh = {
+        **feed_row(str(uuid4()), title="Rust Intern", sources=[source("lever", "f", "b2")]),
+        "skill_tags": [],
+        "published_sort_at": (now - timedelta(days=2)).isoformat(),
+    }
+    run(apply([stale, fresh], 1, snapshot=True))
+    repository = JobReadRepository(database.pool)
+
+    first = run(repository.list_jobs(JobListFilters(query="rust", sort_by_relevance=True, limit=1)))
+    second = run(
+        repository.list_jobs(
+            JobListFilters(query="rust", sort_by_relevance=True, limit=1, cursor=first.next_cursor)
+        )
+    )
+
+    assert [str(item.id) for item in first.items + second.items] == [
+        fresh["job_id"],
+        stale["job_id"],
+    ]
+    assert second.has_more is False

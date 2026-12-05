@@ -311,6 +311,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                             item.recruiting_term.display_name if item.recruiting_term else None
                         ),
                         "date_posted": (item.date_posted.isoformat() if item.date_posted else None),
+                        "published_at": item.published_at.isoformat(),
                         "application_deadline": None,
                         "application_url": row.get("url"),
                         "skill_tags": item.skill_tags,
@@ -342,6 +343,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                         "location_text": location,
                         "work_mode": item.work_mode,
                         "date_posted": (item.date_posted.isoformat() if item.date_posted else None),
+                        "published_at": item.published_at.isoformat(),
                         "application_deadline": None,
                         "application_url": (
                             (sources[0].direct_url or sources[0].url) if sources else None

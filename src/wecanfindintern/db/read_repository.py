@@ -28,6 +28,16 @@ _facets_cache_at = 0.0
 _facets_cache_payload: JobFacetsResponse | None = None
 
 
+# Jobs published more than a month ago are likely filled, so relevance search
+# halves their rank. Date-sorted lists already show them last.
+STALE_AFTER = "30 days"
+_SEARCH_RANK = (
+    "(ts_rank_cd(j.search_document, websearch_to_tsquery('simple', %s))"
+    f" * CASE WHEN j.published_sort_at >= now() - interval '{STALE_AFTER}'"
+    " THEN 1 ELSE 0.5 END)::real"
+)
+
+
 def _combined_filter_values(values: list[str], value: str | None) -> list[str]:
     """Merge plural UI filters with the singular Agent/API compatibility field."""
 
@@ -138,9 +148,7 @@ class JobReadRepository:
         rank_select = "NULL::real AS search_rank"
         rank_parameters: list[Any] = []
         if relevance_sort:
-            rank_select = (
-                "ts_rank_cd(j.search_document, websearch_to_tsquery('simple', %s)) AS search_rank"
-            )
+            rank_select = f"{_SEARCH_RANK} AS search_rank"
             rank_parameters.append(filters.query)
 
         select_predicates = list(filter_predicates)
@@ -152,8 +160,7 @@ class JobReadRepository:
                 if cursor_relevance is None:
                     raise ValueError("A relevance cursor is required for ranked search")
                 select_predicates.append(
-                    "(ts_rank_cd(j.search_document, websearch_to_tsquery('simple', %s)), "
-                    "j.published_sort_at, j.id) < (%s, %s, %s)"
+                    f"({_SEARCH_RANK}, j.published_sort_at, j.id) < (%s, %s, %s)"
                 )
                 select_parameters.extend((filters.query, cursor_relevance, cursor_time, cursor_id))
             else:
