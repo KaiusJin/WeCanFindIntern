@@ -153,6 +153,9 @@ def create_app(
             interval_seconds=rec_interval,
             initial_delay_seconds=1.0,
         )
+        app.state.recommendation_indexer.bind_trigger(
+            lambda: scheduler.trigger("recommendation_index")
+        )
 
         sync_cfg = _resolve_desktop_sync_config(manifest_url, sync_lock_path)
         if sync_cfg is not None:

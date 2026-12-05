@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from wecanfindintern.recommendations.documents import (
     build_public_document,
     build_waterloo_document,
 )
-from wecanfindintern.recommendations.embeddings import EmbeddingGateway
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig, EmbeddingGateway
 from wecanfindintern.recommendations.vector_cache import (
     encode_vector_blob,
     vector_matrix_cache,
@@ -160,11 +161,29 @@ class RecommendationIndexer:
         embedder: EmbeddingGateway | None = None,
         page_size: int = 100,
         embedding_batch_size: int = 64,
+        on_config_updated: Callable[[], None] | None = None,
     ) -> None:
         self.store = store
         self.embedder = embedder
         self.page_size = page_size
         self.embedding_batch_size = embedding_batch_size
+        self._on_config_updated = on_config_updated
+
+    def bind_trigger(self, callback: Callable[[], None]) -> None:
+        """Register a scheduler wakeup callback invoked when embedding config changes."""
+
+        self._on_config_updated = callback
+
+    def update_embedding_config(self, config: EmbeddingConfig | None) -> bool:
+        """Apply a new embedding profile and trigger background re-indexing if changed."""
+
+        current = self.embedder.config if self.embedder is not None else None
+        if current == config:
+            return False
+        self.embedder = EmbeddingGateway(config) if config is not None else None
+        if self._on_config_updated is not None:
+            self._on_config_updated()
+        return True
 
     async def _bump_corpus_version(self) -> None:
         now = utc_now_iso()
