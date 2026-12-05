@@ -1,13 +1,10 @@
-"""PostgreSQL persistence for AI Agent sessions, messages and approvals."""
+"""SQLite persistence for AI Agent sessions, messages, tool calls and approvals."""
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 from uuid import UUID
-
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
-from psycopg_pool import AsyncConnectionPool
 
 from wecanfindintern.agent.models import (
     AgentApproval,
@@ -16,86 +13,159 @@ from wecanfindintern.agent.models import (
     AgentSession,
     AgentToolCall,
 )
+from wecanfindintern.db.helpers import dumps_json, loads_json, new_uuid, parse_dt, utc_now_iso
+from wecanfindintern.db.sqlite import WRITE_PRIORITY_USER, SqliteStore
+
+
+def _session_from_row(row: dict[str, Any]) -> AgentSession:
+    return AgentSession.model_validate(
+        {
+            "id": row["id"],
+            "title": row["title"],
+            "created_at": parse_dt(row["created_at"]),
+            "updated_at": parse_dt(row["updated_at"]),
+        }
+    )
+
+
+def _message_from_row(row: dict[str, Any]) -> AgentMessage:
+    return AgentMessage.model_validate(
+        {
+            "id": row["id"],
+            "session_id": row["session_id"],
+            "role": row["role"],
+            "content": row["content"],
+            "created_at": parse_dt(row["created_at"]),
+        }
+    )
+
+
+def _tool_call_from_row(row: dict[str, Any]) -> AgentToolCall:
+    return AgentToolCall.model_validate(
+        {
+            "id": row["id"],
+            "session_id": row["session_id"],
+            "message_id": row["message_id"],
+            "tool_name": row["tool_name"],
+            "arguments": loads_json(row["arguments"], {}),
+            "status": row["status"],
+            "result": loads_json(row["result"], None),
+            "error": row["error"],
+            "created_at": parse_dt(row["created_at"]),
+            "updated_at": parse_dt(row["updated_at"]),
+        }
+    )
+
+
+def _approval_from_row(row: dict[str, Any]) -> AgentApproval:
+    return AgentApproval.model_validate(
+        {
+            "id": row["id"],
+            "session_id": row["session_id"],
+            "tool_name": row["tool_name"],
+            "arguments": loads_json(row["arguments"], {}),
+            "preview": loads_json(row["preview"], {}),
+            "status": row["status"],
+            "created_at": parse_dt(row["created_at"]),
+            "decided_at": parse_dt(row["decided_at"]),
+        }
+    )
 
 
 class AgentRepository:
-    def __init__(self, pool: AsyncConnectionPool) -> None:
-        self.pool = pool
+    def __init__(self, store: SqliteStore) -> None:
+        self.store = store
 
     async def create_session(self, *, title: str | None = None) -> AgentSession:
-        async with self.pool.connection() as connection, connection.cursor(
-            row_factory=dict_row
-        ) as cursor:
-            await cursor.execute(
-                """INSERT INTO agent_sessions (title)
-                VALUES (%s)
+        now = utc_now_iso()
+
+        def _op(conn: sqlite3.Connection) -> AgentSession:
+            row = conn.execute(
+                """INSERT INTO agent_sessions (public_id, title, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
                 RETURNING public_id AS id, title, created_at, updated_at;""",
-                (title or "New conversation",),
-            )
-            return AgentSession.model_validate(await cursor.fetchone())
+                (new_uuid(), title or "New conversation", now, now),
+            ).fetchone()
+            return _session_from_row(row)
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def list_sessions(self, *, limit: int = 20) -> list[AgentSession]:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> list[AgentSession]:
+            rows = conn.execute(
                 """SELECT public_id AS id, title, created_at, updated_at
-                FROM agent_sessions ORDER BY updated_at DESC, id DESC LIMIT %s;""",
+                FROM agent_sessions ORDER BY updated_at DESC, id DESC LIMIT ?;""",
                 (limit,),
-            )
-            return [AgentSession.model_validate(row) for row in await result.fetchall()]
+            ).fetchall()
+            return [_session_from_row(row) for row in rows]
 
-    async def list_sessions_with_meta(
-        self, *, limit: int = 30
-    ) -> list[dict[str, Any]]:
-        """Session list read model, owned with all other session queries."""
+        return await self.store.read(_read)
 
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
-                """SELECT public_id AS id, title, created_at, updated_at,
-                    last_message_at
+    async def list_sessions_with_meta(self, *, limit: int = 30) -> list[dict[str, Any]]:
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            rows = conn.execute(
+                """SELECT public_id AS id, title, created_at, updated_at, last_message_at
                 FROM agent_sessions
                 ORDER BY COALESCE(last_message_at, updated_at) DESC, id DESC
-                LIMIT %s;""",
+                LIMIT ?;""",
                 (limit,),
-            )
-            return [dict(row) for row in await result.fetchall()]
+            ).fetchall()
+            return [
+                {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "created_at": parse_dt(row["created_at"]),
+                    "updated_at": parse_dt(row["updated_at"]),
+                    "last_message_at": parse_dt(row["last_message_at"]),
+                }
+                for row in rows
+            ]
+
+        return await self.store.read(_read)
 
     async def get_session(self, public_id: UUID) -> AgentSession | None:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> AgentSession | None:
+            row = conn.execute(
                 """SELECT public_id AS id, title, created_at, updated_at
-                FROM agent_sessions WHERE public_id = %s;""",
-                (public_id,),
-            )
-            row = await result.fetchone()
-        return AgentSession.model_validate(row) if row else None
+                FROM agent_sessions WHERE public_id = ?;""",
+                (str(public_id),),
+            ).fetchone()
+            return _session_from_row(row) if row else None
+
+        return await self.store.read(_read)
 
     async def update_session_title(
         self, public_id: UUID, title: str
     ) -> AgentSession | None:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
-                """UPDATE agent_sessions SET title=%s, updated_at=now()
-                WHERE public_id=%s
+        def _op(conn: sqlite3.Connection) -> AgentSession | None:
+            row = conn.execute(
+                """UPDATE agent_sessions SET title = ?, updated_at = ?
+                WHERE public_id = ?
                 RETURNING public_id AS id, title, created_at, updated_at;""",
-                (title, public_id),
-            )
-            row = await result.fetchone()
-        return AgentSession.model_validate(row) if row else None
+                (title, utc_now_iso(), str(public_id)),
+            ).fetchone()
+            return _session_from_row(row) if row else None
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def delete_session(self, public_id: UUID) -> bool:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
-                "DELETE FROM agent_sessions WHERE public_id=%s RETURNING public_id;",
-                (public_id,),
-            )
-            return await result.fetchone() is not None
+        def _op(conn: sqlite3.Connection) -> bool:
+            row = conn.execute(
+                "DELETE FROM agent_sessions WHERE public_id = ? RETURNING public_id;",
+                (str(public_id),),
+            ).fetchone()
+            return row is not None
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def touch_session(self, public_id: UUID) -> None:
-        async with self.pool.connection() as connection:
-            await connection.execute(
-                "UPDATE agent_sessions SET updated_at=now() WHERE public_id=%s;",
-                (public_id,),
+        def _op(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                "UPDATE agent_sessions SET updated_at = ? WHERE public_id = ?;",
+                (utc_now_iso(), str(public_id)),
             )
+
+        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def add_message(
         self,
@@ -105,40 +175,48 @@ class AgentRepository:
         *,
         token_count: int = 0,
     ) -> AgentMessage:
-        async with self.pool.connection() as connection, connection.cursor(
-            row_factory=dict_row
-        ) as cursor:
-            await cursor.execute(
-                """INSERT INTO agent_messages (session_id, role, content, token_count)
-                SELECT id, %s, %s, %s FROM agent_sessions WHERE public_id=%s
-                RETURNING public_id AS id,
-                    (SELECT public_id FROM agent_sessions WHERE id=agent_messages.session_id)
-                        AS session_id,
-                    role, content, created_at;""",
-                (role, content, token_count, session_id),
-            )
-            row = await cursor.fetchone()
-        return AgentMessage.model_validate(row)
+        now = utc_now_iso()
+
+        def _op(conn: sqlite3.Connection) -> AgentMessage:
+            session = conn.execute(
+                "SELECT id, public_id FROM agent_sessions WHERE public_id = ?;",
+                (str(session_id),),
+            ).fetchone()
+            if session is None:
+                raise ValueError(f"Agent session not found: {session_id}")
+            row = conn.execute(
+                """INSERT INTO agent_messages (
+                    public_id, session_id, role, content, created_at, token_count
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING public_id AS id, role, content, created_at;""",
+                (new_uuid(), session["id"], role, content, now, token_count),
+            ).fetchone()
+            return _message_from_row({**row, "session_id": session["public_id"]})
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def list_messages(
         self, session_id: UUID, *, limit: int = 60
     ) -> list[AgentMessage]:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> list[AgentMessage]:
+            rows = conn.execute(
                 """SELECT id, session_id, role, content, created_at
                 FROM (
                     SELECT m.public_id AS id, s.public_id AS session_id,
                         m.role, m.content, m.created_at, m.id AS internal_id
                     FROM agent_messages m
                     JOIN agent_sessions s ON s.id = m.session_id
-                    WHERE s.public_id = %s
+                    WHERE s.public_id = ?
                     ORDER BY m.created_at DESC, m.id DESC
-                    LIMIT %s
+                    LIMIT ?
                 ) AS recent_messages
                 ORDER BY created_at ASC, internal_id ASC;""",
-                (session_id, limit),
-            )
-            return [AgentMessage.model_validate(row) for row in await result.fetchall()]
+                (str(session_id), limit),
+            ).fetchall()
+            return [_message_from_row(row) for row in rows]
+
+        return await self.store.read(_read)
 
     async def add_tool_call(
         self,
@@ -151,42 +229,58 @@ class AgentRepository:
         result: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> AgentToolCall:
-        async with self.pool.connection() as connection, connection.cursor(
-            row_factory=dict_row
-        ) as cursor:
-            await cursor.execute(
+        now = utc_now_iso()
+
+        def _op(conn: sqlite3.Connection) -> AgentToolCall:
+            session = conn.execute(
+                "SELECT id, public_id FROM agent_sessions WHERE public_id = ?;",
+                (str(session_id),),
+            ).fetchone()
+            if session is None:
+                raise ValueError(f"Agent session not found: {session_id}")
+            msg_internal_id = None
+            msg_public_id = None
+            if message_id is not None:
+                msg = conn.execute(
+                    "SELECT id, public_id FROM agent_messages "
+                    "WHERE public_id = ? AND session_id = ?;",
+                    (str(message_id), session["id"]),
+                ).fetchone()
+                if msg is not None:
+                    msg_internal_id = msg["id"]
+                    msg_public_id = msg["public_id"]
+            row = conn.execute(
                 """INSERT INTO agent_tool_calls (
-                    session_id, message_id, tool_name, arguments, status, result, error
+                    public_id, session_id, message_id, tool_name, arguments,
+                    status, result, error, created_at, updated_at
                 )
-                SELECT s.id, m.id, %s, %s, %s, %s, %s
-                FROM agent_sessions s
-                LEFT JOIN agent_messages m
-                    ON m.public_id=%s AND m.session_id = s.id
-                WHERE s.public_id=%s
-                RETURNING public_id AS id,
-                    (SELECT public_id FROM agent_sessions WHERE id=agent_tool_calls.session_id)
-                        AS session_id,
-                    (SELECT public_id FROM agent_messages WHERE id=agent_tool_calls.message_id)
-                        AS message_id,
-                    tool_name, arguments, status, result, error, created_at, updated_at;""",
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING public_id AS id, tool_name, arguments, status,
+                          result, error, created_at, updated_at;""",
                 (
+                    new_uuid(),
+                    session["id"],
+                    msg_internal_id,
                     tool_name,
-                    Jsonb(arguments),
+                    dumps_json(arguments),
                     status,
-                    Jsonb(result) if result is not None else None,
+                    dumps_json(result) if result is not None else None,
                     error,
-                    message_id,
-                    session_id,
+                    now,
+                    now,
                 ),
+            ).fetchone()
+            return _tool_call_from_row(
+                {**row, "session_id": session["public_id"], "message_id": msg_public_id}
             )
-            row = await cursor.fetchone()
-        return AgentToolCall.model_validate(row)
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def list_tool_calls(
         self, session_id: UUID, *, limit: int = 100
     ) -> list[AgentToolCall]:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> list[AgentToolCall]:
+            rows = conn.execute(
                 """SELECT id, session_id, message_id, tool_name, arguments,
                     status, result, error, created_at, updated_at
                 FROM (
@@ -197,14 +291,16 @@ class AgentRepository:
                     FROM agent_tool_calls t
                     JOIN agent_sessions s ON s.id = t.session_id
                     LEFT JOIN agent_messages m ON m.id = t.message_id
-                    WHERE s.public_id = %s
+                    WHERE s.public_id = ?
                     ORDER BY t.created_at DESC, t.id DESC
-                    LIMIT %s
+                    LIMIT ?
                 ) AS recent_tool_calls
                 ORDER BY created_at ASC, internal_id ASC;""",
-                (session_id, limit),
-            )
-            return [AgentToolCall.model_validate(row) for row in await result.fetchall()]
+                (str(session_id), limit),
+            ).fetchall()
+            return [_tool_call_from_row(row) for row in rows]
+
+        return await self.store.read(_read)
 
     async def create_approval(
         self,
@@ -214,64 +310,86 @@ class AgentRepository:
         arguments: dict[str, Any],
         preview: dict[str, Any],
     ) -> AgentApproval:
-        async with self.pool.connection() as connection, connection.cursor(
-            row_factory=dict_row
-        ) as cursor:
-            await cursor.execute(
-                """INSERT INTO agent_approvals (session_id, tool_name, arguments, preview)
-                SELECT id, %s, %s, %s FROM agent_sessions WHERE public_id=%s
-                RETURNING public_id AS id,
-                    (SELECT public_id FROM agent_sessions WHERE id=agent_approvals.session_id)
-                        AS session_id,
-                    tool_name, arguments, preview, status, created_at, decided_at;""",
-                (tool_name, Jsonb(arguments), Jsonb(preview), session_id),
-            )
-            row = await cursor.fetchone()
-        return AgentApproval.model_validate(row)
+        now = utc_now_iso()
+
+        def _op(conn: sqlite3.Connection) -> AgentApproval:
+            session = conn.execute(
+                "SELECT id, public_id FROM agent_sessions WHERE public_id = ?;",
+                (str(session_id),),
+            ).fetchone()
+            if session is None:
+                raise ValueError(f"Agent session not found: {session_id}")
+            row = conn.execute(
+                """INSERT INTO agent_approvals (
+                    public_id, session_id, tool_name, arguments, preview, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING public_id AS id, tool_name, arguments, preview,
+                          status, created_at, decided_at;""",
+                (
+                    new_uuid(),
+                    session["id"],
+                    tool_name,
+                    dumps_json(arguments),
+                    dumps_json(preview),
+                    now,
+                ),
+            ).fetchone()
+            return _approval_from_row({**row, "session_id": session["public_id"]})
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def list_pending_approvals(self, session_id: UUID) -> list[AgentApproval]:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> list[AgentApproval]:
+            rows = conn.execute(
                 """SELECT a.public_id AS id, s.public_id AS session_id, a.tool_name,
                     a.arguments, a.preview, a.status, a.created_at, a.decided_at
                 FROM agent_approvals a
                 JOIN agent_sessions s ON s.id = a.session_id
-                WHERE s.public_id = %s AND a.status = 'pending'
+                WHERE s.public_id = ? AND a.status = 'pending'
                 ORDER BY a.created_at ASC, a.id ASC;""",
-                (session_id,),
-            )
-            return [AgentApproval.model_validate(row) for row in await result.fetchall()]
+                (str(session_id),),
+            ).fetchall()
+            return [_approval_from_row(row) for row in rows]
+
+        return await self.store.read(_read)
 
     async def get_approval(self, public_id: UUID) -> AgentApproval | None:
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
+        def _read(conn: sqlite3.Connection) -> AgentApproval | None:
+            row = conn.execute(
                 """SELECT a.public_id AS id, s.public_id AS session_id, a.tool_name,
                     a.arguments, a.preview, a.status, a.created_at, a.decided_at
                 FROM agent_approvals a
                 JOIN agent_sessions s ON s.id = a.session_id
-                WHERE a.public_id = %s;""",
-                (public_id,),
-            )
-            row = await result.fetchone()
-        return AgentApproval.model_validate(row) if row else None
+                WHERE a.public_id = ?;""",
+                (str(public_id),),
+            ).fetchone()
+            return _approval_from_row(row) if row else None
+
+        return await self.store.read(_read)
 
     async def decide_approval(
         self, public_id: UUID, status: str
     ) -> AgentApproval | None:
         if status not in {"approved", "denied"}:
             raise ValueError(f"Invalid approval status: {status}")
-        async with self.pool.connection() as connection:
-            result = await connection.execute(
-                """UPDATE agent_approvals SET status=%s, decided_at=now()
-                WHERE public_id=%s AND status='pending'
-                RETURNING public_id AS id,
-                    (SELECT public_id FROM agent_sessions WHERE id=agent_approvals.session_id)
-                        AS session_id,
-                    tool_name, arguments, preview, status, created_at, decided_at;""",
-                (status, public_id),
-            )
-            row = await result.fetchone()
-        return AgentApproval.model_validate(row) if row else None
+
+        def _op(conn: sqlite3.Connection) -> AgentApproval | None:
+            row = conn.execute(
+                """UPDATE agent_approvals SET status = ?, decided_at = ?
+                WHERE public_id = ? AND status = 'pending'
+                RETURNING public_id AS id, session_id, tool_name, arguments, preview,
+                          status, created_at, decided_at;""",
+                (status, utc_now_iso(), str(public_id)),
+            ).fetchone()
+            if row is None:
+                return None
+            session = conn.execute(
+                "SELECT public_id FROM agent_sessions WHERE id = ?;", (row["session_id"],)
+            ).fetchone()
+            return _approval_from_row({**row, "session_id": session["public_id"]})
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
     async def append_audit(
         self,
@@ -284,13 +402,15 @@ class AgentRepository:
         result_summary: str | None = None,
         error: str | None = None,
     ) -> None:
-        async with self.pool.connection() as connection:
+        now = utc_now_iso()
+
+        def _op(conn: sqlite3.Connection) -> None:
             if session_id is None:
-                await connection.execute(
+                conn.execute(
                     """INSERT INTO agent_audit_log (
                         session_id, user_intent, tool_name, arguments_summary,
-                        approval_status, result_summary, error
-                    ) VALUES (NULL, %s, %s, %s, %s, %s, %s);""",
+                        approval_status, result_summary, error, created_at
+                    ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?);""",
                     (
                         user_intent,
                         tool_name,
@@ -298,16 +418,17 @@ class AgentRepository:
                         approval_status,
                         result_summary,
                         error,
+                        now,
                     ),
                 )
                 return
-            await connection.execute(
+            conn.execute(
                 """INSERT INTO agent_audit_log (
                     session_id, user_intent, tool_name, arguments_summary,
-                    approval_status, result_summary, error
+                    approval_status, result_summary, error, created_at
                 )
-                SELECT id, %s, %s, %s, %s, %s, %s
-                FROM agent_sessions WHERE public_id = %s;""",
+                SELECT id, ?, ?, ?, ?, ?, ?, ?
+                FROM agent_sessions WHERE public_id = ?;""",
                 (
                     user_intent,
                     tool_name,
@@ -315,6 +436,9 @@ class AgentRepository:
                     approval_status,
                     result_summary,
                     error,
-                    session_id,
+                    now,
+                    str(session_id),
                 ),
             )
+
+        await self.store.write(_op, priority=WRITE_PRIORITY_USER)

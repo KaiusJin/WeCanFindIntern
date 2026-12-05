@@ -76,15 +76,16 @@ def test_retrieval_filters_are_parameterized_and_cover_eligibility_fields():
         ),
     )
     assert "d.title" in sql
-    assert "metadata->>'location'" in sql
-    assert "metadata->>'work_mode'" in sql
-    assert "metadata->>'opportunity_type'" in sql
+    assert "json_extract(d.metadata, '$.location')" in sql
+    assert "json_extract(d.metadata, '$.work_mode')" in sql
+    assert "json_extract(d.metadata, '$.opportunity_type')" in sql
     assert "Toronto" not in sql
     assert parameters == [
-        ["%backend%", "%server engineer%"],
-        ["%toronto%"],
-        ["remote"],
-        ["internship"],
+        "%backend%",
+        "%server engineer%",
+        "%toronto%",
+        "remote",
+        "internship",
     ]
 
 
@@ -129,34 +130,25 @@ def test_hybrid_fusion_backfills_excluded_lexical_floor_entries():
 
 
 def test_index_queue_excludes_rows_that_reached_retry_limit():
-    class FakeConnection:
-        def __init__(self):
-            self.executed = []
+    executed = []
 
-        async def __aenter__(self):
+    class FakeConn:
+        def execute(self, query, params):
+            executed.append((query, params))
             return self
 
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            self.executed.append((query, params))
-            return self
-
-        async def fetchall(self):
+        def fetchall(self):
             return []
 
-    connection = FakeConnection()
-
-    class FakePool:
-        def connection(self):
-            return connection
+    class FakeStore:
+        async def read(self, fn):
+            return fn(FakeConn())
 
     report = asyncio.run(
-        RecommendationIndexer(FakePool()).index_pending(limit=20, max_attempts=3)
+        RecommendationIndexer(FakeStore()).index_pending(limit=20, max_attempts=3)
     )
 
-    query, params = connection.executed[0]
-    assert "q.attempts < %s" in query
+    query, params = executed[0]
+    assert "q.attempts < ?" in query
     assert params == (3, 20)
     assert report.scanned == 0

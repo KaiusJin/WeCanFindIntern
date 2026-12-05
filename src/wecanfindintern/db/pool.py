@@ -1,30 +1,45 @@
-"""Bounded async PostgreSQL connection pool."""
+"""Dual-SQLite database manager (user.sqlite3 + catalog.sqlite3)."""
 
 from __future__ import annotations
 
-from psycopg.rows import dict_row
-from psycopg_pool import AsyncConnectionPool
+from pathlib import Path
 
 from wecanfindintern.config import Settings
+from wecanfindintern.db.sqlite import SqliteStore
+
+
+def _default_schema_dir() -> Path:
+    return Path(__file__).resolve().parents[3] / "database"
 
 
 class Database:
+    """Owns the two local SQLite stores and initializes their schemas."""
+
     def __init__(self, settings: Settings) -> None:
-        self.pool = AsyncConnectionPool(
-            conninfo=settings.database_url,
-            min_size=settings.db_pool_min_size,
-            max_size=settings.db_pool_max_size,
-            open=False,
-            timeout=10,
-            kwargs={
-                "row_factory": dict_row,
-                "prepare_threshold": 5,
-                "options": f"-c statement_timeout={settings.db_statement_timeout_ms}",
-            },
+        self.settings = settings
+        self.user = SqliteStore(
+            settings.user_db_path,
+            name="user",
+            read_pool_size=4,
+            cache_size_kb=8000,
+            mmap_size_bytes=33554432,
+        )
+        self.catalog = SqliteStore(
+            settings.catalog_db_path,
+            name="catalog",
+            read_pool_size=6,
+            cache_size_kb=32000,
+            mmap_size_bytes=134217728,
         )
 
+    def _schema_sql(self, filename: str) -> str:
+        schema_dir = self.settings.schema_dir or _default_schema_dir()
+        return (schema_dir / filename).read_text(encoding="utf-8")
+
     async def open(self) -> None:
-        await self.pool.open(wait=True, timeout=15)
+        await self.user.open(schema_sql=self._schema_sql("schema_user.sql"))
+        await self.catalog.open(schema_sql=self._schema_sql("schema_catalog.sql"))
 
     async def close(self) -> None:
-        await self.pool.close()
+        await self.catalog.close()
+        await self.user.close()

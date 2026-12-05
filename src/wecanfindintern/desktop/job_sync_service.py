@@ -1,4 +1,4 @@
-"""Resident public-job synchronization scheduler used by the desktop sidecar."""
+"""Resident public-job synchronization service driven by TaskScheduler."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import asyncio
 import json
 import logging
 import os
-from contextlib import suppress
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.desktop.job_sync import sync_feed
 from wecanfindintern.process_lock import acquire_process_lock
 
@@ -43,62 +44,63 @@ class JobSyncStatus:
 
 
 class BackgroundJobSyncService:
-    def __init__(self, *, manifest_url: str, lock_path: Path) -> None:
+    def __init__(
+        self,
+        *,
+        manifest_url: str,
+        lock_path: Path,
+        catalog_store: SqliteStore,
+        on_synced: Callable[[], None] | None = None,
+    ) -> None:
         self.interval_seconds = max(
             300, int(os.getenv("WCFI_JOB_SYNC_INTERVAL_SECONDS", "14400"))
         )
         self.manifest_url = manifest_url
         self.lock_path = lock_path
+        self.catalog_store = catalog_store
+        self.on_synced = on_synced
         self.state_path = lock_path.with_name("job-sync-status.json")
         enabled = os.getenv("WCFI_JOB_SYNC_ENABLED", "0").lower()
         self.status = self._load_status(enabled=enabled in {"1", "true", "yes"})
-        self._wake = asyncio.Event()
-        self._task: asyncio.Task[None] | None = None
+        self._trigger_cb: Callable[[], bool] | None = None
 
-    def start(self) -> None:
-        if self.status.enabled and self._task is None:
-            self._task = asyncio.create_task(self._loop())
-
-    async def stop(self) -> None:
-        if self._task is None:
-            return
-        self._task.cancel()
-        with suppress(asyncio.CancelledError):
-            await self._task
-        self._task = None
+    def bind_trigger(self, trigger_cb: Callable[[], bool]) -> None:
+        self._trigger_cb = trigger_cb
 
     def trigger(self) -> bool:
         if not self.status.enabled or self.status.running:
             return False
-        self._wake.set()
-        return True
+        if self._trigger_cb is not None:
+            return self._trigger_cb()
+        return False
 
-    async def _loop(self) -> None:
-        while True:
-            await self._run_once()
-            delay = 300 if self.status.last_error else self.interval_seconds
-            with suppress(TimeoutError):
-                await asyncio.wait_for(self._wake.wait(), timeout=delay)
-            self._wake.clear()
+    def next_delay_seconds(self) -> float:
+        return 300.0 if self.status.last_error else float(self.interval_seconds)
 
-    async def _run_once(self) -> None:
+    async def run_once(self) -> dict[str, Any] | None:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
         with self.lock_path.open("a+", encoding="utf-8") as lock_file:
             try:
                 acquire_process_lock(lock_file)
             except BlockingIOError:
                 logger.info("Skipping public job sync because another run owns the lock")
-                return
+                return None
             self.status.running = True
             self.status.last_started_at = datetime.now(UTC)
             self.status.last_error = None
             self._persist_status()
             cancelled = False
             try:
-                self.status.last_result = await sync_feed(
-                    self.manifest_url, self.lock_path.parent / "job-packages"
+                result = await sync_feed(
+                    self.manifest_url,
+                    self.lock_path.parent / "job-packages",
+                    catalog_store=self.catalog_store,
                 )
+                self.status.last_result = result
                 self.status.run_count += 1
+                if self.on_synced is not None and result.get("records_applied", 0) > 0:
+                    self.on_synced()
+                return result
             except asyncio.CancelledError:
                 cancelled = True
                 self.status.last_error = "Job sync was interrupted during app shutdown."
@@ -117,6 +119,7 @@ class BackgroundJobSyncService:
                     "error_summary": self.status.last_error,
                 }
                 logger.exception("Public job sync failed")
+                return self.status.last_result
             finally:
                 self.status.running = False
                 if not cancelled:

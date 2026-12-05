@@ -10,7 +10,6 @@ const extraResource = [
   path.join(projectRoot, "database"),
   path.join(__dirname, "resources", "public-job-manifest.txt"),
   path.join(__dirname, "resources", "backend"),
-  path.join(__dirname, "resources", "postgres"),
 ]
   .filter((source) => fs.existsSync(source));
 
@@ -75,15 +74,14 @@ module.exports = {
         path.join(rendererWeb, "licenses.txt"),
         path.join(rendererWeb, "geo", "us-states-10m.json"),
         path.join(rendererWeb, "geo", "canada-provinces.geojson"),
-        path.join(projectRoot, "database", "schema.sql"),
+        path.join(projectRoot, "database", "schema_user.sql"),
+        path.join(projectRoot, "database", "schema_catalog.sql"),
         path.join(__dirname, "resources", "public-job-manifest.txt"),
         path.join(
           __dirname,
           "resources", "backend", nativeTarget, "wecanfindintern-backend",
           `wecanfindintern-backend${executableSuffix}`,
         ),
-        path.join(__dirname, "resources", "postgres", nativeTarget, "bin", `postgres${executableSuffix}`),
-        path.join(__dirname, "resources", "postgres", nativeTarget, "bin", `pg_restore${executableSuffix}`),
       ];
       // Bundles use content hashes; validate exactly what the generated document loads.
       const entry = path.join(rendererWeb, "index.html");

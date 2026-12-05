@@ -73,20 +73,18 @@ def main() -> None:
     paths.apply_environment()
     _configure_logging(paths.logs)
 
-    database_url = os.getenv("DATABASE_URL", "")
     desktop_token = os.getenv("WCFI_DESKTOP_TOKEN", "")
-    if not database_url:
-        parser.error("DATABASE_URL is required")
     if len(desktop_token) < 32:
         parser.error("WCFI_DESKTOP_TOKEN must contain at least 32 characters")
     if not paths.web.is_dir():
         parser.error(f"Packaged web resources are missing: {paths.web}")
 
-    if initialize_database(database_url, paths.schema):
-        logging.getLogger(__name__).info("Initialized desktop database")
-    if sys.platform == "win32":
-        # psycopg async connections require a selector loop on Windows.
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    if initialize_database(
+        user_db_path=paths.user_database,
+        catalog_db_path=paths.catalog_database,
+        schema_dir=paths.schema_dir,
+    ):
+        logging.getLogger(__name__).info("Initialized desktop SQLite databases")
     asyncio.run(_serve(args.host, args.port))
 
 

@@ -5,10 +5,9 @@ const readline = require("node:readline");
 const { spawn } = require("node:child_process");
 
 class BackendSidecar {
-  constructor(app, paths, databaseUrl, token) {
+  constructor(app, paths, token) {
     this.app = app;
     this.paths = paths;
-    this.databaseUrl = databaseUrl;
     this.token = token;
     this.process = null;
     this.origin = null;
@@ -38,7 +37,6 @@ class BackendSidecar {
     const stderrLog = fs.createWriteStream(path.join(this.paths.logs, "backend-stderr.log"), { flags: "a" });
     const environment = {
       ...process.env,
-      DATABASE_URL: this.databaseUrl,
       WCFI_DESKTOP_TOKEN: this.token,
       WCFI_USER_DATA_DIR: this.paths.userData,
       WCFI_RESOURCE_DIR: this.paths.resources,

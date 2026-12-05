@@ -3,8 +3,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, ses
 const { BackendSidecar } = require("./backend");
 const { DatabaseBackups } = require("./backups");
 const { desktopPaths } = require("./paths");
-const { EmbeddedPostgres } = require("./postgres");
-const { getOrCreateSecret, getSecrets, setSecrets } = require("./secrets");
+const { getSecrets, setSecrets } = require("./secrets");
 
 const { loadWindowStyle, saveWindowStyle, windowMaterial, windowTitleBar } = require("./window-style");
 
@@ -18,7 +17,6 @@ app.enableSandbox();
 
 let backend;
 let backups;
-let postgres;
 let mainWindow;
 let tray;
 let appOrigin;
@@ -199,7 +197,7 @@ async function selectAndScheduleRestore() {
     title: "Restore WeCanFindIntern database backup",
     defaultPath: backups.paths.backups,
     properties: ["openFile"],
-    filters: [{ name: "WeCanFindIntern database backup", extensions: ["dump"] }],
+    filters: [{ name: "WeCanFindIntern database backup", extensions: ["sqlite3"] }],
   });
   if (selection.canceled || selection.filePaths.length !== 1) return { scheduled: false };
   if (!await confirmDatabaseRestore()) return { scheduled: false };
@@ -215,14 +213,12 @@ async function selectAndScheduleRestore() {
 async function startRuntime() {
   const paths = desktopPaths(app);
   runtimePaths = paths;
-  const postgresPassword = await getOrCreateSecret(paths.userData, "postgresPassword");
   desktopToken = crypto.randomBytes(36).toString("base64url");
-  postgres = new EmbeddedPostgres(paths, postgresPassword);
-  const databaseUrl = await postgres.start();
-  backups = new DatabaseBackups(paths, postgres);
+  backups = new DatabaseBackups(paths);
   await backups.applyPendingRestore();
-  backend = new BackendSidecar(app, paths, databaseUrl, desktopToken);
+  backend = new BackendSidecar(app, paths, desktopToken);
   appOrigin = await backend.start();
+  backups.bindBackend(appOrigin, desktopToken);
   await backups.start();
   configureSession(appOrigin, desktopToken);
   const background = process.argv.includes("--background");
@@ -245,7 +241,6 @@ function shutdown() {
   shutdownPromise = (async () => {
     await backups?.stop();
     await backend?.stop();
-    await postgres?.stop();
   })();
   return shutdownPromise;
 }

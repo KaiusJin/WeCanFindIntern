@@ -1,11 +1,15 @@
-"""Unit tests for Application Tracker models and schemas."""
+"""Unit tests for Application Tracker models and SQLite repository."""
+
+from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.tracker.models import (
     ApplicationStage,
     TrackedApplication,
@@ -17,6 +21,20 @@ from wecanfindintern.tracker.models import (
     TrackerUpdateRequest,
 )
 from wecanfindintern.tracker.repository import TrackerRepository
+
+SCHEMA_USER = (Path(__file__).resolve().parents[4] / "database" / "schema_user.sql").read_text(
+    encoding="utf-8"
+)
+
+
+@pytest.fixture
+def user_store(tmp_path: Path):
+    store = SqliteStore(tmp_path / "user.sqlite3", name="test-user")
+    store.open_sync(schema_sql=SCHEMA_USER)
+    try:
+        yield store
+    finally:
+        store.close_sync()
 
 
 def test_tracker_models():
@@ -56,70 +74,10 @@ def test_tracker_create_and_update_requests():
     assert update_req.stage == ApplicationStage.INTERVIEW
 
 
-def test_create_custom_application_sql_matches_parameter_count():
-    now = datetime.now(UTC)
-    public_id = uuid4()
-
-    class FakeCursor:
-        def __init__(self):
-            self.row = None
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            assert query.count("%s") == len(params)
-            if "INSERT INTO application_tracker (" in query:
-                self.row = {
-                    "id": public_id,
-                    "job_id": None,
-                    "external_job_id": None,
-                    "company_name": "Example Corp",
-                    "title": "Software Engineer Intern",
-                    "location_text": "Toronto, ON",
-                    "work_mode": "hybrid",
-                    "job_url": None,
-                    "job_description": None,
-                    "salary_text": None,
-                    "origin_type": "custom",
-                    "source": "other",
-                    "stage": "interested",
-                    "applied_at": None,
-                    "created_at": now,
-                    "updated_at": now,
-                }
-
-        async def fetchone(self):
-            return self.row
-
-    class FakeConnection:
-        def __init__(self):
-            self.cursor_obj = FakeCursor()
-
-        def cursor(self, row_factory=None):
-            return self.cursor_obj
-
-        def transaction(self):
-            return self
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-    class FakePool:
-        def __init__(self):
-            self.connection_obj = FakeConnection()
-
-        def connection(self):
-            return self.connection_obj
-
+def test_create_custom_application_sql_matches_parameter_count(user_store: SqliteStore):
+    repo = TrackerRepository(user_store)
     created = asyncio.run(
-        TrackerRepository(FakePool()).create_application(
+        repo.create_application(
             TrackerCreateRequest(
                 company_name="Example Corp",
                 title="Software Engineer Intern",
@@ -128,7 +86,11 @@ def test_create_custom_application_sql_matches_parameter_count():
             )
         )
     )
-    assert created.id == public_id
+    assert created.company_name == "Example Corp"
+    assert created.stage == ApplicationStage.INTERESTED
+    events = asyncio.run(repo.list_events(created.id))
+    assert len(events) == 1
+    assert events[0].event_type == "created"
 
 
 def test_tracker_stats():
@@ -154,7 +116,6 @@ def test_tracker_application_exposes_clean_location():
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
-
     assert application.location_text == "Toronto, Ontario, Canada"
 
 
@@ -171,7 +132,6 @@ def test_public_bookmark_preserves_cloud_location_after_job_deletion(deleted):
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
-
     assert application.location_text == "Remote, CA"
 
 
@@ -187,7 +147,6 @@ def test_waterloo_bookmark_keeps_local_location_formatting():
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
-
     assert application.location_text == "Toronto, Ontario, Canada"
 
 
@@ -205,125 +164,59 @@ def test_tracker_v3_fields_and_bulk_contract():
     assert len(bulk.ids) == 2
     assert bulk.stage == ApplicationStage.APPLIED
 
+
 def test_tracker_list_filter_sql_and_params_are_bounded():
     where, params = TrackerRepository._list_where(
         query="waterloo",
         stage=ApplicationStage.INTERVIEW,
     )
     assert "archived_at IS NULL" in where
-    assert "stage = %s" in where
+    assert "stage = ?" in where
     assert "attention" not in where
     assert params[-1:] == ["interview"]
 
 
-def test_unbookmark_job_safe_interested_and_protected_states():
-    job_id = uuid4()
+def test_unbookmark_job_safe_interested_and_protected_states(user_store: SqliteStore):
+    repo = TrackerRepository(user_store)
+    job_id_1 = uuid4()
+    job_id_2 = uuid4()
+    missing_id = uuid4()
 
-    class FakeCursor:
-        def __init__(self, row):
-            self._row = row
-            self.executed_delete = False
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            if "DELETE" in query:
-                self.executed_delete = True
-
-        async def fetchone(self):
-            return self._row
-
-    class FakeConnection:
-        def __init__(self, row):
-            self._row = row
-            self.cursor_obj = FakeCursor(row)
-
-        def cursor(self, row_factory=None):
-            return self.cursor_obj
-
-        def transaction(self):
-            return self
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-    class FakePool:
-        def __init__(self, row):
-            self._row = row
-
-        def connection(self):
-            return FakeConnection(self._row)
+    user_store.write_sync(
+        lambda c: c.executemany(
+            """INSERT INTO application_tracker (
+                public_id, job_id, company_name, title, origin_type, source_type,
+                stage, created_at, updated_at
+            ) VALUES (
+                ?, ?, 'Co', 'Role', 'platform_bookmark', 'wecanfindintern', ?,
+                '2026-01-01T00:00:00.000000Z', '2026-01-01T00:00:00.000000Z'
+            );""",
+            [
+                (str(uuid4()), str(job_id_1), "interested"),
+                (str(uuid4()), str(job_id_2), "applied"),
+            ],
+        )
+    )
 
     # 1. Interested stage -> safely deleted
-    deleted, stage = asyncio.run(
-        TrackerRepository(FakePool({"id": 1, "stage": "interested"})).unbookmark_job(job_id)
-    )
+    deleted, stage = asyncio.run(repo.unbookmark_job(job_id_1))
     assert deleted is True
     assert stage is None
 
     # 2. Applied stage -> protected
-    deleted, stage = asyncio.run(
-        TrackerRepository(FakePool({"id": 1, "stage": "applied"})).unbookmark_job(job_id)
-    )
+    deleted, stage = asyncio.run(repo.unbookmark_job(job_id_2))
     assert deleted is False
     assert stage == "applied"
 
     # 3. Not found -> not deleted
-    deleted, stage = asyncio.run(TrackerRepository(FakePool(None)).unbookmark_job(job_id))
+    deleted, stage = asyncio.run(repo.unbookmark_job(missing_id))
     assert deleted is False
     assert stage is None
 
 
-def test_bookmark_waterlooworks_job_includes_salary():
-    class FakeCursor:
-        def __init__(self):
-            self.executed = []
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            self.executed.append((query, params))
-
-        async def fetchone(self):
-            return None
-
-    class FakeConnection:
-        def __init__(self):
-            self.cursor_obj = FakeCursor()
-
-        def cursor(self, row_factory=None):
-            return self.cursor_obj
-
-        def transaction(self):
-            return self
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-    class FakePool:
-        def __init__(self, connection):
-            self._connection = connection
-
-        def connection(self):
-            return self._connection
-
-    connection = FakeConnection()
-    repo = TrackerRepository(FakePool(connection))
-    asyncio.run(
+def test_bookmark_waterlooworks_job_includes_salary(user_store: SqliteStore):
+    repo = TrackerRepository(user_store)
+    item = asyncio.run(
         repo.bookmark_waterlooworks_job(
             source_job_id="123456",
             company_name="Acme Corp",
@@ -331,76 +224,17 @@ def test_bookmark_waterlooworks_job_includes_salary():
             salary_text="$40/hr",
         )
     )
-    query, params = connection.cursor_obj.executed[0]
-    assert "salary_text" in query
-    assert "$40/hr" in params
-    assert "waterloo_work" in query
-    assert params[0] == "123456"
+    assert item is not None
+    assert item.external_job_id == "123456"
+    assert item.salary_text == "$40/hr"
+    assert item.source == TrackerSource.WATERLOO_WORK
 
 
-def test_sync_waterlooworks_application_creates_applied_tracker_record():
+def test_sync_waterlooworks_application_creates_applied_tracker_record(user_store: SqliteStore):
     now = datetime.now(UTC)
-    public_id = uuid4()
-
-    class FakeCursor:
-        def __init__(self):
-            self.row = None
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            assert query.count("%s") == len(params)
-            if "SELECT public_id, stage" in query:
-                self.row = None
-            elif "INSERT INTO application_tracker(" in query:
-                self.row = {
-                    "id": public_id,
-                    "job_id": None,
-                    "external_job_id": "471365",
-                    "company_name": "Forward Inc",
-                    "title": "GTM Engineering",
-                    "location_text": "Austin, Texas, United States",
-                    "work_mode": "remote",
-                    "job_url": None,
-                    "job_description": "Build GTM systems.",
-                    "salary_text": "CAD 40–60 /hourly",
-                    "origin_type": "platform_bookmark",
-                    "source": "waterloo_work",
-                    "stage": "applied",
-                    "applied_at": now,
-                    "created_at": now,
-                    "updated_at": now,
-                }
-
-        async def fetchone(self):
-            return self.row
-
-    class FakeConnection:
-        def __init__(self):
-            self.cursor_obj = FakeCursor()
-
-        def cursor(self, row_factory=None):
-            return self.cursor_obj
-
-        def transaction(self):
-            return self
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-    class FakePool:
-        def connection(self):
-            return FakeConnection()
-
+    repo = TrackerRepository(user_store)
     item = asyncio.run(
-        TrackerRepository(FakePool()).sync_waterlooworks_application(
+        repo.sync_waterlooworks_application(
             source_job_id="471365",
             company_name="Forward Inc",
             title="GTM Engineering",
@@ -417,81 +251,28 @@ def test_sync_waterlooworks_application_creates_applied_tracker_record():
     assert item.stage == ApplicationStage.APPLIED
 
 
-def test_sync_waterlooworks_application_preserves_user_stage_and_archive_state():
+def test_sync_waterlooworks_application_preserves_user_stage_and_archive_state(
+    user_store: SqliteStore,
+):
     now = datetime.now(UTC)
-    public_id = uuid4()
-
-    class FakeCursor:
-        def __init__(self):
-            self.row = None
-            self.update_query = ""
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def execute(self, query, params):
-            assert query.count("%s") == len(params)
-            if "SELECT public_id, stage" in query:
-                self.row = {
-                    "public_id": public_id,
-                    "stage": "offer",
-                    "external_stage": "applied",
-                    "external_status": "Applied",
-                }
-            elif "UPDATE application_tracker SET" in query:
-                self.update_query = query
-                self.row = {
-                    "id": public_id,
-                    "job_id": None,
-                    "external_job_id": "471365",
-                    "company_name": "Forward Inc",
-                    "title": "GTM Engineering",
-                    "location_text": "Austin, Texas, United States",
-                    "work_mode": "remote",
-                    "job_url": "https://example.test/jobs/471365",
-                    "job_description": "Build GTM systems.",
-                    "application_deadline": None,
-                    "salary_text": "CAD 40.00–60.00 /hourly",
-                    "origin_type": "platform_bookmark",
-                    "source": "waterloo_work",
-                    "stage": "offer",
-                    "external_stage": "rejected",
-                    "external_status": "Not selected",
-                    "applied_at": now,
-                    "created_at": now,
-                    "updated_at": now,
-                }
-
-        async def fetchone(self):
-            return self.row
-
-    class FakeConnection:
-        def __init__(self):
-            self.cursor_obj = FakeCursor()
-
-        def cursor(self, row_factory=None):
-            return self.cursor_obj
-
-        def transaction(self):
-            return self
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-    connection = FakeConnection()
-
-    class FakePool:
-        def connection(self):
-            return connection
-
+    repo = TrackerRepository(user_store)
+    created = asyncio.run(
+        repo.sync_waterlooworks_application(
+            source_job_id="471365",
+            company_name="Forward Inc",
+            title="GTM Engineering",
+            stage=ApplicationStage.APPLIED,
+            waterlooworks_status="Applied",
+            submitted_at=now,
+        )
+    )
+    # User promotes to offer locally
+    asyncio.run(
+        repo.update_application(created.id, TrackerUpdateRequest(stage=ApplicationStage.OFFER))
+    )
+    # Subsequent WaterlooWorks sync reports rejected externally
     item = asyncio.run(
-        TrackerRepository(FakePool()).sync_waterlooworks_application(
+        repo.sync_waterlooworks_application(
             source_job_id="471365",
             company_name="Forward Inc",
             title="GTM Engineering",
@@ -501,8 +282,6 @@ def test_sync_waterlooworks_application_preserves_user_stage_and_archive_state()
             job_url="https://example.test/jobs/471365",
         )
     )
-
     assert item.stage == ApplicationStage.OFFER
     assert item.external_stage == ApplicationStage.REJECTED
-    assert ", stage=%s" not in connection.cursor_obj.update_query
-    assert "archived_at" not in connection.cursor_obj.update_query
+    assert item.external_status == "Not selected"

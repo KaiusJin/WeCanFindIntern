@@ -1,4 +1,4 @@
-"""HTTP contracts backed by a real database populated from feed packages."""
+"""HTTP contracts backed by the dual-SQLite database populated from feed packages."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.db
 
 @pytest.fixture
 def api(database, run, monkeypatch):
-    reset_cursor()
+    reset_cursor(database)
     first, second = str(uuid4()), str(uuid4())
     ca = feed_row(first, title="Python Backend Intern")
     us = {
@@ -42,7 +42,7 @@ def api(database, run, monkeypatch):
         "recruiting_season": None,
         "recruiting_year": None,
     }
-    run(apply([ca, us], 1, snapshot=True))
+    run(apply(database, [ca, us], 1, snapshot=True))
     monkeypatch.setattr(read_repository, "_facets_cache_at", 0)
     monkeypatch.setattr(read_repository, "_facets_cache_payload", None)
     app = FastAPI()
@@ -143,10 +143,8 @@ def test_job_api_pagination_facets_details_and_bookmark(api, run):
 
 
 def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, run):
-    reset_cursor()
+    reset_cursor(database)
     now = datetime.now(UTC)
-    # The stale job matches "rust" in its title and skills (A + B weight), the fresh
-    # one only in its title (A), so the stale job ranks first unless it is down-weighted.
     stale = {
         **feed_row(str(uuid4()), title="Rust Intern", sources=[source("lever", "s", "a1")]),
         "skill_tags": ["rust"],
@@ -157,8 +155,8 @@ def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, r
         "skill_tags": [],
         "published_sort_at": (now - timedelta(days=2)).isoformat(),
     }
-    run(apply([stale, fresh], 1, snapshot=True))
-    repository = JobReadRepository(database.pool)
+    run(apply(database, [stale, fresh], 1, snapshot=True))
+    repository = JobReadRepository(database.catalog)
 
     first = run(repository.list_jobs(JobListFilters(query="rust", sort_by_relevance=True, limit=1)))
     second = run(
@@ -175,7 +173,7 @@ def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, r
 
 
 def test_facets_keep_the_most_common_values_when_truncated(database, run, monkeypatch):
-    reset_cursor()
+    reset_cursor(database)
     monkeypatch.setattr(read_repository, "_facets_cache_at", 0)
     monkeypatch.setattr(read_repository, "_facets_cache_payload", None)
     rare = {
@@ -189,9 +187,9 @@ def test_facets_keep_the_most_common_values_when_truncated(database, run, monkey
         }
         for index in range(3)
     ]
-    run(apply([rare, *common], 1, snapshot=True))
+    run(apply(database, [rare, *common], 1, snapshot=True))
 
-    facets = run(JobReadRepository(database.pool).job_facets())
+    facets = run(JobReadRepository(database.catalog).job_facets())
 
     assert len(facets.skills) == 100
     assert (facets.skills[0].value, facets.skills[0].count) == ("zzz", 3)

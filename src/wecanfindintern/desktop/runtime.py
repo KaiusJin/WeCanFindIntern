@@ -13,6 +13,18 @@ class DesktopPaths:
     resources: Path
 
     @property
+    def data(self) -> Path:
+        return self.user_data / "data"
+
+    @property
+    def user_database(self) -> Path:
+        return self.data / "user.sqlite3"
+
+    @property
+    def catalog_database(self) -> Path:
+        return self.data / "catalog.sqlite3"
+
+    @property
     def logs(self) -> Path:
         return self.user_data / "logs"
 
@@ -41,8 +53,8 @@ class DesktopPaths:
         return self.waterlooworks / "chrome-profile"
 
     @property
-    def schema(self) -> Path:
-        return self.resources / "database" / "schema.sql"
+    def schema_dir(self) -> Path:
+        return self.resources / "database"
 
     @property
     def public_job_manifest(self) -> str:
@@ -74,6 +86,7 @@ class DesktopPaths:
     def prepare(self) -> None:
         for path in (
             self.user_data,
+            self.data,
             self.logs,
             self.runtime,
             self.backups,
@@ -88,6 +101,7 @@ class DesktopPaths:
         """Point existing modules at writable desktop-owned locations."""
 
         self.prepare()
+        os.environ["WCFI_DATA_DIR"] = str(self.data)
         os.environ["WCFI_LOG_DIR"] = str(self.logs)
         os.environ["WCFI_RUNTIME_DIR"] = str(self.runtime)
         os.environ["WCFI_WEB_DIR"] = str(self.web)

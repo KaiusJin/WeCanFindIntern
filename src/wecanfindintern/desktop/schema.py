@@ -1,15 +1,30 @@
-"""Initialize a fresh desktop database from the final schema."""
+"""Initialize the dual SQLite desktop databases from their schema files."""
 
+from __future__ import annotations
+
+import sqlite3
 from pathlib import Path
 
-import psycopg
 
+def initialize_database(
+    *,
+    user_db_path: Path,
+    catalog_db_path: Path,
+    schema_dir: Path,
+) -> bool:
+    """Ensure user.sqlite3 and catalog.sqlite3 exist with their full schemas."""
 
-def initialize_database(database_url: str, schema_path: Path) -> bool:
-    """Create the schema on first launch; leave initialized databases alone."""
-
-    with psycopg.connect(database_url) as connection:
-        if connection.execute("SELECT to_regclass('public.jobs')").fetchone()[0]:
-            return False
-        connection.execute(schema_path.read_text(encoding="utf-8"), prepare=False)
-    return True
+    created = not user_db_path.exists() or not catalog_db_path.exists()
+    for db_path, schema_file in (
+        (user_db_path, schema_dir / "schema_user.sql"),
+        (catalog_db_path, schema_dir / "schema_catalog.sql"),
+    ):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db_path, timeout=10.0, isolation_level=None)
+        try:
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.executescript(schema_file.read_text(encoding="utf-8"))
+        finally:
+            conn.close()
+    return created

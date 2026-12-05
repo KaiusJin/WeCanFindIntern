@@ -1,19 +1,21 @@
-"""Fixed-query hybrid retrieval over recommendation documents and pgvector."""
+"""Fixed-query hybrid retrieval over SQLite FTS5 and NumPy normalized vector dot-product."""
 
 from __future__ import annotations
 
+import math
 import re
+import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from psycopg_pool import AsyncConnectionPool
-
-from wecanfindintern.agent.recommend.documents import vector_literal
 from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
+from wecanfindintern.agent.recommend.vector_cache import vector_matrix_cache
 from wecanfindintern.application.job_models import JobListItem
+from wecanfindintern.db.helpers import build_fts5_query, in_clause, loads_json
 from wecanfindintern.db.job_projection import JOB_SELECT, job_list_item
+from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.domain.classification import normalize_tag
 
 RRF_K = 60
@@ -34,57 +36,57 @@ class RecommendationFilters:
 
 
 class RecommendationRepository:
-    def __init__(self, pool: AsyncConnectionPool) -> None:
-        self.pool = pool
+    def __init__(self, store: SqliteStore) -> None:
+        self.store = store
 
     async def available(self) -> bool:
-        async with self.pool.connection() as connection:
-            row = await (
-                await connection.execute(
-                    "SELECT to_regclass('recommendation_documents') IS NOT NULL AS ready;"
-                )
+        def _read(conn: sqlite3.Connection) -> bool:
+            row = conn.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type='table' AND name='recommendation_documents';"
             ).fetchone()
-        return bool(row and row["ready"])
+            return row is not None
+
+        return await self.store.read(_read)
 
     async def corpus_version(self) -> str:
         if not await self.available():
             return "unindexed"
-        async with self.pool.connection() as connection:
-            row = await (
-                await connection.execute(
-                    """SELECT corpus_version,updated_at
-                    FROM recommendation_corpus_state WHERE state_key='default';"""
-                )
+
+        def _read(conn: sqlite3.Connection) -> dict[str, Any] | None:
+            return conn.execute(
+                """SELECT corpus_version, updated_at
+                FROM recommendation_corpus_state WHERE state_key = 'default';"""
             ).fetchone()
-        return f"{row['corpus_version']}:{row['updated_at'].isoformat()}" if row else "0"
+
+        row = await self.store.read(_read)
+        return f"{row['corpus_version']}:{row['updated_at']}" if row else "0"
 
     async def has_embeddings(
         self, config: EmbeddingConfig, *, source: str | None = None
     ) -> bool:
         if not await self.available():
             return False
-        async with self.pool.connection() as connection:
-            row = await (
-                await connection.execute(
-                    """SELECT
-                        count(e.chunk_id) >= greatest(1,ceil(count(c.id)*0.95)) AS present
-                    FROM recommendation_chunks c
-                    JOIN recommendation_documents d ON d.id=c.document_id
-                    LEFT JOIN recommendation_chunk_embeddings e
-                      ON e.chunk_id=c.id AND e.provider=%s AND e.model=%s
-                     AND e.dimensions=%s
-                    WHERE c.chunk_index=0
-                      AND (%s::text IS NULL OR d.source=%s::text);""",
-                    (
-                        config.provider,
-                        config.model,
-                        config.dimensions,
-                        source,
-                        source,
-                    ),
-                )
+
+        def _read(conn: sqlite3.Connection) -> bool:
+            row = conn.execute(
+                """SELECT count(c.id) AS total_chunks, count(e.chunk_id) AS embedded_chunks
+                FROM recommendation_chunks c
+                JOIN recommendation_documents d ON d.id = c.document_id
+                LEFT JOIN recommendation_chunk_embeddings e
+                  ON e.chunk_id = c.id AND e.provider = ? AND e.model = ?
+                 AND e.dimensions = ?
+                WHERE c.chunk_index = 0
+                  AND (? IS NULL OR d.source = ?);""",
+                (config.provider, config.model, config.dimensions, source, source),
             ).fetchone()
-        return bool(row and row["present"])
+            if not row:
+                return False
+            total = int(row["total_chunks"] or 0)
+            embedded = int(row["embedded_chunks"] or 0)
+            return embedded >= max(1, math.ceil(total * 0.95))
+
+        return await self.store.read(_read)
 
     async def recall_public(
         self,
@@ -205,23 +207,25 @@ class RecommendationRepository:
         )
         if not ranked_ids:
             return []
-        async with self.pool.connection() as connection:
-            rows = await (
-                await connection.execute(
-                    """SELECT source_job_id,title,role_family,normalized_skills,
-                              requirement_tags,document_text,metadata
-                    FROM recommendation_documents
-                    WHERE source='waterloo_work' AND source_job_id=ANY(%s);""",
-                    (ranked_ids,),
-                )
+        clause, params = in_clause(ranked_ids)
+
+        def _read_waterloo(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            return conn.execute(
+                f"""SELECT source_job_id, title, role_family, normalized_skills,
+                          requirement_tags, document_text, metadata
+                FROM recommendation_documents
+                WHERE source = 'waterloo_work' AND source_job_id IN {clause};""",
+                params,
             ).fetchall()
+
+        rows = await self.store.read(_read_waterloo)
         by_id = {row["source_job_id"]: row for row in rows}
         results: list[dict[str, Any]] = []
         for job_id in ranked_ids:
             row = by_id.get(job_id)
             if row is None:
                 continue
-            metadata = row["metadata"] or {}
+            metadata = loads_json(row["metadata"], {}) or {}
             retrieval = evidence[job_id]
             retrieval["rrf_score"] = fused[job_id]
             sources = []
@@ -246,8 +250,8 @@ class RecommendationRepository:
                     "application_url": metadata.get("application_url"),
                     "boards": metadata.get("boards") or [],
                     "description": row["document_text"][:3000],
-                    "skill_tags": row["normalized_skills"] or [],
-                    "requirement_tags": row["requirement_tags"] or [],
+                    "skill_tags": loads_json(row["normalized_skills"], []) or [],
+                    "requirement_tags": loads_json(row["requirement_tags"], []) or [],
                     "retrieval": retrieval,
                     "retrieval_sources": sources,
                 }
@@ -263,10 +267,6 @@ class RecommendationRepository:
         filters: RecommendationFilters | None,
     ) -> list[dict[str, Any]]:
         normalized_skills = sorted({normalize_tag(skill) for skill in skills if skill})
-        # Full profile responsibilities belong in the embedding query. Feeding
-        # thousands of prose tokens to websearch_to_tsquery makes lexical recall
-        # both slow and overly restrictive, so lexical retrieval uses bounded
-        # skill/role phrases only.
         phrases: list[str] = []
         target_line = next(
             (line for line in query_text.splitlines() if line.startswith("Target roles:")),
@@ -277,36 +277,67 @@ class RecommendationRepository:
             cleaned = re.sub(r"[^\w#+. -]+", " ", value.lower()).strip()
             if cleaned and cleaned not in phrases:
                 phrases.append(cleaned)
-        search_text = " OR ".join(
+        raw_search = " OR ".join(
             f'"{phrase}"' if " " in phrase else phrase for phrase in phrases
         )
-        if not search_text and not normalized_skills:
+        fts_query = build_fts5_query(raw_search, default_operator="OR") if raw_search else ""
+        if not fts_query and not normalized_skills:
             return []
+
         filter_sql, filter_parameters = _document_filter_sql("d", filters)
-        sql = f"""
-            WITH query AS (SELECT websearch_to_tsquery('simple', %s) AS tsq)
-            SELECT d.source_job_id,
-                   ts_rank_cd(d.search_document,query.tsq)
-                   + CASE WHEN d.normalized_skills && %s::text[] THEN 1.0 ELSE 0 END AS score
-            FROM recommendation_documents d,query
-            WHERE d.source=%s AND (
-                d.search_document @@ query.tsq
-                OR d.normalized_skills && %s::text[]
-            )
-            {filter_sql}
-            ORDER BY score DESC, d.indexed_at DESC
-            LIMIT %s;
-        """
-        parameters = (
-            search_text,
-            normalized_skills,
-            source,
-            normalized_skills,
-            *filter_parameters,
-            LEXICAL_LIMIT,
-        )
-        async with self.pool.connection() as connection:
-            return await (await connection.execute(sql, parameters)).fetchall()
+
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            scores: dict[str, tuple[float, str]] = {}
+
+            if fts_query:
+                fts_rows = conn.execute(
+                    f"""SELECT d.source_job_id,
+                               (-bm25(recommendation_documents_fts, 10.0, 5.0, 1.0)) AS fts_score,
+                               d.indexed_at
+                    FROM recommendation_documents_fts
+                    JOIN recommendation_documents d ON d.id = recommendation_documents_fts.rowid
+                    WHERE recommendation_documents_fts MATCH ?
+                      AND d.source = ?
+                      {filter_sql}
+                    ORDER BY fts_score DESC, d.indexed_at DESC
+                    LIMIT ?;""",
+                    [fts_query, source, *filter_parameters, LEXICAL_LIMIT],
+                ).fetchall()
+                for row in fts_rows:
+                    scores[row["source_job_id"]] = (
+                        float(row["fts_score"] or 0.0),
+                        str(row["indexed_at"] or ""),
+                    )
+
+            if normalized_skills:
+                clause, skill_params = in_clause(normalized_skills)
+                skill_rows = conn.execute(
+                    f"""SELECT DISTINCT d.source_job_id, d.indexed_at
+                    FROM recommendation_documents d
+                    JOIN recommendation_document_skills ds ON ds.document_id = d.id
+                    WHERE d.source = ?
+                      AND ds.skill IN {clause}
+                      {filter_sql}
+                    ORDER BY d.indexed_at DESC
+                    LIMIT ?;""",
+                    [source, *skill_params, *filter_parameters, LEXICAL_LIMIT],
+                ).fetchall()
+                for row in skill_rows:
+                    jid = row["source_job_id"]
+                    prev_score, prev_ts = scores.get(jid, (0.0, str(row["indexed_at"] or "")))
+                    scores[jid] = (prev_score + 1.0, prev_ts)
+
+            ranked = sorted(
+                scores.items(),
+                key=lambda item: (item[1][0], item[1][1]),
+                reverse=True,
+            )[:LEXICAL_LIMIT]
+            return [
+                {"source_job_id": jid, "score": score}
+                for jid, (score, _) in ranked
+            ]
+
+        return await self.store.read(_read)
 
     async def _semantic_source(
         self,
@@ -316,67 +347,46 @@ class RecommendationRepository:
         *,
         filters: RecommendationFilters | None,
     ) -> list[dict[str, Any]]:
-        vector = vector_literal(query_embedding)
-        dimension = config.dimensions
-        filter_sql, filter_parameters = _document_filter_sql(
-            "source_document", filters
-        )
-        sql = f"""
-            WITH nearest_chunks AS (
-                SELECT c.document_id,
-                       1-(e.embedding::vector({dimension}) <=> %s::vector({dimension}))
-                           AS semantic_score
-                FROM recommendation_chunk_embeddings e
-                JOIN recommendation_chunks c ON c.id=e.chunk_id
-                JOIN recommendation_documents source_document
-                  ON source_document.id=c.document_id
-                WHERE e.provider=%s AND e.model=%s AND e.dimensions=%s
-                  AND c.chunk_index=0
-                  AND source_document.source=%s
-                  {filter_sql}
-                ORDER BY e.embedding::vector({dimension}) <=> %s::vector({dimension})
-                LIMIT %s
+        corpus_ver = await self.corpus_version()
+        filter_sql, filter_parameters = _document_filter_sql("d", filters)
+
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            allowed_doc_ids: set[int] | None = None
+            if filter_sql:
+                rows = conn.execute(
+                    f"""SELECT d.id FROM recommendation_documents d
+                    WHERE d.source = ? {filter_sql};""",
+                    [source, *filter_parameters],
+                ).fetchall()
+                allowed_doc_ids = {int(row["id"]) for row in rows}
+                if not allowed_doc_ids:
+                    return []
+            return vector_matrix_cache.search_sync(
+                conn,
+                source=source,
+                config=config,
+                corpus_version=corpus_ver,
+                query_embedding=query_embedding,
+                allowed_doc_ids=allowed_doc_ids,
+                limit=LEXICAL_LIMIT,
             )
-            SELECT d.source_job_id,max(n.semantic_score) AS semantic_score
-            FROM nearest_chunks n
-            JOIN recommendation_documents d ON d.id=n.document_id
-            WHERE d.source=%s
-            GROUP BY d.source_job_id
-            ORDER BY semantic_score DESC
-            LIMIT %s;
-        """
-        async with self.pool.connection() as connection:
-            return await (
-                await connection.execute(
-                    sql,
-                    (
-                        vector,
-                        config.provider,
-                        config.model,
-                        dimension,
-                        source,
-                        *filter_parameters,
-                        vector,
-                        SEMANTIC_CHUNK_LIMIT,
-                        source,
-                        LEXICAL_LIMIT,
-                    ),
-                )
-            ).fetchall()
+
+        return await self.store.read(_read)
 
     async def _load_public_details(self, ranked_ids: list[str]) -> list[dict[str, Any]]:
+        clause, params = in_clause(ranked_ids)
         sql = f"""
-            SELECT {JOB_SELECT},LEFT(j.description,3000) AS description_excerpt,
+            SELECT {JOB_SELECT},
+                   substr(j.description, 1, 3000) AS description_excerpt,
                    (
-                       SELECT coalesce(js.direct_url,js.source_url)
-                       FROM job_sources js WHERE js.job_id=j.id
+                       SELECT coalesce(js.direct_url, js.source_url)
+                       FROM job_sources js WHERE js.job_id = j.id
                        ORDER BY js.id LIMIT 1
                    ) AS application_url
             FROM jobs j
-            WHERE j.job_id=ANY(%s::uuid[]);
+            WHERE j.job_id IN {clause};
         """
-        async with self.pool.connection() as connection:
-            return await (await connection.execute(sql, (ranked_ids,))).fetchall()
+        return await self.store.read(lambda conn: conn.execute(sql, params).fetchall())
 
 
 def _document_filter_sql(
@@ -389,23 +399,28 @@ def _document_filter_sql(
     predicates: list[str] = []
     parameters: list[Any] = []
     if filters.target_roles:
-        predicates.append(f"lower({alias}.title) LIKE ANY(%s)")
-        parameters.append([f"%{value.lower()}%" for value in filters.target_roles])
+        role_clauses = [f"lower({alias}.title) LIKE ?" for _ in filters.target_roles]
+        predicates.append("(" + " OR ".join(role_clauses) + ")")
+        parameters.extend(f"%{value.lower()}%" for value in filters.target_roles)
     if filters.locations:
-        predicates.append(
-            f"lower(coalesce({alias}.metadata->>'location','')) LIKE ANY(%s)"
-        )
-        parameters.append([f"%{value.lower()}%" for value in filters.locations])
+        loc_clauses = [
+            f"lower(coalesce(json_extract({alias}.metadata, '$.location'), '')) LIKE ?"
+            for _ in filters.locations
+        ]
+        predicates.append("(" + " OR ".join(loc_clauses) + ")")
+        parameters.extend(f"%{value.lower()}%" for value in filters.locations)
     if filters.work_modes:
+        clause, params = in_clause([value.lower() for value in filters.work_modes])
         predicates.append(
-            f"lower(coalesce({alias}.metadata->>'work_mode','')) = ANY(%s)"
+            f"lower(coalesce(json_extract({alias}.metadata, '$.work_mode'), '')) IN {clause}"
         )
-        parameters.append([value.lower() for value in filters.work_modes])
+        parameters.extend(params)
     if filters.opportunity_types:
+        clause, params = in_clause([value.lower() for value in filters.opportunity_types])
         predicates.append(
-            f"lower(coalesce({alias}.metadata->>'opportunity_type','')) = ANY(%s)"
+            f"lower(coalesce(json_extract({alias}.metadata, '$.opportunity_type'), '')) IN {clause}"
         )
-        parameters.append([value.lower() for value in filters.opportunity_types])
+        parameters.extend(params)
     if not predicates:
         return "", []
     return "AND " + " AND ".join(predicates), parameters
