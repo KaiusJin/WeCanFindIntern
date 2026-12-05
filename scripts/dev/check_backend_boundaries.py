@@ -24,7 +24,7 @@ BOUNDED_CONTEXTS = frozenset(
     }
 )
 
-INFRASTRUCTURE_PACKAGES = frozenset({"db", "llm"})
+INFRASTRUCTURE_PACKAGES = frozenset({"db", "llm", "platform"})
 
 FORBIDDEN_DOMAIN_IMPORTS = frozenset(
     {

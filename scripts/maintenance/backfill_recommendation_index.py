@@ -8,8 +8,8 @@ import asyncio
 import json
 from dataclasses import asdict
 
-from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
+from wecanfindintern.platform.config import Settings
 from wecanfindintern.recommendations.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,

@@ -11,7 +11,7 @@ from wecanfindintern.cover_letter.models import (
     CoverLetterResponse,
 )
 from wecanfindintern.cover_letter.service import generate_cover_letter
-from wecanfindintern.sse import threaded_stage_sse
+from wecanfindintern.platform.sse import threaded_stage_sse
 
 cover_letter_router = APIRouter(prefix="/api/v1/cover-letter", tags=["Cover Letter Generator"])
 

@@ -19,10 +19,11 @@ from wecanfindintern.catalog.features.browse_jobs.queries import (
 )
 from wecanfindintern.catalog.features.sync_feed.sync import apply_package
 from wecanfindintern.catalog.models import JobListFilters
-from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.llm import cache as llm_cache
+from wecanfindintern.platform.config import Settings
+from wecanfindintern.platform.scheduler import TaskScheduler
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry
 from wecanfindintern.profile.repository import ProfileRepository
 from wecanfindintern.recommendations.embeddings import EmbeddingConfig
@@ -32,7 +33,6 @@ from wecanfindintern.recommendations.repository import (
     RecommendationRepository,
 )
 from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
-from wecanfindintern.scheduler import TaskScheduler
 from wecanfindintern.tracker.models import ApplicationStage, TrackerUpdateRequest
 from wecanfindintern.tracker.repository import TrackerRepository
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from wecanfindintern.config import Settings
 from wecanfindintern.db.sqlite import SqliteStore
+from wecanfindintern.platform.config import Settings
 
 DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
 

@@ -7,9 +7,9 @@ import asyncio
 import pytest
 
 from wecanfindintern.catalog.features.browse_jobs.queries import invalidate_facets_cache
-from wecanfindintern.config import Settings
 from wecanfindintern.db.helpers import new_uuid, utc_now_iso
 from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
+from wecanfindintern.platform.config import Settings
 from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 
 SCHEMA_DIR = DEFAULT_SCHEMA_DIR

@@ -22,7 +22,7 @@ from wecanfindintern.interview.service import (
     stream_interview_questions,
 )
 from wecanfindintern.interview.tts import TTSError, generate_tts_audio
-from wecanfindintern.sse import async_event_sse
+from wecanfindintern.platform.sse import async_event_sse
 
 interview_router = APIRouter(prefix="/api/v1/interview", tags=["Mock Interview Coach"])
 
