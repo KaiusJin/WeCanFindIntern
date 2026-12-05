@@ -110,3 +110,50 @@
 .detail-description .md-link:hover, .tracker-jd-copy .md-link:hover {
   color: var(--mint-hover, var(--accent));
 }
+
+/* Nested lists sit tight under their item and change bullet per level. */
+.detail-description li > :is(ul, ol), .tracker-jd-copy li > :is(ul, ol) {
+  margin: 4px 0 2px 18px;
+}
+
+.detail-description ul ul, .tracker-jd-copy ul ul {
+  list-style-type: circle;
+}
+
+.detail-description ul ul ul, .tracker-jd-copy ul ul ul {
+  list-style-type: square;
+}
+
+.detail-description .md-table-wrap, .tracker-jd-copy .md-table-wrap,
+.agent-bubble .md-table-wrap {
+  margin: 10px 0 14px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 60%;
+}
+
+.md-table :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.md-blockquote {
+  border-left: 3px solid var(--line);
+  color: var(--muted, inherit);
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+}

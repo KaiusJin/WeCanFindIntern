@@ -159,7 +159,6 @@ export function FilterControls({ waterlooWorks = false }: Board) {
       tint="var(--accent)" />;
   }
   const modeId = waterlooWorks ? "ww-work-mode-filter" : "work-mode";
-  const typeId = waterlooWorks ? "ww-opportunity-type-filter" : "opportunity-type";
   return (
     <>
       <header className="facet-panel-heading">
@@ -174,9 +173,9 @@ export function FilterControls({ waterlooWorks = false }: Board) {
       <div className="facet-panel-body" ref={body}>
         <section className="facet-grid" role="tabpanel" id={sheetId + "-group-0"} aria-labelledby={sheetId + "-tab-0"} hidden={section !== 0}>
           <Facet id={modeId} label="Work mode" placeholder="Any work mode" inline />
-          <Facet id={typeId} label="Opportunity type" placeholder="All opportunity types" />
           {waterlooWorks ? (
             <>
+              <Facet id="ww-opportunity-type-filter" label="Opportunity type" placeholder="All opportunity types" />
               <CategoryPicker value={values.category ?? ""} onChange={value => setField("category", value)} />
               {field("ww-filter-company", "Company", "Company name")}
               {field("ww-filter-skill", "Skill", "e.g. Python")}
@@ -184,7 +183,6 @@ export function FilterControls({ waterlooWorks = false }: Board) {
           ) : (
             <>
               <Facet id="recruiting-term" label="Recruiting term" placeholder="All recruiting seasons" />
-              <Facet id="schedule-type" label="Schedule" placeholder="All schedules" />
               <Facet id="category" label="Job category" placeholder="All categories" />
               <Facet id="skill" label="Skill" placeholder="All skills" />
             </>

@@ -42,3 +42,27 @@ test("public rows and details show the feed's location text, recruiting term and
   }
   assert.match(renderJobDetail(job), /href="https:\/\/example\.com\/apply"/);
 });
+
+test("public details name the category, subcategories, sources and skills from the feed", () => {
+  const job = {
+    id: "public-456", title: "Backend Intern", company_name: "Acme",
+    location: { text: "Remote, Canada" }, work_mode: "remote",
+    job_category: "software_engineering", job_subcategories: ["backend"],
+    date_posted: null, published_at: "2026-11-30T15:00:00+00:00",
+    skill_tags: ["python", "postgresql"],
+    sources: [
+      { source: "linkedin", url: "https://linkedin.example/1", direct_url: null },
+      { source: "greenhouse", url: "https://boards.example/1", direct_url: "https://acme.example/jobs/1" },
+    ],
+    description: "## About\n\n- Python\n  - FastAPI",
+  };
+  const html = renderJobDetail(job);
+  assert.match(html, /Software Engineering · Backend/);
+  assert.match(html, /Added Nov 30, 2026/);
+  assert.match(html, /LinkedIn · Greenhouse/);
+  assert.match(html, /Python, PostgreSQL/);
+  assert.match(html, /href="https:\/\/acme\.example\/jobs\/1"/);
+  assert.match(html, /<h2 class="md-h2">About<\/h2>/);
+  assert.match(html, /<ul class="md-ul"><li class="md-li">FastAPI<\/li><\/ul>/);
+  assert.match(renderJobCard(job), /Remote · |<span>Remote<\/span>/);
+});

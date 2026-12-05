@@ -1,4 +1,5 @@
 import { showToast } from "./feedback.js";
+import { renderMarkdown } from "./markdown.js";
 export { showToast, showFieldError, clearFieldError, confirmDecision, showSystemFault, announceStatus, createActionFeedback } from "./feedback.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -63,82 +64,6 @@ function showErrorToast(error, { title } = {}) {
   showToast(errorMessage(error), { title, variant: "error" });
 }
 
-function renderMarkdown(rawText) {
-  if (!rawText) return "";
-  let text = String(rawText).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-  text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => `<pre class="md-code-block"><code>${code.trim()}</code></pre>`);
-  text = text.replace(/`([^`\n]+)`/g, '<code class="md-inline-code">$1</code>');
-  text = text.replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '<hr class="md-hr" />');
-  text = text.replace(/^[ \t]*######[ \t]+([^\n]+)$/gm, '<h6 class="md-h6">$1</h6>');
-  text = text.replace(/^[ \t]*#####[ \t]+([^\n]+)$/gm, '<h5 class="md-h5">$1</h5>');
-  text = text.replace(/^[ \t]*####[ \t]+([^\n]+)$/gm, '<h4 class="md-h4">$1</h4>');
-  text = text.replace(/^[ \t]*###[ \t]+([^\n]+)$/gm, '<h3 class="md-h3">$1</h3>');
-  text = text.replace(/^[ \t]*##[ \t]+([^\n]+)$/gm, '<h2 class="md-h2">$1</h2>');
-  text = text.replace(/^[ \t]*#[ \t]+([^\n]+)$/gm, '<h1 class="md-h1">$1</h1>');
-  text = text.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
-  text = text.replace(/___([^_]+)___/g, "<strong><em>$1</em></strong>");
-  text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-  text = text.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-  text = text.replace(/_([^_\n]+)_/g, "<em>$1</em>");
-  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer" class="md-link">$1 ↗</a>');
-
-  const lines = text.split("\n");
-  const output = [];
-  let inUl = false;
-  let inOl = false;
-  let currentParagraph = [];
-
-  const flushParagraph = () => {
-    if (currentParagraph.length > 0) {
-      output.push(`<p class="md-p">${currentParagraph.join("<br />")}</p>`);
-      currentParagraph = [];
-    }
-  };
-
-  const closeLists = () => {
-    if (inUl) { output.push("</ul>"); inUl = false; }
-    if (inOl) { output.push("</ol>"); inOl = false; }
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
-    if (!trimmed) {
-      flushParagraph();
-      closeLists();
-      continue;
-    }
-    if (/^<(h[1-6]|hr|pre)/.test(trimmed)) {
-      flushParagraph();
-      closeLists();
-      output.push(trimmed);
-      continue;
-    }
-    const ulMatch = trimmed.match(/^[\*\-\+]\s+(.*)$/);
-    if (ulMatch) {
-      flushParagraph();
-      if (inOl) { output.push("</ol>"); inOl = false; }
-      if (!inUl) { output.push('<ul class="md-ul">'); inUl = true; }
-      output.push(`<li class="md-li">${ulMatch[1]}</li>`);
-      continue;
-    }
-    const olMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
-    if (olMatch) {
-      flushParagraph();
-      if (inUl) { output.push("</ul>"); inUl = false; }
-      if (!inOl) { output.push('<ol class="md-ol">'); inOl = true; }
-      output.push(`<li class="md-li">${olMatch[2]}</li>`);
-      continue;
-    }
-    closeLists();
-    currentParagraph.push(trimmed);
-  }
-  flushParagraph();
-  closeLists();
-  return output.join("\n");
-}
 
 function label(value) {
   if (!value) return "Unspecified";
@@ -214,7 +139,10 @@ function postingFields(job, waterlooWorks) {
 
 function renderJobCard(job, { waterlooWorks = false, isSaved = false, selected = false } = {}) {
   const { id, company, location, board, deadline, term } = postingFields(job, waterlooWorks);
-  const locationNote = waterlooWorks ? workModeLabel(job.work_mode) : term;
+  // Skip the work mode when the location already says it (a location of just "Remote").
+  const knownMode = job.work_mode && job.work_mode !== "unknown" && workModeLabel(job.work_mode).toLowerCase() !== String(location || "").trim().toLowerCase()
+    ? workModeLabel(job.work_mode) : "";
+  const locationNote = waterlooWorks ? workModeLabel(job.work_mode) : [knownMode, term].filter(Boolean).join(" · ");
   const salary = formatSalary(job.salary);
   const date = job.date_posted || job.published_at;
   const paneId = waterlooWorks ? "ww-job-detail-pane" : "public-job-detail-pane";
@@ -275,11 +203,32 @@ function postingLinks(links) {
   return `<posting-menu class="posting-apply-menu"><details class="job-tools-menu posting-source-menu"><summary class="primary-button">Apply</summary><div class="glass">${options}</div></details></posting-menu>`;
 }
 
+// Feed source keys whose plain title-casing reads wrong.
+const SOURCE_NAMES = {
+  linkedin: "LinkedIn", builtin: "Built In", successfactors: "SuccessFactors", icims: "iCIMS",
+  smartrecruiters: "SmartRecruiters", jazzhr: "JazzHR", bamboohr: "BambooHR", tiktok: "TikTok",
+  bytedance: "ByteDance", ycombinator: "Y Combinator", taleo_enterprise: "Taleo", ukg: "UKG",
+  adp: "ADP", welcometothejungle: "Welcome to the Jungle", isolved_hire: "isolved Hire",
+  zoho_recruit: "Zoho Recruit", catsone: "CATS", jobbankca: "Job Bank", join_com: "JOIN",
+  feishu_hire: "Feishu Hire", pageup: "PageUp", applitrack: "AppliTrack", peopleadmin: "PeopleAdmin",
+  applicantpro: "ApplicantPro", careerplug: "CareerPlug", hiringthing: "HiringThing", talentbrew: "TalentBrew",
+};
+
+function sourceNames(sources) {
+  return [...new Set((sources || []).map((source) => SOURCE_NAMES[source.source] || label(source.source)))].join(" · ");
+}
+
+// date_posted is the board's own date; without it the feed's publish time is when the job was first found.
+function postedText(job) {
+  if (job.date_posted) return `Posted ${formatDate(job.date_posted)}`;
+  return job.published_at ? `Added ${formatDate(job.published_at)}` : "";
+}
+
 function renderJobDetail(job, { waterlooWorks = false, isSaved = false } = {}) {
   const { id, company, location, board, deadline, term } = postingFields(job, waterlooWorks);
-  const eyebrow = [job.opportunity_type, job.job_category]
-    .filter(value => value && value !== "unknown").map(label).join(" · ");
-  const meta = waterlooWorks ? `Job ID ${id}` : job.date_posted && `Posted ${formatDate(job.date_posted)}`;
+  const eyebrow = (waterlooWorks ? [job.opportunity_type, job.job_category] : [job.job_category, ...(job.job_subcategories || [])])
+    .filter(value => value && value !== "unknown" && value !== "other").map(label).join(" · ");
+  const meta = waterlooWorks ? `Job ID ${id}` : postedText(job);
   const facts = [
     { label: "Location", value: location },
     { label: "Work mode", value: workModeLabel(job.work_mode) },
@@ -289,12 +238,11 @@ function renderJobDetail(job, { waterlooWorks = false, isSaved = false } = {}) {
     facts.push({ label: "Application deadline", value: deadline }, { label: "Source board", value: board });
     if (job.application_status) facts.push({ label: "Application status", value: job.application_status });
   } else {
-    facts.push({ label: "Recruiting term", value: term });
+    facts.push({ label: "Recruiting term", value: term }, { label: "Listed on", value: sourceNames(job.sources) });
   }
   const links = waterlooWorks ? [job.application_url || job.source_url]
     : (job.sources || []).map(source => source.direct_url || source.url);
-  const skills = job.source_skills?.length ? job.source_skills : job.skill_tags;
-  const skillsText = (skills || [])
+  const skillsText = (job.skill_tags || [])
     .slice(0, 15)
     .map(skillLabel)
     .filter(Boolean)
