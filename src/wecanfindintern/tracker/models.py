@@ -6,7 +6,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, model_validator
 
 from wecanfindintern.domain.location import clean_location_display
 
@@ -98,10 +98,16 @@ class TrackedApplication(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    @field_validator("location_text")
-    @classmethod
-    def display_clean_location(cls, value: str | None) -> str | None:
-        return clean_location_display(value)
+    @model_validator(mode="after")
+    def display_clean_location(self) -> TrackedApplication:
+        # Public bookmarks retain the feed's display text even after a tombstone
+        # clears job_id. WaterlooWorks and custom records still use local formatting.
+        public_bookmark = (
+            self.origin_type == TrackerOrigin.PLATFORM_BOOKMARK and self.external_job_id is None
+        )
+        if not public_bookmark:
+            self.location_text = clean_location_display(self.location_text)
+        return self
 
 
 class TrackerCreateRequest(BaseModel):

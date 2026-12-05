@@ -352,7 +352,6 @@ def test_student_profile_ranks_internship_above_senior_role():
         company="Senior Co",
         skills=("python", "fastapi"),
     )
-    senior.opportunity_type = "full_time"
     internship = make_job(
         title="Python Software Engineer Intern",
         company="Intern Co",
@@ -427,3 +426,30 @@ def test_waterloo_coop_board_survives_explicit_opportunity_filter():
     recommendation = result["data"]["recommendations"][0]
     assert recommendation["job_id"] == "WW-INTERN"
     assert recommendation["opportunity_type"] == "co_op"
+
+
+@pytest.mark.parametrize("indexed", [False, True])
+def test_waterloo_opportunity_filter_does_not_drop_public_recommendations(indexed):
+    job = make_job()
+    fallback = RecallJobRepo([(job, job.description)])
+    deps = make_deps(job_repo=fallback)
+
+    class IndexedRepository:
+        async def corpus_version(self):
+            return "test-corpus"
+
+        async def recall_public(self, **kwargs):
+            assert kwargs["filters"].opportunity_types == ()
+            return [{"item": job, "description": job.description, "url": None}]
+
+    if indexed:
+        deps.recommendation_repo = IndexedRepository()
+    result = run_recommend(
+        deps, opportunity_types=["co_op"], use_semantic_retrieval=False
+    )
+
+    recommendations = result["data"]["recommendations"]
+    assert [candidate["job_id"] for candidate in recommendations] == [str(job.id)]
+    assert "opportunity_type" not in recommendations[0]
+    assert "requirement_tags" not in recommendations[0]
+    assert fallback.recall_calls == (0 if indexed else 1)

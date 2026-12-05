@@ -11,7 +11,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from wecanfindintern.domain.salary import format_salary_text
+from wecanfindintern.domain.salary import format_hourly_salary_text
 from wecanfindintern.tracker.models import (
     APPLICATION_STAGE_LABELS,
     ApplicationStage,
@@ -351,10 +351,9 @@ class TrackerRepository:
                     "waterloo_work": "waterloo_work",
                     "waterlooworks": "waterloo_work",
                 }.get((source_job["job_source"] or "").lower(), "wecanfindintern")
-                salary_text = format_salary_text(
+                salary_text = format_hourly_salary_text(
                     source_job["salary_min"],
                     source_job["salary_max"],
-                    interval="hourly",  # the feed stores hourly rates
                 )
                 await cursor.execute(
                     insert_sql,

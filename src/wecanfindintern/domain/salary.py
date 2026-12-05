@@ -18,6 +18,22 @@ class ParsedSalary:
     source: str = "description"
 
 
+def format_hourly_salary_text(minimum: object, maximum: object) -> str | None:
+    """Display public-feed hourly pay without currency inference or conversion."""
+
+    minimum_value = to_decimal(minimum)
+    maximum_value = to_decimal(maximum)
+    if minimum_value is not None and maximum_value is not None:
+        if minimum_value == maximum_value:
+            return f"${minimum_value:.2f}/hr"
+        return f"${minimum_value:.2f}–${maximum_value:.2f}/hr"
+    if minimum_value is not None:
+        return f"from ${minimum_value:.2f}/hr"
+    if maximum_value is not None:
+        return f"up to ${maximum_value:.2f}/hr"
+    return None
+
+
 def format_salary_text(
     minimum: object,
     maximum: object,

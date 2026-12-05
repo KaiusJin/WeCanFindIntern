@@ -199,7 +199,20 @@ def test_job_detail_and_salary_filters_use_hourly_rates(database, run):
     assert {item.value for item in facets.work_modes} == {"remote"}
 
 
-def test_bookmark_copies_the_public_job_with_hourly_salary(database, run):
+@pytest.mark.parametrize(
+    ("minimum", "maximum", "expected"),
+    [
+        (30, 40, "$30.00–$40.00/hr"),
+        (30, 30, "$30.00/hr"),
+        (30.5, None, "from $30.50/hr"),
+        (None, 40.5, "up to $40.50/hr"),
+        (0, None, "from $0.00/hr"),
+        (None, None, None),
+    ],
+)
+def test_bookmark_copies_the_public_job_with_hourly_salary(
+    database, run, minimum, maximum, expected
+):
     from uuid import UUID
 
     import psycopg
@@ -207,10 +220,16 @@ def test_bookmark_copies_the_public_job_with_hourly_salary(database, run):
     from tests.integration.conftest import TEST_DATABASE_URL
     from wecanfindintern.tracker.repository import TrackerRepository
 
-    job_id = seed_job(title="Platform Intern")
+    description = (
+        "## Role\n\n- Python\n  - FastAPI\n\n| Skill | Level |\n| --- | --- |\n| SQL | 1 |"
+    )
+    job_id = seed_job(
+        title="Platform Intern", location_text="Remote, CA", description=description
+    )
     with psycopg.connect(TEST_DATABASE_URL) as connection:
         connection.execute(
-            "UPDATE jobs SET salary_min=30, salary_max=40 WHERE job_id=%s", (job_id,)
+            "UPDATE jobs SET salary_min=%s, salary_max=%s WHERE job_id=%s",
+            (minimum, maximum, job_id),
         )
         connection.execute(
             "INSERT INTO job_sources (job_id, source, source_url, source_fingerprint) "
@@ -221,5 +240,8 @@ def test_bookmark_copies_the_public_job_with_hourly_salary(database, run):
     tracked = run(TrackerRepository(database.pool).bookmark_job(UUID(job_id)))
 
     assert tracked.title == "Platform Intern"
-    assert tracked.salary_text == "$30.00–$40.00 /hour"
+    assert tracked.job_id == UUID(job_id)
+    assert tracked.salary_text == expected
+    assert tracked.location_text == "Remote, CA"
+    assert tracked.job_description == description
     assert tracked.job_url == "https://example.com/1"
