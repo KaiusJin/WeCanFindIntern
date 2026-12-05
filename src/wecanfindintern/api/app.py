@@ -24,11 +24,11 @@ from wecanfindintern.api.routes.interview import interview_router
 from wecanfindintern.api.routes.jobs import jobs_router
 from wecanfindintern.api.routes.profile import profile_router
 from wecanfindintern.api.routes.resumes import resumes_router
-from wecanfindintern.api.routes.tracker import tracker_router
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.scheduler import ScheduledTaskStatus, TaskScheduler
+from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router
 from wecanfindintern.waterlooworks.bootstrap import create_waterlooworks_service
 from wecanfindintern.waterlooworks.service import WaterlooWorksService

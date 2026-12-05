@@ -24,8 +24,8 @@ from wecanfindintern.api.routes.profile import (
     delete_resume,
     list_resumes,
 )
-from wecanfindintern.api.routes.tracker import build_tracker_csv, export_tracker_csv
 from wecanfindintern.profile.models import ProfileBasics, UserProfile
+from wecanfindintern.tracker.api import build_tracker_csv, export_tracker_csv
 
 
 def _profile() -> UserProfile:

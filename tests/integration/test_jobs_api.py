@@ -9,10 +9,10 @@ from fastapi import FastAPI
 
 from tests.integration.test_job_sync import apply, feed_row, reset_cursor, source
 from wecanfindintern.api.routes.jobs import jobs_router
-from wecanfindintern.api.routes.tracker import tracker_router
 from wecanfindintern.application.job_models import JobListFilters
 from wecanfindintern.db import read_repository
 from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.tracker.api import tracker_router
 
 pytestmark = pytest.mark.db
 
