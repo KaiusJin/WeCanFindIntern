@@ -1,6 +1,5 @@
 """Tests for deterministic location parsing and display-name composition."""
 
-from wecanfindintern.db.read_repository import location_display_name
 from wecanfindintern.domain.location import clean_location_display, parse_location
 
 
@@ -85,60 +84,6 @@ def test_unrecognized_location_is_untouched():
     location = parse_location("Nowhereville, Zyxland")
     assert location.city == "Nowhereville"
     assert location.country_code is None
-
-
-def _row(**overrides):
-    base = {
-        "location_text": "Toronto, ON, CA",
-        "city": "Toronto",
-        "region_code": "ON",
-        "region_name": "Ontario",
-        "region_type": "province",
-        "country_code": "CA",
-        "country_name": "Canada",
-    }
-    base.update(overrides)
-    return base
-
-
-def test_display_name_prefers_cleaned_hierarchy_over_raw_text():
-    # Same place, four raw spellings — one display form.
-    for text in ("Toronto, Ontario, Canada", "Toronto, ON, CA", "toronto on"):
-        display = location_display_name(_row(location_text=text))
-        assert display == "Toronto, Ontario, Canada", text
-
-
-def test_display_name_uses_region_code_when_name_missing():
-    display = location_display_name(_row(region_name=None))
-    assert display == "Toronto, ON, Canada"
-
-
-def test_display_name_country_only_row_shows_country_name():
-    display = location_display_name(
-        _row(
-            location_text="US",
-            city=None,
-            region_code=None,
-            region_name=None,
-            country_code="US",
-            country_name="United States",
-        )
-    )
-    assert display == "United States"
-
-
-def test_display_name_falls_back_to_location_text():
-    display = location_display_name(
-        _row(
-            city=None,
-            region_code=None,
-            region_name=None,
-            country_code=None,
-            country_name=None,
-            location_text="Somewhere, Overseas",
-        )
-    )
-    assert display == "Somewhere, Overseas"
 
 
 def test_clean_location_display_uses_full_canonical_names():

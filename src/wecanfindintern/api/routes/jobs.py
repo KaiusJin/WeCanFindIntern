@@ -37,9 +37,6 @@ async def list_jobs(
     city: MultiValueQuery = None,
     company: str | None = Query(default=None, max_length=160),
     work_mode: MultiValueQuery = None,
-    employment_type: str | None = Query(default=None, max_length=40),
-    opportunity_type: MultiValueQuery = None,
-    schedule_type: MultiValueQuery = None,
     category: MultiValueQuery = None,
     subcategory: str | None = Query(default=None, max_length=60),
     skill: MultiValueQuery = None,
@@ -49,13 +46,9 @@ async def list_jobs(
     has_recruiting_term: bool | None = Query(default=None),
     source: str | None = Query(default=None, max_length=40),
     posted_after: str | None = Query(default=None),
-    salary_min: str | None = Query(default=None),
-    annual_salary_min: str | None = Query(default=None),
-    annual_salary_max: str | None = Query(default=None),
     hourly_salary_min: str | None = Query(default=None),
     hourly_salary_max: str | None = Query(default=None),
     has_salary: bool | None = Query(default=None),
-    currency: str | None = Query(default=None, min_length=3, max_length=3),
     cursor: str | None = Query(default=None, max_length=256),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> JobPage:
@@ -68,9 +61,6 @@ async def list_jobs(
             cities=city or [],
             company=company,
             work_modes=work_mode or [],
-            employment_type=employment_type,
-            opportunity_types=opportunity_type or [],
-            schedule_types=schedule_type or [],
             categories=category or [],
             subcategory=subcategory,
             skills=skill or [],
@@ -80,13 +70,9 @@ async def list_jobs(
             has_recruiting_term=has_recruiting_term,
             source=source,
             posted_after=posted_after,
-            salary_min=salary_min,
-            annual_salary_min=annual_salary_min,
-            annual_salary_max=annual_salary_max,
             hourly_salary_min=hourly_salary_min,
             hourly_salary_max=hourly_salary_max,
             has_salary=has_salary,
-            currency=currency,
             cursor=cursor,
             limit=limit,
         )
@@ -106,9 +92,7 @@ async def geo_distribution(repo: RepositoryDependency) -> dict[str, Any]:
     regions = await repo.geo_distribution()
     by_country: dict[str, int] = {"US": 0, "CA": 0}
     for region in regions:
-        by_country[region["country"]] = (
-            by_country.get(region["country"], 0) + region["count"]
-        )
+        by_country[region["country"]] = by_country.get(region["country"], 0) + region["count"]
     return {
         "regions": regions,
         "total": sum(region["count"] for region in regions),

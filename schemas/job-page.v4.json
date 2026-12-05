@@ -3,8 +3,8 @@
     "JobListItem": {
       "properties": {
         "schema_version": {
-          "const": "job.v3",
-          "default": "job.v3",
+          "const": "job.v4",
+          "default": "job.v4",
           "title": "Schema Version",
           "type": "string"
         },
@@ -33,28 +33,6 @@
         },
         "work_mode": {
           "title": "Work Mode",
-          "type": "string"
-        },
-        "employment_types": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Employment Types",
-          "type": "array"
-        },
-        "opportunity_type": {
-          "title": "Opportunity Type",
-          "type": "string"
-        },
-        "schedule_types": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Schedule Types",
-          "type": "array"
-        },
-        "primary_schedule_type": {
-          "title": "Primary Schedule Type",
           "type": "string"
         },
         "job_category": {
@@ -112,26 +90,9 @@
           "title": "Skill Tags",
           "type": "array"
         },
-        "display_tags": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Display Tags",
-          "type": "array"
-        },
         "source_count": {
           "title": "Source Count",
           "type": "integer"
-        },
-        "first_seen_at": {
-          "format": "date-time",
-          "title": "First Seen At",
-          "type": "string"
-        },
-        "last_seen_at": {
-          "format": "date-time",
-          "title": "Last Seen At",
-          "type": "string"
         }
       },
       "required": [
@@ -140,10 +101,6 @@
         "company_name",
         "location",
         "work_mode",
-        "employment_types",
-        "opportunity_type",
-        "schedule_types",
-        "primary_schedule_type",
         "job_category",
         "job_subcategories",
         "date_posted",
@@ -151,10 +108,7 @@
         "salary",
         "recruiting_term",
         "skill_tags",
-        "display_tags",
-        "source_count",
-        "first_seen_at",
-        "last_seen_at"
+        "source_count"
       ],
       "title": "JobListItem",
       "type": "object"
@@ -170,18 +124,8 @@
               "type": "null"
             }
           ],
+          "description": "Display text written by the ingestion pipeline, e.g. 'Toronto, Ontario, Canada'.",
           "title": "Text"
-        },
-        "display_name": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Display Name"
         },
         "city": {
           "anyOf": [
@@ -194,19 +138,6 @@
           ],
           "title": "City"
         },
-        "region": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "deprecated": true,
-          "description": "Deprecated compatibility alias of region_code.",
-          "title": "Region"
-        },
         "region_code": {
           "anyOf": [
             {
@@ -218,41 +149,6 @@
           ],
           "title": "Region Code"
         },
-        "region_name": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Region Name"
-        },
-        "region_type": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Region Type"
-        },
-        "country": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "deprecated": true,
-          "description": "Deprecated compatibility alias of country_code.",
-          "title": "Country"
-        },
         "country_code": {
           "anyOf": [
             {
@@ -263,30 +159,13 @@
             }
           ],
           "title": "Country Code"
-        },
-        "country_name": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Country Name"
         }
       },
       "required": [
         "text",
-        "display_name",
         "city",
-        "region",
         "region_code",
-        "region_name",
-        "region_type",
-        "country",
-        "country_code",
-        "country_name"
+        "country_code"
       ],
       "title": "LocationResponse",
       "type": "object"
@@ -321,18 +200,8 @@
       "type": "object"
     },
     "SalaryResponse": {
+      "description": "Hourly pay range. The feed stores every salary as an hourly rate.",
       "properties": {
-        "interval": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Interval"
-        },
         "minimum": {
           "anyOf": [
             {
@@ -362,68 +231,11 @@
             }
           ],
           "title": "Maximum"
-        },
-        "currency": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Currency"
-        },
-        "source": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Source"
-        },
-        "annualized_minimum": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Annualized Minimum"
-        },
-        "annualized_maximum": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Annualized Maximum"
         }
       },
       "required": [
-        "interval",
         "minimum",
-        "maximum",
-        "currency",
-        "source",
-        "annualized_minimum",
-        "annualized_maximum"
+        "maximum"
       ],
       "title": "SalaryResponse",
       "type": "object"
@@ -431,8 +243,8 @@
   },
   "properties": {
     "schema_version": {
-      "const": "job-page.v3",
-      "default": "job-page.v3",
+      "const": "job-page.v4",
+      "default": "job-page.v4",
       "title": "Schema Version",
       "type": "string"
     },
