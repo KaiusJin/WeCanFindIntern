@@ -1,0 +1,32 @@
+{
+  "name": "wecanfindintern-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "boundaries": "node scripts/check-boundaries.mjs",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run boundaries && npm test && node build.mjs"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "3.1.1",
+    "@types/d3-selection": "3.0.14",
+    "@types/geojson": "7946.0.16",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "3.1.5",
+    "@types/topojson-specification": "1.0.5",
+    "@zakisheriff/liquid-glass": "4.0.3",
+    "d3-geo": "3.1.1",
+    "d3-selection": "3.0.0",
+    "esbuild": "0.28.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "topojson-client": "3.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

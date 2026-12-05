@@ -50,7 +50,7 @@ src/wecanfindintern/
 ├── llm/                 provider gateway, JSON parsing, prompts, shared cache
 └── desktop/             sidecar server, schema initialization, security, resident collection
 
-desktop/renderer/        React pages, static renderer assets and feature modules
+frontend/        React application, feature slices, static assets and build
 desktop/                 Electron main/preload, PostgreSQL, backups, packaging
 └── build/               backend.spec and native desktop build tools
 database/                final desktop PostgreSQL schema
@@ -396,7 +396,7 @@ preferences, corpus/document versions, filters, and provider profiles.
 
 ## 9. API and frontend
 
-FastAPI registers route families before mounting `desktop/renderer/web/` at `/`:
+FastAPI registers route families before mounting `frontend/dist/` at `/`:
 
 | Prefix | Delivered contract |
 |---|---|

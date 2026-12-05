@@ -54,12 +54,12 @@ class DesktopPaths:
 
     @property
     def web(self) -> Path:
-        # Forge copies the renderer under Resources/web. In development Electron
+        # Forge copies frontend/dist under Resources/dist. In development Electron
         # passes the repository root as the resource directory for the schema.
-        development = self.resources / "desktop" / "renderer" / "web"
-        if development.is_dir():
+        development = self.resources / "frontend" / "dist"
+        if (self.resources / "frontend").is_dir():
             return development
-        return self.resources / "web"
+        return self.resources / "dist"
 
     @classmethod
     def from_env(cls) -> DesktopPaths:

@@ -11,14 +11,16 @@ const forgeConfig = require(path.join(repositoryRoot, "desktop", "forge.config.j
 
 test("the desktop sidecar receives a single renderer resource outside app.asar", () => {
   const { extraResource, ignore } = forgeConfig.packagerConfig;
-  const renderer = path.join(repositoryRoot, "desktop", "renderer", "web");
-  assert.deepEqual(extraResource.filter((entry) => path.basename(entry) === "web"), [renderer]);
-  for (const file of ["index.html", "modules/main.js", "ui/tokens.css", "ui/icons.svg",
-    "vendor/liquid-glass.js", "vendor/liquid-glass.css", "vendor/liquid-glass-LICENSE.txt"]) {
+  const renderer = path.join(repositoryRoot, "frontend", "dist");
+  assert.deepEqual(extraResource.filter((entry) => path.basename(entry) === "dist"), [renderer]);
+  const html = fs.readFileSync(path.join(renderer, "index.html"), "utf8");
+  const bundles = [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((match) => match[1]);
+  assert.equal(bundles.filter((file) => file.endsWith(".js")).length, 1);
+  assert.equal(bundles.filter((file) => file.endsWith(".css")).length, 1);
+  for (const file of ["icons.svg", "mark.svg", "appearance.js", "licenses.txt", "geo/us-states-10m.json", "geo/canada-provinces.geojson", ...bundles]) {
     assert.ok(fs.existsSync(path.join(renderer, file)), file);
   }
-  assert.ok(ignore.some((pattern) => pattern.test("/renderer/node_modules/react/index.js")));
-  assert.ok(ignore.some((pattern) => pattern.test("/renderer/web/index.html")));
+  for (const folder of ["resources", "out", "build"]) assert.ok(ignore.some((pattern) => pattern.test(`/${folder}/example`)));
   assert.ok(!ignore.some((pattern) => pattern.test("/src/main.js")));
 });
 

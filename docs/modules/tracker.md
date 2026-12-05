@@ -87,7 +87,7 @@ Job descriptions and source details are resolved for the tracker drawer. If a so
 
 ## Frontend behavior
 
-`desktop/renderer/web/modules/tracker.js` handles filter persistence in the browser URL, list paging, page-size selection, selection and bulk stage/delete actions, the detail drawer, event timeline loading, custom-job creation, copy/open-link actions, and CSV export. Shared bookmark state and mutations live in `desktop/renderer/web/modules/bookmarks.js`; it emits invalidation/open requests that `main.js` routes to the lazily loaded Tracker module, avoiding a Tracker↔bookmarks module cycle.
+`frontend/src/features/applications/` owns filter persistence in the browser URL, paging, selection and bulk stage/delete actions, the record drawer, event history, custom records, copy/open-link actions, and CSV export. Its public `index.ts` exposes `BookmarkButton` and bookmark refresh for other features. Typed `applications:changed` and `applications:open` events coordinate updates and navigation.
 
 ## Agent integration
 

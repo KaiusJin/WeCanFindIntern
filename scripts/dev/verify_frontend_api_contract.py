@@ -14,27 +14,18 @@ from pathlib import Path
 from wecanfindintern.api.app import app
 
 ROOT = Path(__file__).resolve().parents[2]
-WEB_DIR = ROOT / "desktop" / "renderer" / "web"
-MODULES_DIR = WEB_DIR / "modules"
+FRONTEND_DIR = ROOT / "frontend" / "src"
 
 
 def _frontend_refs() -> list[str]:
     """Return normalized /api/... references found in the web app."""
 
-    js = "\n".join(
+    source = "\n".join(
         path.read_text(encoding="utf-8")
-        for path in sorted(MODULES_DIR.glob("*.js"))
+        for path in sorted(FRONTEND_DIR.rglob("*.ts"))
+        if not path.name.endswith(".test.ts")
     )
-    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-    refs: list[str] = []
-
-    for match in re.finditer(r"fetch\(\s*(`[^`]*`|\"[^\"]*\"|'[^']*')", js):
-        url = match.group(1)[1:-1]
-        if url.startswith("/api/"):
-            refs.append(url)
-    for match in re.finditer(r'href="(/api/[^"]+)"', html):
-        refs.append(match.group(1))
-    return refs
+    return [match.group(2) for match in re.finditer(r"([\"'`])(/api/.*?)\1", source)]
 
 
 def _normalize(path: str) -> str:
@@ -45,8 +36,12 @@ def _normalize(path: str) -> str:
 def main() -> int:
     openapi_paths = list(app.openapi()["paths"])
     failures: list[str] = []
+    refs = _frontend_refs()
+    if not refs:
+        print("No frontend API references found; check the source path.")
+        return 1
 
-    for ref in sorted(set(_frontend_refs())):
+    for ref in sorted(set(refs)):
         normalized = _normalize(ref)
         segments = [
             "[^/]+" if segment == "*" else re.escape(segment)
@@ -62,7 +57,6 @@ def main() -> int:
             print(f"  - {failure}")
         return 1
 
-    refs = _frontend_refs()
     print(f"OK: {len(refs)} frontend API references match the OpenAPI route table")
     return 0
 

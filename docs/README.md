@@ -47,10 +47,10 @@ flowchart LR
 | [AI Assistant and Memory](modules/ai-agent.md) | Complete-JD analysis, comparison, recommendations, immediate/approved actions, bounded planning, audit, and memory |
 | [ATS-Style Resume Diagnostics](modules/ats-review.md) | Deterministic parsing readiness and resume/job matching with evidence and formulas |
 | [LLM-Assisted Career Tools](modules/llm-assisted-tools.md) | Shared provider gateway, ATS commentary, cover letters, interview sessions, STT/TTS, caching, and failure handling |
-| [Frontend](modules/frontend.md) | Static application shell, native ES modules, navigation, API/SSE integration, rendering safety, and state |
+| [Frontend](modules/frontend.md) | React feature slices, hash navigation, API/SSE integration, rendering safety, and state |
 
 The compact [module index](modules/README.md) is useful when working entirely
-inside `src/wecanfindintern/` or `desktop/renderer/`.
+inside `src/wecanfindintern/` or `frontend/`.
 
 ## Contract references
 

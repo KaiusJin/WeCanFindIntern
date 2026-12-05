@@ -23,10 +23,8 @@ data/raw/*
 # Local task notes
 /ticket/
 
-# Generated renderer dependency bundles (rebuilt from package-lock.json)
-/desktop/renderer/web/vendor/liquid-glass.js
-/desktop/renderer/web/vendor/liquid-glass.css
-/desktop/renderer/web/vendor/liquid-glass-LICENSE.txt
+# Frontend build output (rebuilt by `npm --prefix frontend run build`)
+/frontend/dist/
 
 # Local planning notes (not tracked)
 plan/

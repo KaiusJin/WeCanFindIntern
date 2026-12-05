@@ -1,0 +1,34 @@
+// Stylesheet order is part of the design: library defaults, then tokens and the app
+// shell, then one group per feature, then cross-cutting control, sheet and motion layers.
+import "@zakisheriff/liquid-glass/styles.css";
+import "../shared/styles/tokens.css";
+import "../shared/styles/base.css";
+import "./shell/shell.css";
+import "../shared/styles/markdown.css";
+import "../features/settings/styles/settings.css";
+import "../shared/posting/styles/filters.css";
+import "../shared/posting/styles/pay-range.css";
+import "../shared/posting/styles/search.css";
+import "../shared/posting/styles/list.css";
+import "../shared/posting/styles/detail.css";
+import "../features/waterlooworks/styles/waterloo-works.css";
+import "../features/jobs/styles/map.css";
+import "../features/applications/styles/pipeline.css";
+import "../features/applications/styles/table.css";
+import "../features/applications/styles/record.css";
+import "../features/applications/styles/timeline.css";
+import "../features/profile/styles/profile.css";
+import "../features/profile/styles/import.css";
+import "../shared/career/career.css";
+import "../features/resume/styles/report.css";
+import "../features/cover-letter/styles/cover-letter.css";
+import "../features/interview/styles/interview.css";
+import "../features/interview/styles/interview-history.css";
+import "../features/assistant/styles/conversation.css";
+import "../features/assistant/styles/history.css";
+import "../features/assistant/styles/cards.css";
+import "../features/assistant/styles/panels.css";
+import "../shared/styles/controls.css";
+import "../shared/styles/sheets.css";
+import "../shared/styles/feedback.css";
+import "../shared/styles/motion.css";
