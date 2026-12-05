@@ -27,16 +27,19 @@ def _dict_row_factory(cursor: sqlite3.Cursor, row: tuple[Any, ...]) -> dict[str,
     return {col[0]: row[idx] for idx, col in enumerate(cursor.description)}
 
 
-def _configure_connection(
+def configure_sqlite_connection(
     conn: sqlite3.Connection,
     *,
-    read_only: bool,
-    cache_size_kb: int,
-    mmap_size_bytes: int,
+    read_only: bool = False,
+    busy_timeout_ms: int = 5000,
+    cache_size_kb: int = 16000,
+    mmap_size_bytes: int = 67108864,
+    row_factory: Any = _dict_row_factory,
 ) -> None:
-    conn.row_factory = _dict_row_factory
+    """Apply consistent WAL, durability, cache, and timeout PRAGMAs to a SQLite connection."""
+    conn.row_factory = row_factory
     conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)};")
     conn.execute("PRAGMA temp_store = MEMORY;")
     conn.execute(f"PRAGMA cache_size = -{abs(cache_size_kb)};")
     if mmap_size_bytes > 0:
@@ -47,6 +50,21 @@ def _configure_connection(
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute("PRAGMA synchronous = NORMAL;")
         conn.execute("PRAGMA wal_autocheckpoint = 1000;")
+
+
+def _configure_connection(
+    conn: sqlite3.Connection,
+    *,
+    read_only: bool,
+    cache_size_kb: int,
+    mmap_size_bytes: int,
+) -> None:
+    configure_sqlite_connection(
+        conn,
+        read_only=read_only,
+        cache_size_kb=cache_size_kb,
+        mmap_size_bytes=mmap_size_bytes,
+    )
 
 
 class SqliteStore:
