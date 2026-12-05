@@ -1,4 +1,11 @@
-"""Public feed v1. These allowlists also define the desktop import boundary."""
+"""Public feed v1. These allowlists also define the desktop import boundary.
+
+The source of truth is ``ingestion_domain/job_feed.py`` in intern-ingestion-pipeline,
+which publishes the feed. Keep the two field lists identical.
+
+Each published row is ``{"job_id": <uuid>, **JOB_FIELDS, "sources": [SOURCE_FIELDS...]}``;
+a removed job is ``{"job_id": <uuid>, "deleted": true}``.
+"""
 
 import gzip
 import hashlib
@@ -6,47 +13,30 @@ import json
 
 JOB_FIELDS = [
     "title",
-    "title_normalized",
     "company_name",
     "company_normalized",
     "location_text",
     "city",
     "region_code",
     "country_code",
-    "location_normalized",
     "work_mode",
     "job_category",
     "job_subcategories",
     "skill_tags",
-    "requirement_tags",
     "date_posted",
     "published_sort_at",
     "description",
-    "description_hash",
-    "salary_interval",
     "salary_min",
     "salary_max",
-    "salary_currency",
-    "salary_source",
-    "salary_annual_min",
-    "salary_annual_max",
-    "dedupe_block_key",
     "recruiting_season",
     "recruiting_year",
-    "status",
-    "closed_at",
-    "first_seen_at",
 ]
 SOURCE_FIELDS = [
     "source",
     "source_job_id",
     "source_url",
-    "canonical_source_url",
     "direct_url",
-    "canonical_direct_url",
-    "direct_url_hash",
     "source_fingerprint",
-    "first_seen_at",
 ]
 
 
