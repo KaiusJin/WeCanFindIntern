@@ -10,22 +10,22 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
-from wecanfindintern.agent.tools import ToolError
-from wecanfindintern.api.app import app
-from wecanfindintern.api.models import JobPage
-from wecanfindintern.api.routes.agent import (
+from wecanfindintern.agent.api import (
     _public_agent_error,
     configure_agent_embedding,
     delete_agent_session,
 )
-from wecanfindintern.api.routes.jobs import _repository, jobs_router
-from wecanfindintern.api.routes.profile import (
+from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
+from wecanfindintern.agent.tools import ToolError
+from wecanfindintern.api.app import app
+from wecanfindintern.catalog.api import _repository, jobs_router
+from wecanfindintern.catalog.models import JobPage
+from wecanfindintern.profile.api import (
     delete_resume,
     list_resumes,
 )
-from wecanfindintern.api.routes.tracker import build_tracker_csv, export_tracker_csv
 from wecanfindintern.profile.models import ProfileBasics, UserProfile
+from wecanfindintern.tracker.api import build_tracker_csv, export_tracker_csv
 
 
 def _profile() -> UserProfile:

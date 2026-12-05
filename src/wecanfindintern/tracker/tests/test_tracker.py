@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 
+from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.tracker.models import (
     ApplicationStage,
@@ -22,9 +23,7 @@ from wecanfindintern.tracker.models import (
 )
 from wecanfindintern.tracker.repository import TrackerRepository
 
-SCHEMA_USER = (Path(__file__).resolve().parents[4] / "database" / "schema_user.sql").read_text(
-    encoding="utf-8"
-)
+SCHEMA_USER = (DEFAULT_SCHEMA_DIR / "schema_user.sql").read_text(encoding="utf-8")
 
 
 @pytest.fixture

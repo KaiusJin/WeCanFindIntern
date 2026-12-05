@@ -53,10 +53,6 @@ class DesktopPaths:
         return self.waterlooworks / "chrome-profile"
 
     @property
-    def schema_dir(self) -> Path:
-        return self.resources / "database"
-
-    @property
     def public_job_manifest(self) -> str:
         url = os.getenv("WCFI_PUBLIC_JOBS_MANIFEST_URL")
         if url:

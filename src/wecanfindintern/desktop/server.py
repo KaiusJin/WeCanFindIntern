@@ -29,7 +29,14 @@ def _configure_logging(log_dir: Path) -> None:
     )
 
 
-async def _serve(host: str, port: int) -> None:
+async def _serve(
+    host: str,
+    port: int,
+    *,
+    manifest_url: str,
+    sync_lock_path: Path,
+    desktop_token: str,
+) -> None:
     from wecanfindintern.api.app import create_app
 
     listen_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -39,7 +46,11 @@ async def _serve(host: str, port: int) -> None:
     actual_port = int(listen_socket.getsockname()[1])
 
     config = uvicorn.Config(
-        create_app(),
+        create_app(
+            manifest_url=manifest_url,
+            sync_lock_path=sync_lock_path,
+            desktop_token=desktop_token,
+        ),
         host=host,
         port=actual_port,
         log_config=None,
@@ -82,10 +93,17 @@ def main() -> None:
     if initialize_database(
         user_db_path=paths.user_database,
         catalog_db_path=paths.catalog_database,
-        schema_dir=paths.schema_dir,
     ):
         logging.getLogger(__name__).info("Initialized desktop SQLite databases")
-    asyncio.run(_serve(args.host, args.port))
+    asyncio.run(
+        _serve(
+            args.host,
+            args.port,
+            manifest_url=paths.public_job_manifest,
+            sync_lock_path=paths.runtime / "job-sync.lock",
+            desktop_token=desktop_token,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import asyncio
 
-from wecanfindintern.application.job_models import JobListFilters
-from wecanfindintern.config import Settings
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.db.pool import Database
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.platform.config import Settings
 
 # Fields the published feed no longer carries; the API must not expose them.
 REMOVED_FIELDS = {

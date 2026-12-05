@@ -16,19 +16,22 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from wecanfindintern.agent.recommend.cache import recommendation_cache
-from wecanfindintern.agent.recommend.documents import build_profile_query
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.repository import (
+from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.db.pool import Database
+from wecanfindintern.platform.config import Settings
+from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.cache import recommendation_cache
+from wecanfindintern.recommendations.documents import build_profile_query
+from wecanfindintern.recommendations.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.agent.recommend.scoring import expand_target_roles
-from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
-from wecanfindintern.config import Settings
-from wecanfindintern.db.pool import Database
-from wecanfindintern.db.read_repository import JobReadRepository
-from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.scoring import expand_target_roles
 from wecanfindintern.tracker.repository import TrackerRepository
 
 

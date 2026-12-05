@@ -7,7 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from wecanfindintern.job_feed import JOB_FIELDS, SOURCE_FIELDS, decode_package, encode_package
+from wecanfindintern.catalog.features.sync_feed.package import (
+    JOB_FIELDS,
+    SOURCE_FIELDS,
+    decode_package,
+    encode_package,
+)
 
 # The pipeline checkout sits next to this repository during development.
 PIPELINE_JOB_FEED = (

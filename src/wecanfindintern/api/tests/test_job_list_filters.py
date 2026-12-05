@@ -2,7 +2,7 @@
 
 
 def test_job_list_filters_recruiting_term_parsing() -> None:
-    from wecanfindintern.api.models import JobListFilters
+    from wecanfindintern.catalog.models import JobListFilters
 
     filters1 = JobListFilters(recruiting_term="Summer 2027")
     assert filters1.season == "summer"
@@ -20,7 +20,7 @@ def test_job_list_filters_recruiting_term_parsing() -> None:
 def test_job_list_filters_hourly_salary() -> None:
     from decimal import Decimal
 
-    from wecanfindintern.api.models import JobListFilters
+    from wecanfindintern.catalog.models import JobListFilters
 
     filters = JobListFilters(hourly_salary_min=Decimal("25.50"), hourly_salary_max=Decimal("50.00"))
     assert filters.hourly_salary_min == Decimal("25.50")
@@ -28,7 +28,7 @@ def test_job_list_filters_hourly_salary() -> None:
 
 
 def test_job_list_filters_normalize_multiple_facet_values() -> None:
-    from wecanfindintern.api.models import JobListFilters
+    from wecanfindintern.catalog.models import JobListFilters
 
     filters = JobListFilters(
         countries=["ca", "US", "ca"],
@@ -47,7 +47,7 @@ def test_job_list_filters_normalize_multiple_facet_values() -> None:
 
 
 def test_job_list_filters_have_no_removed_feed_filters() -> None:
-    from wecanfindintern.api.models import JobListFilters
+    from wecanfindintern.catalog.models import JobListFilters
 
     removed = {
         "employment_type",

@@ -7,9 +7,9 @@ provider-agnostic — no multimodal lock-in.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
-from wecanfindintern.application.profile_context import profile_resume_text
 from wecanfindintern.interview.models import (
     CriterionResult,
     InterviewAnalyzeResponse,
@@ -17,16 +17,24 @@ from wecanfindintern.interview.models import (
     InterviewQuestionsResponse,
     TimelineEvent,
 )
+from wecanfindintern.interview.prompts import (
+    build_analysis_prompt,
+    build_questions_prompt,
+)
 from wecanfindintern.interview.stt import STTError, transcribe_audio
 from wecanfindintern.llm.gateway import (
     LLMError,
+    async_stream_text,
     complete_json,
+    extract_json_array_objects,
     json_response_format,
+    parse_json,
     resolve_api_key,
 )
-from wecanfindintern.llm.prompts.interview import (
-    build_analysis_prompt,
-    build_questions_prompt,
+from wecanfindintern.profile.domain.projections import profile_resume_text
+
+INTERVIEWER_SYSTEM_PROMPT = (
+    "You are a professional technical interviewer. Output valid JSON."
 )
 
 
@@ -76,6 +84,98 @@ def generate_interview_questions(
         return InterviewQuestionsResponse(ok=True, questions=questions, usage=result.usage)
     except (LLMError, ValueError, TypeError, KeyError) as exc:
         return InterviewQuestionsResponse(ok=False, error=f"{provider} questions error: {exc}")
+
+
+async def stream_interview_questions(
+    *,
+    job_description: str,
+    resume_text: str = "",
+    provider: str = "Gemini",
+    model_name: str | None = None,
+    api_key: str | None = None,
+    api_base: str | None = None,
+    persist_session: Callable[[list[dict[str, Any]]], Awaitable[str]],
+) -> AsyncIterator[dict[str, Any]]:
+    """Protocol-agnostic async generator yielding question, error, and done events."""
+
+    if not job_description.strip():
+        yield {"type": "error", "status": 422, "detail": "Job description cannot be empty."}
+        return
+    if not resume_text.strip():
+        yield {
+            "type": "error",
+            "status": 422,
+            "detail": "Candidate context is required: upload a resume or use your Profile.",
+        }
+        return
+    try:
+        resolved_key = resolve_api_key(provider, api_key)
+    except LLMError as exc:
+        yield {"type": "error", "status": 422, "detail": str(exc)}
+        return
+
+    buffer = ""
+    questions: list[dict[str, Any]] = []
+    stream_error: Exception | None = None
+
+    try:
+        async for chunk in async_stream_text(
+            provider=provider,
+            model_name=model_name or "",
+            api_key=resolved_key,
+            api_base=api_base,
+            system_prompt=INTERVIEWER_SYSTEM_PROMPT,
+            user_prompt=build_questions_prompt(job_description, resume_text),
+        ):
+            buffer += chunk
+            objects, buffer = extract_json_array_objects(buffer)
+            for item in objects:
+                try:
+                    question = InterviewQuestionItem.model_validate(item)
+                except (ValueError, TypeError):
+                    continue
+                dumped = question.model_dump(mode="json")
+                questions.append(dumped)
+                yield {"type": "question", "question": dumped}
+    except Exception as error:
+        stream_error = error
+
+    if stream_error is not None and not questions:
+        yield {
+            "type": "error",
+            "status": 502,
+            "detail": f"{provider} questions error: {stream_error}",
+        }
+        return
+
+    if not questions:
+        # Envelope fallback: the model wrapped the array in an object
+        # instead of streaming a bare array.
+        try:
+            data = parse_json(buffer)
+            if isinstance(data, dict) and "questions" in data:
+                data = data["questions"]
+            questions = [
+                InterviewQuestionItem.model_validate(item).model_dump(mode="json")
+                for item in data
+            ]
+        except (LLMError, ValueError, TypeError, KeyError):
+            pass
+
+    if not questions:
+        yield {
+            "type": "error",
+            "status": 502,
+            "detail": "Model returned no parseable questions.",
+        }
+        return
+
+    session_id = await persist_session(questions)
+    yield {
+        "type": "done",
+        "session_id": session_id,
+        "questions": questions,
+    }
 
 
 def analyze_interview_performance(

@@ -24,6 +24,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install 'ruff>=0.12,<1.0'
       - run: make lint RUFF=ruff
+      - name: Backend architecture boundaries
+        run: make boundaries PYTHON=python
 
   api-contract:
     runs-on: ubuntu-latest

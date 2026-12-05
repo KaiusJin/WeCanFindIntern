@@ -421,7 +421,7 @@ def test_transcription_failure_returns_actionable_error():
 
 
 def test_analysis_prompt_embeds_criteria_and_honest_timeline():
-    from wecanfindintern.llm.prompts.interview import build_analysis_prompt
+    from wecanfindintern.interview.prompts import build_analysis_prompt
 
     prompt = build_analysis_prompt(
         "Backend intern at Acme.",
@@ -437,7 +437,7 @@ def test_analysis_prompt_embeds_criteria_and_honest_timeline():
 
 
 def test_analysis_without_criteria_omits_criteria_block():
-    from wecanfindintern.llm.prompts.interview import build_analysis_prompt
+    from wecanfindintern.interview.prompts import build_analysis_prompt
 
     prompt = build_analysis_prompt("jd", "q", "answer")
     assert "Evaluation Criteria for this question" not in prompt

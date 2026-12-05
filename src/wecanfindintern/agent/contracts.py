@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.repository import RecommendationRepository
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.llm.config import LlmConfig
 from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.repository import RecommendationRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
 
@@ -18,15 +19,6 @@ class ToolError(RuntimeError):
     def __init__(self, error_type: str, message: str) -> None:
         self.error_type = error_type
         super().__init__(message)
-
-
-@dataclass(frozen=True, slots=True)
-class LlmConfig:
-    provider: str
-    model_name: str
-    api_key: str
-    api_base: str | None = None
-    timeout_seconds: float = 15.0
 
 
 @dataclass(slots=True)

@@ -418,3 +418,32 @@ def normalize_region_code(value: str | None, country_code: str | None) -> str | 
     if cands and cands[0].region_code:
         return cands[0].region_code
     return value.strip().upper()
+
+
+def expand_region_filter_values(region: str, country: str | None = None) -> list[str]:
+    """Return sorted lowercase spellings (raw, code, full name) matching a region filter."""
+
+    country_code = COUNTRY_ALIASES.get((country or "").lower())
+    region_code = normalize_region_code(region, country_code)
+    values = {region.lower()}
+    if region_code:
+        values.add(region_code.lower())
+        region_name = (
+            CANADIAN_REGION_NAMES.get(region_code)
+            if country_code == "CA"
+            else US_REGION_NAMES.get(region_code)
+        )
+        if region_name:
+            values.add(region_name.lower())
+    return sorted(values)
+
+
+def expand_country_filter_values(country: str) -> list[str]:
+    """Return sorted lowercase spellings (aliases, ISO code, full name) matching a country."""
+
+    country_code = COUNTRY_ALIASES.get(country.lower(), country.upper())
+    values = {alias for alias, code in COUNTRY_ALIASES.items() if code == country_code}
+    values.add(country_code.lower())
+    if country_code in COUNTRY_NAMES:
+        values.add(COUNTRY_NAMES[country_code].lower())
+    return sorted(values)

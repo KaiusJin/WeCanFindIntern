@@ -8,11 +8,11 @@ import pytest
 from fastapi import FastAPI
 
 from tests.integration.test_job_sync import apply, feed_row, reset_cursor, source
-from wecanfindintern.api.routes.jobs import jobs_router
-from wecanfindintern.api.routes.tracker import tracker_router
-from wecanfindintern.application.job_models import JobListFilters
-from wecanfindintern.db import read_repository
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.api import jobs_router
+from wecanfindintern.catalog.cache import invalidate_facets_cache
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.models import JobListFilters
+from wecanfindintern.tracker.api import tracker_router
 
 pytestmark = pytest.mark.db
 
@@ -43,8 +43,7 @@ def api(database, run, monkeypatch):
         "recruiting_year": None,
     }
     run(apply(database, [ca, us], 1, snapshot=True))
-    monkeypatch.setattr(read_repository, "_facets_cache_at", 0)
-    monkeypatch.setattr(read_repository, "_facets_cache_payload", None)
+    invalidate_facets_cache()
     app = FastAPI()
     app.state.database = database
     app.include_router(jobs_router)
@@ -172,10 +171,9 @@ def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, r
     assert second.has_more is False
 
 
-def test_facets_keep_the_most_common_values_when_truncated(database, run, monkeypatch):
+def test_facets_keep_the_most_common_values_when_truncated(database, run):
     reset_cursor(database)
-    monkeypatch.setattr(read_repository, "_facets_cache_at", 0)
-    monkeypatch.setattr(read_repository, "_facets_cache_payload", None)
+    invalidate_facets_cache()
     rare = {
         **feed_row(str(uuid4()), sources=[source("lever", "rare", "c3")]),
         "skill_tags": [f"a{index:03}" for index in range(120)],

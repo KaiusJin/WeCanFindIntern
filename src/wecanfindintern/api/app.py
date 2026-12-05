@@ -12,41 +12,60 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from wecanfindintern.agent.api import agent_router
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.store import AgentMemoryStore
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.indexer import RecommendationIndexer
-from wecanfindintern.agent.recommend.vector_cache import vector_matrix_cache
-from wecanfindintern.api.routes.agent import agent_router
-from wecanfindintern.api.routes.ats import ats_router
-from wecanfindintern.api.routes.cover_letter import cover_letter_router
-from wecanfindintern.api.routes.interview import interview_router
-from wecanfindintern.api.routes.jobs import jobs_router
-from wecanfindintern.api.routes.profile import profile_router
-from wecanfindintern.api.routes.resumes import resumes_router
-from wecanfindintern.api.routes.tracker import tracker_router
-from wecanfindintern.config import Settings
+from wecanfindintern.api.middleware import apply_frontend_and_security_headers
+from wecanfindintern.ats.api import ats_router
+from wecanfindintern.ats.resumes_api import resumes_router
+from wecanfindintern.catalog.api import jobs_router
+from wecanfindintern.catalog.facade import CatalogFacade
+from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
+from wecanfindintern.interview.api import interview_router
 from wecanfindintern.llm import cache as llm_cache
-from wecanfindintern.scheduler import ScheduledTaskStatus, TaskScheduler
+from wecanfindintern.platform.config import Settings
+from wecanfindintern.platform.scheduler import ScheduledTaskStatus, TaskScheduler
+from wecanfindintern.profile.api import profile_router
+from wecanfindintern.recommendations.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
+from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router
 from wecanfindintern.waterlooworks.bootstrap import create_waterlooworks_service
+from wecanfindintern.waterlooworks.integrations.tracker_api import (
+    waterlooworks_tracker_router,
+)
 from wecanfindintern.waterlooworks.service import WaterlooWorksService
 
 DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 WEB_DIR = Path(os.getenv("WCFI_WEB_DIR", str(DEFAULT_WEB_DIR)))
 logger = logging.getLogger(__name__)
 
-DESKTOP_CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; "
-    "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
-    "frame-ancestors 'none'"
-)
-
-
 class _BackupRequest(BaseModel):
     destination: str
+
+
+def _resolve_desktop_sync_config(
+    manifest_url: str | None, sync_lock_path: Path | None
+) -> tuple[str, Path] | None:
+    if manifest_url and sync_lock_path is not None:
+        return manifest_url, sync_lock_path
+    user_data = os.getenv("WCFI_USER_DATA_DIR")
+    resource_dir = os.getenv("WCFI_RESOURCE_DIR")
+    if not (user_data and resource_dir):
+        return None
+    resolved_manifest = os.getenv("WCFI_PUBLIC_JOBS_MANIFEST_URL", "").strip()
+    if not resolved_manifest:
+        cfg_file = Path(resource_dir).expanduser().resolve() / "public-job-manifest.txt"
+        resolved_manifest = (
+            cfg_file.read_text(encoding="utf-8").strip() if cfg_file.is_file() else ""
+        )
+    lock = Path(user_data).expanduser().resolve() / "runtime" / "job-sync.lock"
+    return resolved_manifest, lock
 
 
 def _make_recommendation_index_task(
@@ -91,7 +110,12 @@ def _make_recommendation_index_task(
     return _step, _next_interval
 
 
-def create_app() -> FastAPI:
+def create_app(
+    *,
+    manifest_url: str | None = None,
+    sync_lock_path: Path | None = None,
+    desktop_token: str | None = None,
+) -> FastAPI:
     """Build the application with its routes, dependencies and static mount."""
 
     @asynccontextmanager
@@ -102,6 +126,7 @@ def create_app() -> FastAPI:
         llm_cache.configure(database.catalog)
 
         app.state.database = database
+        app.state.public_job_lookup = CatalogFacade(database.catalog)
         app.state.agent_memory = AgentMemoryManager(AgentMemoryStore(database.user))
         app.state.waterlooworks = create_waterlooworks_service()
         embedding_config = EmbeddingConfig.from_env()
@@ -128,15 +153,20 @@ def create_app() -> FastAPI:
             interval_seconds=rec_interval,
             initial_delay_seconds=1.0,
         )
+        app.state.recommendation_indexer.bind_trigger(
+            lambda: scheduler.trigger("recommendation_index")
+        )
 
-        if os.getenv("WCFI_USER_DATA_DIR") and os.getenv("WCFI_RESOURCE_DIR"):
-            from wecanfindintern.desktop.job_sync_service import BackgroundJobSyncService
-            from wecanfindintern.desktop.runtime import DesktopPaths
+        sync_cfg = _resolve_desktop_sync_config(manifest_url, sync_lock_path)
+        if sync_cfg is not None:
+            from wecanfindintern.catalog.features.sync_feed.service import (
+                BackgroundJobSyncService,
+            )
 
-            desktop_paths = DesktopPaths.from_env()
+            resolved_manifest, resolved_lock = sync_cfg
             sync_service = BackgroundJobSyncService(
-                manifest_url=desktop_paths.public_job_manifest,
-                lock_path=desktop_paths.runtime / "job-sync.lock",
+                manifest_url=resolved_manifest,
+                lock_path=resolved_lock,
                 catalog_store=database.catalog,
                 on_synced=lambda: scheduler.trigger("recommendation_index"),
             )
@@ -194,6 +224,7 @@ def create_app() -> FastAPI:
     app.include_router(interview_router)
     app.include_router(cover_letter_router)
     app.include_router(jobs_router)
+    app.include_router(waterlooworks_tracker_router)
     app.include_router(tracker_router)
     app.include_router(profile_router)
     app.include_router(resumes_router)
@@ -247,28 +278,9 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def frontend_cache_headers(request: Request, call_next):
-        desktop_token = os.getenv("WCFI_DESKTOP_TOKEN")
-        if desktop_token:
-            from wecanfindintern.desktop.security import enforce_desktop_token
-
-            response = await enforce_desktop_token(
-                request, call_next, expected_token=desktop_token
-            )
-        else:
-            response = await call_next(request)
-        path = request.url.path
-        response.headers["Content-Security-Policy"] = DESKTOP_CSP
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        if path in ("/", "/index.html"):
-            response.headers["Cache-Control"] = "no-store"
-        elif path.startswith("/assets/") and response.status_code == 200:
-            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif path.startswith("/geo/") or path in (
-            "/icons.svg", "/mark.svg", "/appearance.js", "/licenses.txt"
-        ):
-            response.headers["Cache-Control"] = "public, max-age=300"
-        return response
+        return await apply_frontend_and_security_headers(
+            request, call_next, expected_token=desktop_token
+        )
 
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True, check_dir=False), name="web")

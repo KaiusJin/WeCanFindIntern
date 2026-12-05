@@ -7,7 +7,6 @@ const nativeTarget = `${process.platform}-${process.arch}`;
 const macInstallGuide = path.join(__dirname, "assets", "INSTALL-macOS.txt");
 const extraResource = [
   rendererWeb,
-  path.join(projectRoot, "database"),
   path.join(__dirname, "resources", "public-job-manifest.txt"),
   path.join(__dirname, "resources", "backend"),
 ]
@@ -74,8 +73,6 @@ module.exports = {
         path.join(rendererWeb, "licenses.txt"),
         path.join(rendererWeb, "geo", "us-states-10m.json"),
         path.join(rendererWeb, "geo", "canada-provinces.geojson"),
-        path.join(projectRoot, "database", "schema_user.sql"),
-        path.join(projectRoot, "database", "schema_catalog.sql"),
         path.join(__dirname, "resources", "public-job-manifest.txt"),
         path.join(
           __dirname,

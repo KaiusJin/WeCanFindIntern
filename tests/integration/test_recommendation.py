@@ -5,15 +5,15 @@ from uuid import UUID, uuid4
 import pytest
 
 from tests.integration.test_job_sync import apply, feed_row, query_catalog, reset_cursor
-from wecanfindintern.agent.recommend.documents import DOCUMENT_VERSION
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.indexer import RecommendationIndexer
-from wecanfindintern.agent.recommend.repository import (
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.db.helpers import loads_json
+from wecanfindintern.recommendations.documents import DOCUMENT_VERSION
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.db.helpers import loads_json
-from wecanfindintern.db.read_repository import JobReadRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
 pytestmark = pytest.mark.db

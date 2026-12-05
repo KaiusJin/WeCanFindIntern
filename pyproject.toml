@@ -31,6 +31,9 @@ dependencies = [
 where = ["src"]
 exclude = ["*.tests", "*.tests.*"]
 
+[tool.setuptools.package-data]
+"wecanfindintern.db" = ["schemas/*.sql"]
+
 [tool.setuptools.exclude-package-data]
 "*" = ["tests/*", "tests/**/*"]
 

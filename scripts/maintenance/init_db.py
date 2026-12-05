@@ -6,8 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from wecanfindintern.config import Settings
 from wecanfindintern.desktop.schema import initialize_database
+from wecanfindintern.platform.config import Settings
 
 
 def main() -> None:

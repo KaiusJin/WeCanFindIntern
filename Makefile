@@ -2,12 +2,15 @@ PYTHON ?= .venv/bin/python
 RUFF ?= .venv/bin/ruff
 NODE ?= node
 
-.PHONY: check lint test test-db contract frontend-check format-check
+.PHONY: check lint boundaries test test-db contract frontend-check format-check
 
-check: lint test test-db contract frontend-check
+check: lint boundaries test test-db contract frontend-check
 
 lint:
 	$(RUFF) check src tests scripts desktop/build
+
+boundaries:
+	PYTHONPATH=src $(PYTHON) scripts/dev/check_backend_boundaries.py
 
 test:
 	PYTHONPATH=src $(PYTHON) -m pytest -m "not db"

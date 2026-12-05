@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from wecanfindintern.desktop.job_sync_service import BackgroundJobSyncService
+from wecanfindintern.catalog.features.sync_feed.service import BackgroundJobSyncService
 
 
 def test_scheduler_persists_sync_result(monkeypatch, tmp_path) -> None:
@@ -18,7 +18,7 @@ def test_scheduler_persists_sync_result(monkeypatch, tmp_path) -> None:
         assert catalog_store is fake_store
         return {"status": "success", "version": 7, "records_applied": 3}
 
-    monkeypatch.setattr("wecanfindintern.desktop.job_sync_service.sync_feed", fake_sync)
+    monkeypatch.setattr("wecanfindintern.catalog.features.sync_feed.service.sync_feed", fake_sync)
     triggered = []
     service = BackgroundJobSyncService(
         manifest_url="https://jobs.example/manifest.json",
@@ -43,7 +43,7 @@ def test_scheduler_records_sync_failure(monkeypatch, tmp_path) -> None:
     async def fake_sync(*_args, **_kwargs):
         raise RuntimeError("feed unavailable")
 
-    monkeypatch.setattr("wecanfindintern.desktop.job_sync_service.sync_feed", fake_sync)
+    monkeypatch.setattr("wecanfindintern.catalog.features.sync_feed.service.sync_feed", fake_sync)
     service = BackgroundJobSyncService(
         manifest_url="https://jobs.example/manifest.json",
         lock_path=tmp_path / "job-sync.lock",

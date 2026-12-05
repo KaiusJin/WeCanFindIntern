@@ -8,13 +8,16 @@ import asyncio
 import json
 from dataclasses import asdict
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.indexer import (
+from wecanfindintern.db.pool import Database
+from wecanfindintern.platform.config import Settings
+from wecanfindintern.recommendations.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.recommendations.indexer import (
     RecommendationIndexer,
     load_waterloo_jobs_from_sqlite,
 )
-from wecanfindintern.config import Settings
-from wecanfindintern.db.pool import Database
 
 
 async def run(*, limit: int | None, lexical_only: bool) -> None:
