@@ -12,9 +12,9 @@ import pytest
 from wecanfindintern.agent.tools import (
     AgentDeps,
     ToolError,
-    _merge_profile,
     run_tool,
 )
+from wecanfindintern.profile.domain.merge import merge_profile as _merge_profile
 from wecanfindintern.profile.models import (
     ProfileBasics,
     ProfilePayload,

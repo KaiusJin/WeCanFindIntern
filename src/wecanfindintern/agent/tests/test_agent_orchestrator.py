@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 import wecanfindintern.agent.orchestrator as orchestrator_module
+import wecanfindintern.agent.planner.llm_planner as llm_planner_module
 from wecanfindintern.agent.memory.models import WorkingContext
 from wecanfindintern.agent.models import (
     AgentApproval,
@@ -282,7 +283,7 @@ def test_planner_uses_recommendations_for_personal_preferences_and_avoids_card_r
         captured.update(kwargs)
         return SimpleNamespace(data={"reply": "", "tool_calls": []})
 
-    monkeypatch.setattr(orchestrator_module, "complete_json", fake_complete_json)
+    monkeypatch.setattr(llm_planner_module, "complete_json", fake_complete_json)
     deps = make_deps(FakeDomain())
     deps.llm_config = SimpleNamespace(
         provider="DeepSeek", model_name="deepseek-chat", api_key="x", api_base=None
@@ -1194,7 +1195,7 @@ def test_plan_turn_sends_json_mode_feedback_and_injection_guard(monkeypatch):
         captured.update(kwargs)
         return SimpleNamespace(data={"reply": "ok", "tool_calls": []})
 
-    monkeypatch.setattr(orchestrator_module, "complete_json", fake_complete_json)
+    monkeypatch.setattr(llm_planner_module, "complete_json", fake_complete_json)
     deps = make_deps(FakeDomain())
     deps.llm_config = SimpleNamespace(
         provider="DeepSeek", model_name="deepseek-chat", api_key="x", api_base=None
@@ -1242,7 +1243,7 @@ def test_plan_turn_repairs_array_output_before_returning(monkeypatch):
         calls.append(kwargs)
         return next(responses)
 
-    monkeypatch.setattr(orchestrator_module, "complete_json", fake_complete_json)
+    monkeypatch.setattr(llm_planner_module, "complete_json", fake_complete_json)
     deps = make_deps(FakeDomain())
     deps.llm_config = SimpleNamespace(
         provider="DeepSeek", model_name="deepseek-chat", api_key="x", api_base=None
@@ -1265,7 +1266,7 @@ def test_plan_turn_repairs_array_output_before_returning(monkeypatch):
 
 def test_plan_turn_rejects_output_when_repair_is_still_invalid(monkeypatch):
     monkeypatch.setattr(
-        orchestrator_module,
+        llm_planner_module,
         "complete_json",
         lambda **kwargs: SimpleNamespace(data=[{"reply": "comparison complete", "tool_calls": []}]),
     )
