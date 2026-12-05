@@ -2,10 +2,13 @@
 // their tab opens and stay mounted, so switching tabs keeps their state.
 import type { ComponentType } from "react";
 import type { TabId } from "../shared/lib/navigation";
+import { JobMatchPage, ResumeScorePage } from "../features/resume";
 import { SettingsPage } from "../features/settings";
 
 export type TabPage = { tab: TabId; className?: string; Page: ComponentType };
 
 export const tabPages: TabPage[] = [
+  { tab: "tab-ats-score", className: "diagnostic-page", Page: ResumeScorePage },
+  { tab: "tab-ats-match", className: "diagnostic-page", Page: JobMatchPage },
   { tab: "tab-settings", Page: SettingsPage },
 ];
