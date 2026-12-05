@@ -5,11 +5,15 @@ import { tabPages } from "./features";
 import { AppChrome } from "./shell/AppChrome";
 import { hashTabs, tabHashes } from "./shell/navigation";
 
+const fromHash = () => hashTabs[window.location.hash.slice(1)];
+
 function useHashRouting() {
-  useLayoutEffect(() => {
-    const fromHash = () => hashTabs[window.location.hash.slice(1)];
+  // Apply a deep link before the panes render, so the default tab never mounts for it.
+  useState(() => {
     const initial = fromHash();
     if (initial) activeTab.set(initial);
+  });
+  useLayoutEffect(() => {
     const onHashChange = () => {
       const tab = fromHash();
       if (tab) activeTab.set(tab);

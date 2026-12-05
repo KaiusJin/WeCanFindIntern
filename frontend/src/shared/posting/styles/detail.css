@@ -137,7 +137,7 @@
 
 .posting-actions :is(.job-bookmark-btn, .ww-bookmark-btn):hover { background: var(--surface-2); }
 
-.posting-actions posting-menu { display: inline-flex; }
+.posting-actions .posting-menu { display: inline-flex; }
 
 /* Career tools menu */
 .job-tools-menu { position: relative; }
@@ -188,14 +188,14 @@
 
 .job-tools-menu .btn-ai-action:hover { background: var(--accent-soft); color: var(--accent); transform: translateY(-1px); }
 
-.posting-actions posting-menu .lg-button[data-icon-only] {
+.posting-actions .posting-menu .lg-button[data-icon-only] {
   width: auto;
   height: 36px;
   padding: 0 14px;
   font-size: 12px;
 }
 
-.posting-actions posting-menu .lg-button__icon {
+.posting-actions .posting-menu .lg-button__icon {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -203,7 +203,7 @@
   white-space: nowrap;
 }
 
-.posting-actions posting-menu .lg-button__icon svg { width: 12px; height: 12px; }
+.posting-actions .posting-menu .lg-button__icon svg { width: 12px; height: 12px; }
 
 .posting-actions .posting-apply-menu .lg-button { color: var(--on-action); background: var(--action); }
 
