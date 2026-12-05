@@ -29,7 +29,7 @@ from wecanfindintern.waterlooworks.api import waterlooworks_router
 from wecanfindintern.waterlooworks.bootstrap import create_waterlooworks_service
 from wecanfindintern.waterlooworks.service import WaterlooWorksService
 
-DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "desktop" / "renderer" / "web"
+DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 WEB_DIR = Path(os.getenv("WCFI_WEB_DIR", str(DEFAULT_WEB_DIR)))
 logger = logging.getLogger(__name__)
 
