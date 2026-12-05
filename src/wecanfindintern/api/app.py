@@ -12,14 +12,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from wecanfindintern.agent.api import agent_router
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.store import AgentMemoryStore
-from wecanfindintern.api.routes.agent import agent_router
-from wecanfindintern.api.routes.ats import ats_router
-from wecanfindintern.api.routes.cover_letter import cover_letter_router
-from wecanfindintern.api.routes.interview import interview_router
-from wecanfindintern.api.routes.profile import profile_router
-from wecanfindintern.api.routes.resumes import resumes_router
+from wecanfindintern.ats.api import ats_router
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
     EmbeddingConfig,
@@ -28,8 +24,11 @@ from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
 from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
 from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.config import Settings
+from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
+from wecanfindintern.interview.api import interview_router
 from wecanfindintern.llm import cache as llm_cache
+from wecanfindintern.profile.api import profile_router, resumes_router
 from wecanfindintern.scheduler import ScheduledTaskStatus, TaskScheduler
 from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router

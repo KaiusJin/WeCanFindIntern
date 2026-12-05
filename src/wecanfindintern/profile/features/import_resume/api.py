@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile
 
-from wecanfindintern.api.resume_upload import extract_pdf_upload
+from wecanfindintern.profile.upload import extract_pdf_upload
 
 resumes_router = APIRouter(prefix="/api/v1/resumes", tags=["Resumes"])
 
