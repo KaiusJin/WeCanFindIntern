@@ -1,1 +1,0 @@
-"""Resume import vertical slice."""

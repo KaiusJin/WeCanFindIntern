@@ -16,6 +16,7 @@ from wecanfindintern.agent.api import agent_router
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.store import AgentMemoryStore
 from wecanfindintern.ats.api import ats_router
+from wecanfindintern.ats.resumes_api import resumes_router
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
     EmbeddingConfig,
@@ -28,11 +29,14 @@ from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
 from wecanfindintern.interview.api import interview_router
 from wecanfindintern.llm import cache as llm_cache
-from wecanfindintern.profile.api import profile_router, resumes_router
+from wecanfindintern.profile.api import profile_router
 from wecanfindintern.scheduler import ScheduledTaskStatus, TaskScheduler
 from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router
 from wecanfindintern.waterlooworks.bootstrap import create_waterlooworks_service
+from wecanfindintern.waterlooworks.integrations.tracker_api import (
+    waterlooworks_tracker_router,
+)
 from wecanfindintern.waterlooworks.service import WaterlooWorksService
 
 DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -196,6 +200,7 @@ def create_app() -> FastAPI:
     app.include_router(interview_router)
     app.include_router(cover_letter_router)
     app.include_router(jobs_router)
+    app.include_router(waterlooworks_tracker_router)
     app.include_router(tracker_router)
     app.include_router(profile_router)
     app.include_router(resumes_router)

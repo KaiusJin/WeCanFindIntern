@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from wecanfindintern.profile.domain.projections import extract_profile_skills
 from wecanfindintern.profile.models import UserProfile
 from wecanfindintern.waterlooworks.domain.boards import resolve_waterloo_opportunity_type
 from wecanfindintern.waterlooworks.domain.dates import parse_waterlooworks_date
@@ -35,25 +36,7 @@ def build_profile_query(profile: UserProfile, preferences: dict[str, str]) -> st
     """Build matching text without names, contact details, or profile URLs."""
 
     sections: list[str] = []
-    skills = sorted(
-        {
-            entry.name.strip()
-            for entry in profile.skills
-            if entry.name and entry.name.strip()
-        }
-        | {
-            skill.strip()
-            for project in profile.projects
-            for skill in project.skills
-            if skill.strip()
-        }
-        | {
-            skill.strip()
-            for work in profile.work_experience
-            for skill in work.skills
-            if skill.strip()
-        }
-    )
+    skills = sorted(extract_profile_skills(profile, lowercase=False))
     if preferences.get("TARGET_ROLES"):
         sections.append(f"Target roles: {preferences['TARGET_ROLES']}")
     if skills:

@@ -1,14 +1,16 @@
-"""Shared FastAPI adapter for safe PDF resume extraction."""
+"""Shared PDF resume extraction endpoint (with ATS parsing readiness scoring)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from wecanfindintern.ats.parsing_readiness import score_parsing_readiness
 from wecanfindintern.profile.parser import parse_resume_text
 from wecanfindintern.profile.security import MAX_PDF_BYTES, extract_pdf_text
+
+resumes_router = APIRouter(prefix="/api/v1/resumes", tags=["Resumes"])
 
 
 async def extract_pdf_upload(file: UploadFile) -> dict[str, Any]:
@@ -42,3 +44,8 @@ async def extract_pdf_upload(file: UploadFile) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except Exception as error:
         raise HTTPException(status_code=500, detail="PDF extraction failed.") from error
+
+
+@resumes_router.post("/extract-pdf")
+async def extract_pdf(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    return await extract_pdf_upload(file)

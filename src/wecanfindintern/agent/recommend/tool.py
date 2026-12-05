@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import re
 import time
 from dataclasses import replace
 from typing import Any
@@ -37,6 +36,10 @@ from wecanfindintern.catalog.features.recommend_jobs.scoring import ScoredCandid
 from wecanfindintern.catalog.models import JobDetail, JobListFilters, JobListItem
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
+from wecanfindintern.profile.domain.projections import (
+    extract_profile_skills,
+    is_early_career_profile,
+)
 from wecanfindintern.profile.models import UserProfile
 from wecanfindintern.waterlooworks.domain.boards import resolve_waterloo_opportunity_type
 
@@ -44,12 +47,7 @@ RECOMMENDATION_RANKING_VERSION = "recommend.v4"
 
 
 def _profile_skill_set(profile: UserProfile) -> set[str]:
-    skills = {entry.name.strip().lower() for entry in profile.skills if entry.name}
-    for entry in profile.projects:
-        skills.update(s.strip().lower() for s in entry.skills if s)
-    for entry in profile.work_experience:
-        skills.update(s.strip().lower() for s in entry.skills if s)
-    return {s for s in skills if s}
+    return extract_profile_skills(profile, lowercase=True)
 
 
 def _education_stage(profile: UserProfile) -> str:
@@ -65,16 +63,7 @@ def _education_stage(profile: UserProfile) -> str:
 
 
 def _is_early_career_profile(profile: UserProfile) -> bool:
-    if any(entry.expected_graduation or entry.status == "studying" for entry in profile.education):
-        return True
-    senior_pattern = re.compile(
-        r"\b(?:senior|sr\.?|staff|principal|lead|manager|director|architect|head)\b",
-        re.IGNORECASE,
-    )
-    has_senior_work = any(
-        senior_pattern.search(entry.title or "") for entry in profile.work_experience
-    )
-    return bool(profile.education) and len(profile.work_experience) <= 3 and not has_senior_work
+    return is_early_career_profile(profile)
 
 
 def _cap_candidates_by_source(

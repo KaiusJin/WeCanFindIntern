@@ -57,8 +57,21 @@ from wecanfindintern.agent.recommend.tool import tool_recommend_jobs
 from wecanfindintern.catalog.features.recommend_jobs.scoring import is_expired, score_candidate
 from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.domain.classification import normalize_tag
-from wecanfindintern.profile.domain.projections import profile_resume_text
-from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, UserProfile
+from wecanfindintern.profile.domain.merge import (
+    basics_diff as _basics_diff,
+)
+from wecanfindintern.profile.domain.merge import (
+    merge_profile as _merge_profile,
+)
+from wecanfindintern.profile.domain.merge import (
+    section_diff as _section_diff,
+)
+from wecanfindintern.profile.domain.projections import (
+    extract_profile_skills,
+    is_early_career_profile,
+    profile_resume_text,
+)
+from wecanfindintern.profile.models import ProfilePayload, UserProfile
 from wecanfindintern.tracker.models import (
     TrackedApplication,
 )
@@ -313,18 +326,11 @@ async def tool_analyse_job(args: dict[str, Any], deps: AgentDeps, phase: str) ->
 
 
 def _profile_skills_for_comparison(profile: UserProfile) -> set[str]:
-    skills = {entry.name.strip().lower() for entry in profile.skills if entry.name}
-    for entry in profile.projects:
-        skills.update(skill.strip().lower() for skill in entry.skills if skill.strip())
-    for entry in profile.work_experience:
-        skills.update(skill.strip().lower() for skill in entry.skills if skill.strip())
-    return skills
+    return extract_profile_skills(profile, lowercase=True)
 
 
 def _is_early_career_for_comparison(profile: UserProfile) -> bool:
-    return any(
-        entry.expected_graduation or entry.status == "studying" for entry in profile.education
-    ) or (bool(profile.education) and len(profile.work_experience) <= 3)
+    return is_early_career_profile(profile)
 
 
 async def tool_compare_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) -> dict[str, Any]:
@@ -847,99 +853,6 @@ async def tool_remove_from_tracker(
         "data": {"results": results},
         "summary": f"Tracker removal: {removed} removed, {missing} not found.",
     }
-
-
-def _basics_diff(current: UserProfile, proposed: ProfilePayload) -> list[dict[str, Any]]:
-    changes: list[dict[str, Any]] = []
-    for field in ProfileBasics.model_fields:
-        old = getattr(current.basics, field)
-        new = getattr(proposed.basics, field)
-        if old != new:
-            changes.append(
-                {
-                    "section": "basics",
-                    "field": field,
-                    "old": old,
-                    "new": new,
-                }
-            )
-    return changes
-
-
-def _section_diff(current: UserProfile, proposed: ProfilePayload) -> list[dict[str, Any]]:
-    changes: list[dict[str, Any]] = []
-    current_skills = sorted(s.name for s in current.skills)
-    proposed_skills = sorted(s.name for s in proposed.skills)
-    if current_skills != proposed_skills:
-        changes.append(
-            {
-                "section": "skills",
-                "field": "skills",
-                "old": current_skills,
-                "new": proposed_skills,
-            }
-        )
-    current_edu = [e.institution for e in current.education]
-    proposed_edu = [e.institution for e in proposed.education]
-    if current_edu != proposed_edu:
-        changes.append(
-            {
-                "section": "education",
-                "field": "institutions",
-                "old": current_edu,
-                "new": proposed_edu,
-            }
-        )
-    current_work = [f"{e.company} / {e.title}" for e in current.work_experience]
-    proposed_work = [f"{e.company} / {e.title}" for e in proposed.work_experience]
-    if current_work != proposed_work:
-        changes.append(
-            {
-                "section": "work_experience",
-                "field": "entries",
-                "old": current_work,
-                "new": proposed_work,
-            }
-        )
-    current_projects = [p.name for p in current.projects]
-    proposed_projects = [p.name for p in proposed.projects]
-    if current_projects != proposed_projects:
-        changes.append(
-            {
-                "section": "projects",
-                "field": "names",
-                "old": current_projects,
-                "new": proposed_projects,
-            }
-        )
-    return changes
-
-
-def _merge_profile(current: UserProfile, proposed: ProfilePayload) -> ProfilePayload:
-    """Merge a partial update payload onto the current profile.
-
-    Sections the caller explicitly provided replace the current section; other
-    sections and unspecified basics fields are preserved.
-    """
-
-    merged = current.model_dump(mode="json")
-    for section in (
-        "education",
-        "work_experience",
-        "projects",
-        "skills",
-        "certifications",
-        "languages",
-        "awards",
-    ):
-        if section in proposed.model_fields_set:
-            merged[section] = [item.model_dump(mode="json") for item in getattr(proposed, section)]
-    if "basics" in proposed.model_fields_set:
-        basics = proposed.basics
-        for field, value in basics.model_dump(mode="json").items():
-            if field in basics.model_fields_set:
-                merged["basics"][field] = value
-    return ProfilePayload.model_validate(merged)
 
 
 async def tool_update_profile(args: dict[str, Any], deps: AgentDeps, phase: str) -> dict[str, Any]:

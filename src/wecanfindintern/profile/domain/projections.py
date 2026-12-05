@@ -2,8 +2,50 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from typing import Any
+
+_SENIOR_TITLE_RE = re.compile(
+    r"\b(?:senior|sr\.?|staff|principal|lead|manager|director|architect|head)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_profile_skills(profile: Any, *, lowercase: bool = True) -> set[str]:
+    """Collect deduplicated skill names from skills, projects, and work experience."""
+
+    def _norm(value: str) -> str:
+        cleaned = value.strip()
+        return cleaned.lower() if lowercase else cleaned
+
+    skills = {
+        _norm(entry.name)
+        for entry in (getattr(profile, "skills", None) or [])
+        if getattr(entry, "name", None) and entry.name.strip()
+    }
+    for project in getattr(profile, "projects", None) or []:
+        skills.update(_norm(s) for s in (getattr(project, "skills", None) or []) if s and s.strip())
+    for work in getattr(profile, "work_experience", None) or []:
+        skills.update(_norm(s) for s in (getattr(work, "skills", None) or []) if s and s.strip())
+    return {s for s in skills if s}
+
+
+def is_early_career_profile(profile: Any) -> bool:
+    """Return True when the profile represents a student or early-career candidate."""
+
+    education = getattr(profile, "education", None) or []
+    work_experience = getattr(profile, "work_experience", None) or []
+    if any(
+        getattr(entry, "expected_graduation", None) or getattr(entry, "status", None) == "studying"
+        for entry in education
+    ):
+        return True
+    has_senior_work = any(
+        _SENIOR_TITLE_RE.search(getattr(entry, "title", None) or "")
+        for entry in work_experience
+    )
+    return bool(education) and len(work_experience) <= 3 and not has_senior_work
 
 
 def profile_resume_text(profile: Any) -> str:
