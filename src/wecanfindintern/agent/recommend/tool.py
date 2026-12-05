@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import re
 import time
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -226,6 +227,8 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
         work_modes=tuple(parsed.work_modes),
         opportunity_types=tuple(parsed.opportunity_types),
     )
+    # Public jobs carry no opportunity type; that filter only narrows WaterlooWorks.
+    public_filters = replace(retrieval_filters, opportunity_types=())
     query_text = build_profile_query(profile, preferences)
     embedding: list[float] | None = None
     embedding_ready = {source: False for source in requested_sources}
@@ -264,7 +267,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                     query_embedding=embedding if embedding_ready.get("public") else None,
                     embedding_config=(embedding_config if embedding_ready.get("public") else None),
                     limit=candidate_limit,
-                    filters=retrieval_filters,
+                    filters=public_filters,
                 )
                 if rows:
                     retrieval_modes["public"] = (
@@ -283,10 +286,9 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
             }
             if isinstance(deps.job_repo, JobReadRepository):
                 fallback_args.update(
-                    target_roles=list(retrieval_filters.target_roles),
-                    locations=list(retrieval_filters.locations),
-                    work_modes=list(retrieval_filters.work_modes),
-                    opportunity_types=list(retrieval_filters.opportunity_types),
+                    target_roles=list(public_filters.target_roles),
+                    locations=list(public_filters.locations),
+                    work_modes=list(public_filters.work_modes),
                 )
             rows = await recall_method(
                 **fallback_args,
@@ -295,7 +297,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
         if rows:
             for row in rows:
                 item: JobListItem = row["item"]
-                location = item.location.display_name if item.location else None
+                location = item.location.text if item.location else None
                 candidates.append(
                     {
                         "source": "public",
@@ -305,15 +307,13 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                         "location": location,
                         "location_text": location,
                         "work_mode": item.work_mode,
-                        "opportunity_type": item.opportunity_type,
                         "recruiting_term": (
                             item.recruiting_term.display_name if item.recruiting_term else None
                         ),
                         "date_posted": (item.date_posted.isoformat() if item.date_posted else None),
                         "application_deadline": None,
                         "application_url": row.get("url"),
-                        "skill_tags": item.skill_tags + item.display_tags,
-                        "requirement_tags": row.get("requirement_tags") or [],
+                        "skill_tags": item.skill_tags,
                         "description": row.get("description"),
                         "retrieval": row.get("retrieval") or {},
                         "retrieval_sources": row.get("retrieval_sources")
@@ -331,7 +331,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                     continue
                 valid_detail = detail if isinstance(detail, JobDetail) else None
                 sources = getattr(valid_detail, "sources", None) or []
-                location = item.location.display_name if item.location else None
+                location = item.location.text if item.location else None
                 candidates.append(
                     {
                         "source": "public",
@@ -346,8 +346,7 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
                         "application_url": (
                             (sources[0].direct_url or sources[0].url) if sources else None
                         ),
-                        "skill_tags": item.skill_tags + item.display_tags,
-                        "requirement_tags": (getattr(valid_detail, "requirement_tags", None) or []),
+                        "skill_tags": item.skill_tags,
                         "description": (
                             valid_detail.description if valid_detail is not None else None
                         ),
@@ -438,8 +437,10 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
             continue
         if parsed.work_modes and candidate.get("work_mode") not in parsed.work_modes:
             continue
-        if parsed.opportunity_types and candidate.get("opportunity_type") not in set(
+        if (
             parsed.opportunity_types
+            and candidate.get("source") == "waterloo_work"
+            and candidate.get("opportunity_type") not in set(parsed.opportunity_types)
         ):
             continue
         scored: ScoredCandidate = score_candidate(

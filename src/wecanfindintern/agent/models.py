@@ -156,7 +156,11 @@ class SearchJobsArgs(BaseModel):
     work_modes: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=list, max_length=3
     )
-    opportunity_types: list[OpportunityType] = Field(default_factory=list, max_length=10)
+    opportunity_types: list[OpportunityType] = Field(
+        default_factory=list,
+        max_length=10,
+        description="WaterlooWorks only; public jobs carry no opportunity type.",
+    )
     recruiting_terms: list[str] = Field(default_factory=list, max_length=10)
     posted_after: date | None = None
     source: Literal["all", "public", "waterloo_work"] = "all"
@@ -228,7 +232,11 @@ class RecommendJobsArgs(BaseModel):
     work_modes: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=list, max_length=3
     )
-    opportunity_types: list[OpportunityType] = Field(default_factory=list, max_length=10)
+    opportunity_types: list[OpportunityType] = Field(
+        default_factory=list,
+        max_length=10,
+        description="WaterlooWorks only; public jobs carry no opportunity type.",
+    )
     use_semantic_retrieval: bool = True
     use_llm_rerank: bool = False
     exclude_tracked: bool = True

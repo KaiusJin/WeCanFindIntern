@@ -197,3 +197,29 @@ def test_job_detail_and_salary_filters_use_hourly_rates(database, run):
 
     facets = run(repo.job_facets())
     assert {item.value for item in facets.work_modes} == {"remote"}
+
+
+def test_bookmark_copies_the_public_job_with_hourly_salary(database, run):
+    from uuid import UUID
+
+    import psycopg
+
+    from tests.integration.conftest import TEST_DATABASE_URL
+    from wecanfindintern.tracker.repository import TrackerRepository
+
+    job_id = seed_job(title="Platform Intern")
+    with psycopg.connect(TEST_DATABASE_URL) as connection:
+        connection.execute(
+            "UPDATE jobs SET salary_min=30, salary_max=40 WHERE job_id=%s", (job_id,)
+        )
+        connection.execute(
+            "INSERT INTO job_sources (job_id, source, source_url, source_fingerprint) "
+            "SELECT id, 'greenhouse', 'https://example.com/1', %s FROM jobs WHERE job_id=%s",
+            (bytes(32), job_id),
+        )
+
+    tracked = run(TrackerRepository(database.pool).bookmark_job(UUID(job_id)))
+
+    assert tracked.title == "Platform Intern"
+    assert tracked.salary_text == "$30.00–$40.00 /hour"
+    assert tracked.job_url == "https://example.com/1"

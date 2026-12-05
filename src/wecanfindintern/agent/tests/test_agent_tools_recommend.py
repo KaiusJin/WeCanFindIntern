@@ -45,7 +45,6 @@ class RecallJobRepo:
                 "item": job,
                 "description": description,
                 "url": "https://example.com/apply",
-                "requirement_tags": getattr(job, "requirement_tags", []),
                 "retrieval_sources": ["skill_tags"],
             }
             for job, description in self.entries
@@ -80,7 +79,6 @@ def make_job(
     company="Acme",
     skills=("python", "fastapi"),
     description="Build APIs with Python and FastAPI.",
-    requirement_tags=(),
     work_mode="remote",
     deadline=None,
 ):
@@ -88,15 +86,12 @@ def make_job(
         id=uuid4(),
         title=title,
         company_name=company,
-        location=SimpleNamespace(display_name="Waterloo, ON"),
+        location=SimpleNamespace(text="Waterloo, ON"),
         work_mode=work_mode,
-        opportunity_type="internship",
         recruiting_term=SimpleNamespace(display_name="Fall 2026"),
         date_posted=None,
         skill_tags=list(skills),
-        display_tags=[],
         description=description,
-        requirement_tags=list(requirement_tags),
         application_deadline=deadline,
     )
 

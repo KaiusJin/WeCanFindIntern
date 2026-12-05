@@ -80,7 +80,7 @@ class RecommendationIndexer:
         self.embedding_batch_size = embedding_batch_size
 
     async def enqueue_stale_public_documents(self) -> int:
-        """Queue active jobs whose derived document is absent or on an old version."""
+        """Queue jobs whose derived document is absent or on an old version."""
 
         async with self.pool.connection() as connection:
             cursor = await connection.execute(
@@ -88,12 +88,11 @@ class RecommendationIndexer:
                 INSERT INTO recommendation_index_queue(
                     public_job_id, queued_at, attempts, last_error
                 )
-                SELECT j.public_id, now(), 0, NULL
+                SELECT j.job_id, now(), 0, NULL
                 FROM jobs j
                 LEFT JOIN recommendation_documents d
-                  ON d.source='public' AND d.public_job_id=j.public_id
-                WHERE j.status=1
-                  AND (d.id IS NULL OR d.index_version<>%s)
+                  ON d.source='public' AND d.public_job_id=j.job_id
+                WHERE d.id IS NULL OR d.index_version<>%s
                 ON CONFLICT(public_job_id) DO UPDATE SET
                     queued_at=EXCLUDED.queued_at,
                     attempts=0,
@@ -130,7 +129,7 @@ class RecommendationIndexer:
                 async with self.pool.connection() as connection:
                     await connection.execute(
                         "DELETE FROM recommendation_index_queue WHERE public_job_id=%s;",
-                        (row["public_id"],),
+                        (row["job_id"],),
                     )
             if len(rows) < page_limit:
                 break
@@ -154,14 +153,12 @@ class RecommendationIndexer:
 
         report = IndexReport()
         sql = """
-            SELECT j.id AS internal_id,j.public_id,j.title,j.company_name,
-                   j.company_industry,j.location_text,j.work_mode,j.opportunity_type,
-                   j.job_category,j.job_function,j.skill_tags,j.requirement_tags,
+            SELECT j.id AS internal_id,j.job_id,j.title,j.company_name,
+                   j.location_text,j.work_mode,j.job_category,j.skill_tags,
                    j.date_posted,j.description
             FROM recommendation_index_queue q
-            JOIN jobs j ON j.public_id=q.public_job_id
-            WHERE j.status=1
-              AND q.attempts < %s
+            JOIN jobs j ON j.job_id=q.public_job_id
+            WHERE q.attempts < %s
             ORDER BY q.queued_at,q.public_job_id
             LIMIT %s;
         """
@@ -177,26 +174,26 @@ class RecommendationIndexer:
                 report.skipped += int(not changed)
                 report.chunks_written += len(chunks)
             except Exception as error:
-                await self._record_queue_failure(row["public_id"], error)
+                await self._record_queue_failure(row["job_id"], error)
                 report.indexing_errors += 1
                 continue
 
             pending_embeddings = chunks[:1]
             if self.embedder is not None and not pending_embeddings:
                 pending_embeddings = await self._missing_primary_embedding(
-                    source="public", source_job_id=str(row["public_id"]), limit=1
+                    source="public", source_job_id=str(row["job_id"]), limit=1
                 )
             if self.embedder is not None and pending_embeddings:
                 try:
                     report.chunks_embedded += await self._embed_chunks(pending_embeddings)
                 except Exception as error:
-                    await self._record_queue_failure(row["public_id"], error)
+                    await self._record_queue_failure(row["job_id"], error)
                     report.embedding_errors += 1
                     continue
             async with self.pool.connection() as connection:
                 await connection.execute(
                     "DELETE FROM recommendation_index_queue WHERE public_job_id=%s;",
-                    (row["public_id"],),
+                    (row["job_id"],),
                 )
         if report.updated:
             async with self.pool.connection() as connection:
@@ -350,11 +347,10 @@ class RecommendationIndexer:
 
     async def _load_public_page(self, *, after_id: int, limit: int) -> list[dict[str, Any]]:
         sql = """
-            SELECT id AS internal_id, public_id, title, company_name, company_industry,
-                   location_text, work_mode, opportunity_type, job_category,
-                   job_function, skill_tags, requirement_tags, date_posted, description
+            SELECT id AS internal_id, job_id, title, company_name, location_text,
+                   work_mode, job_category, skill_tags, date_posted, description
             FROM jobs
-            WHERE status=1 AND id>%s
+            WHERE id>%s
             ORDER BY id
             LIMIT %s;
         """

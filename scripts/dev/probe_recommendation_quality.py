@@ -164,14 +164,14 @@ async def main() -> None:
                 relevant = await (
                     await connection.execute(
                         """SELECT LEFT(description,2000) AS d FROM jobs
-                        WHERE status=1 AND title ILIKE '%frontend%intern%'
+                        WHERE title ILIKE '%frontend%intern%'
                           AND description IS NOT NULL AND length(description)>200 LIMIT 1"""
                     )
                 ).fetchone()
                 unrelated = await (
                     await connection.execute(
                         """SELECT LEFT(description,2000) AS d FROM jobs
-                        WHERE status=1 AND (title ILIKE '%registered nurse%'
+                        WHERE (title ILIKE '%registered nurse%'
                           OR title ILIKE '%civil engineer%')
                           AND description IS NOT NULL AND length(description)>200 LIMIT 1"""
                     )

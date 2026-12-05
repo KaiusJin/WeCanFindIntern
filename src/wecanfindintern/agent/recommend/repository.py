@@ -130,7 +130,7 @@ class RecommendationRepository:
         if not ranked_ids:
             return []
         details = await self._load_public_details(ranked_ids)
-        by_id = {str(row["public_id"]): row for row in details}
+        by_id = {str(row["job_id"]): row for row in details}
         results: list[dict[str, Any]] = []
         for job_id in ranked_ids:
             row = by_id.get(job_id)
@@ -149,7 +149,6 @@ class RecommendationRepository:
                     "item": item,
                     "description": row["description_excerpt"],
                     "url": row["application_url"],
-                    "requirement_tags": row["requirement_tags"] or [],
                     "retrieval": retrieval,
                     "retrieval_sources": sources,
                 }
@@ -294,13 +293,6 @@ class RecommendationRepository:
                 d.search_document @@ query.tsq
                 OR d.normalized_skills && %s::text[]
             )
-            AND (
-                d.source <> 'public'
-                OR EXISTS (
-                    SELECT 1 FROM jobs active_job
-                    WHERE active_job.public_id=d.public_job_id AND active_job.status=1
-                )
-            )
             {filter_sql}
             ORDER BY score DESC, d.indexed_at DESC
             LIMIT %s;
@@ -341,14 +333,6 @@ class RecommendationRepository:
                 WHERE e.provider=%s AND e.model=%s AND e.dimensions=%s
                   AND c.chunk_index=0
                   AND source_document.source=%s
-                  AND (
-                      source_document.source <> 'public'
-                      OR EXISTS (
-                          SELECT 1 FROM jobs active_job
-                          WHERE active_job.public_id=source_document.public_job_id
-                            AND active_job.status=1
-                      )
-                  )
                   {filter_sql}
                 ORDER BY e.embedding::vector({dimension}) <=> %s::vector({dimension})
                 LIMIT %s
@@ -383,14 +367,13 @@ class RecommendationRepository:
     async def _load_public_details(self, ranked_ids: list[str]) -> list[dict[str, Any]]:
         sql = f"""
             SELECT {JOB_SELECT},LEFT(j.description,3000) AS description_excerpt,
-                   j.requirement_tags,
                    (
                        SELECT coalesce(js.direct_url,js.source_url)
                        FROM job_sources js WHERE js.job_id=j.id
-                       ORDER BY js.first_seen_at,js.id LIMIT 1
+                       ORDER BY js.id LIMIT 1
                    ) AS application_url
             FROM jobs j
-            WHERE j.status=1 AND j.public_id=ANY(%s::uuid[]);
+            WHERE j.job_id=ANY(%s::uuid[]);
         """
         async with self.pool.connection() as connection:
             return await (await connection.execute(sql, (ranked_ids,))).fetchall()

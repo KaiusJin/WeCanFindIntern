@@ -30,7 +30,7 @@ def test_waterloo_opportunity_type_is_indexed():
             "requirement_tags": ["bachelors"],
         }
     )
-    assert DOCUMENT_VERSION == "recommend-document.v6"
+    assert DOCUMENT_VERSION == "recommend-document.v7"
     assert document.metadata["opportunity_type"] == "co_op"
     assert "Opportunity type: co_op" in document.document_text
     assert document.role_family == "software_engineering"

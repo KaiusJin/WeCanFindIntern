@@ -36,13 +36,11 @@ def make_job(
         id=job_id or uuid4(),
         title=title,
         company_name=company,
-        location=SimpleNamespace(display_name="Toronto, ON"),
+        location=SimpleNamespace(text="Toronto, ON"),
         work_mode="hybrid",
-        opportunity_type="internship",
         recruiting_term=SimpleNamespace(display_name="Fall 2026"),
         date_posted=None,
         skill_tags=list(skills),
-        display_tags=[],
         description=description,
     )
 
@@ -332,7 +330,8 @@ def test_search_jobs_passes_public_filters_and_relevance_sort():
     assert filters.query == "python"
     assert filters.company == "Acme"
     assert filters.work_modes == ["hybrid"]
-    assert filters.opportunity_types == ["internship"]
+    # Public jobs have no opportunity type, so that filter is not passed on.
+    assert not hasattr(filters, "opportunity_types")
     assert filters.recruiting_terms == ["Fall 2026"]
     assert filters.posted_after.isoformat() == "2026-08-01"
     assert filters.sort_by_relevance is True

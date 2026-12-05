@@ -159,13 +159,11 @@ class FakeDomain:
             id=job_id,
             title="Backend Intern",
             company_name="Acme",
-            location=SimpleNamespace(display_name="Toronto"),
+            location=SimpleNamespace(text="Toronto"),
             work_mode="hybrid",
-            opportunity_type="internship",
             recruiting_term=SimpleNamespace(display_name="Fall 2026"),
             date_posted=None,
             skill_tags=["python"],
-            display_tags=[],
             description="Python API work",
         )
 
