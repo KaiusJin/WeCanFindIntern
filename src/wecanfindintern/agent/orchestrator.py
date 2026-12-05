@@ -6,11 +6,11 @@ import asyncio
 import json
 import logging
 import re
-import threading
 import time
 from typing import Any
 from uuid import UUID
 
+from wecanfindintern.agent.approval_service import decide_agent_approval
 from wecanfindintern.agent.contracts import AgentDeps, ToolError
 from wecanfindintern.agent.memory.config import settings as memory_settings
 from wecanfindintern.agent.memory.models import WorkingContext
@@ -49,7 +49,7 @@ from wecanfindintern.agent.presenter.replies import (
 )
 from wecanfindintern.agent.repository import AgentRepository
 from wecanfindintern.agent.tools import is_write_tool, run_tool
-from wecanfindintern.llm.gateway import LLMError, stream_text
+from wecanfindintern.llm.gateway import LLMError, async_stream_text
 
 MAX_PLANNING_ROUNDS = 3
 MAX_FEEDBACK_CHARS = 6000
@@ -573,38 +573,22 @@ class AgentOrchestrator:
             working_context=working_context,
             streaming=True,
         )
-        queue: asyncio.Queue[str | None] = asyncio.Queue()
-        loop = asyncio.get_running_loop()
         chunks: list[str] = []
-        errors: list[Exception] = []
-
-        def produce() -> None:
-            try:
-                for piece in stream_text(
-                    provider=config.provider,
-                    model_name=config.model_name,
-                    api_key=config.api_key,
-                    api_base=config.api_base,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                ):
-                    chunks.append(piece)
-                    loop.call_soon_threadsafe(queue.put_nowait, piece)
-            except Exception as error:  # re-raised after the queue drains
-                errors.append(error)
-            finally:
-                loop.call_soon_threadsafe(queue.put_nowait, None)
-
-        threading.Thread(target=produce, daemon=True).start()
-        while True:
-            piece = await queue.get()
-            if piece is None:
-                break
-            yield {"type": "text_delta", "delta": piece}
-        if errors and not chunks:
-            raise errors[0]
-        if errors:
-            logger.warning("Reply stream failed mid-generation: %s", errors[0])
+        try:
+            async for piece in async_stream_text(
+                provider=config.provider,
+                model_name=config.model_name,
+                api_key=config.api_key,
+                api_base=config.api_base,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            ):
+                chunks.append(piece)
+                yield {"type": "text_delta", "delta": piece}
+        except Exception as error:
+            if not chunks:
+                raise
+            logger.warning("Reply stream failed mid-generation: %s", error)
         sink["reply"] = "".join(chunks).strip() or fallback
         if sink["reply"] == fallback and fallback:
             yield {"type": "text_delta", "delta": fallback}
@@ -635,78 +619,15 @@ class AgentOrchestrator:
         user_message: AgentMessage | None,
         session: AgentSession | None,
     ) -> AgentApprovalDecisionResult:
-        approval = await self.repo.get_approval(approval_id)
-        if approval is None or approval.status != "pending":
-            raise ToolError("approval_not_pending", "This approval is no longer pending.")
-        session = session or await self._require_session(approval.session_id)
-        if not approved:
-            decided = await self.repo.decide_approval(approval_id, "denied")
-            assert decided is not None
-            reply = "Cancelled. Nothing was changed."
-            assistant = await self.repo.add_message(
-                session.id, "assistant", reply, token_count=estimate_tokens(reply)
-            )
-            await self._record_turn_and_maintenance(session.id)
-            await self.repo.append_audit(
-                session_id=session.id,
-                user_intent=user_message.content[:500] if user_message else "deny",
-                tool_name=approval.tool_name,
-                arguments_summary=json.dumps(approval.arguments, ensure_ascii=False)[:500],
-                approval_status="denied",
-            )
-            return AgentApprovalDecisionResult(
-                message=assistant,
-                tool_calls=[],
-                approval=decided,
-                session=session,
-            )
-
-        decided = await self.repo.decide_approval(approval_id, "approved")
-        assert decided is not None
-        try:
-            result = await run_tool(
-                approval.tool_name, approval.arguments, self.deps, phase="execute"
-            )
-            tool_error = None
-        except ToolError as error:
-            result = {"ok": False, "summary": f"{error.error_type}: {error}"}
-            tool_error = f"{error.error_type}: {error}"
-        except Exception as error:  # pragma: no cover - defensive
-            result = {"ok": False, "summary": str(error)}
-            tool_error = str(error)
-
-        tool_call = await self.repo.add_tool_call(
-            session_id=session.id,
-            message_id=None,
-            tool_name=approval.tool_name,
-            arguments=approval.arguments,
-            status="failed" if tool_error else "succeeded",
-            result=result if not tool_error else None,
-            error=tool_error,
-        )
-        reply = (
-            format_execution_reply(approval.tool_name, result)
-            if not tool_error
-            else f"The action failed: {tool_error}"
-        )
-        assistant = await self.repo.add_message(
-            session.id, "assistant", reply, token_count=estimate_tokens(reply)
-        )
-        await self._record_turn_and_maintenance(session.id)
-        await self.repo.append_audit(
-            session_id=session.id,
-            user_intent=user_message.content[:500] if user_message else "approve",
-            tool_name=approval.tool_name,
-            arguments_summary=json.dumps(approval.arguments, ensure_ascii=False)[:500],
-            approval_status="approved",
-            result_summary=(result.get("summary") or "")[:500],
-            error=tool_error,
-        )
-        return AgentApprovalDecisionResult(
-            message=assistant,
-            tool_calls=[tool_call],
-            approval=decided,
+        return await decide_agent_approval(
+            self.repo,
+            self.deps,
+            approval_id,
+            approved,
+            user_message=user_message,
             session=session,
+            require_session=self._require_session,
+            record_turn_and_maintenance=self._record_turn_and_maintenance,
         )
 
     async def _require_session(self, session_id: UUID) -> AgentSession:

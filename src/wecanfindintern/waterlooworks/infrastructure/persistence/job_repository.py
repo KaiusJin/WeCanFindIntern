@@ -13,11 +13,11 @@ from typing import Any
 from wecanfindintern.domain.classification import normalize_tag
 from wecanfindintern.domain.location import (
     CANADIAN_REGION_NAMES,
-    COUNTRY_ALIASES,
     COUNTRY_NAMES,
     US_REGION_NAMES,
+    expand_country_filter_values,
+    expand_region_filter_values,
     format_location_display,
-    normalize_region_code,
 )
 from wecanfindintern.waterlooworks.domain.boards import (
     WATERLOOWORKS_BOARD_OPPORTUNITY_TYPES,
@@ -332,32 +332,15 @@ class WaterlooWorksJobRepository:
             predicates.append("lower(j.city) = ?")
             params.append(city.lower())
         if region:
-            country_code = COUNTRY_ALIASES.get((country or "").lower())
-            region_code = normalize_region_code(region, country_code)
-            region_values = {region.lower()}
-            if region_code:
-                region_values.add(region_code.lower())
-                region_name = (
-                    CANADIAN_REGION_NAMES.get(region_code)
-                    if country_code == "CA"
-                    else US_REGION_NAMES.get(region_code)
-                )
-                if region_name:
-                    region_values.add(region_name.lower())
+            region_values = expand_region_filter_values(region, country)
             placeholders = ",".join("?" for _ in region_values)
             predicates.append(f"lower(j.province) IN ({placeholders})")
-            params.extend(sorted(region_values))
+            params.extend(region_values)
         if country:
-            country_code = COUNTRY_ALIASES.get(country.lower(), country.upper())
-            country_values = {
-                alias for alias, code in COUNTRY_ALIASES.items() if code == country_code
-            }
-            country_values.add(country_code.lower())
-            if country_code in COUNTRY_NAMES:
-                country_values.add(COUNTRY_NAMES[country_code].lower())
+            country_values = expand_country_filter_values(country)
             placeholders = ",".join("?" for _ in country_values)
             predicates.append(f"lower(j.country) IN ({placeholders})")
-            params.extend(sorted(country_values))
+            params.extend(country_values)
         if work_modes:
             placeholders = ",".join("?" for _ in work_modes)
             predicates.append(f"j.work_mode IN ({placeholders})")

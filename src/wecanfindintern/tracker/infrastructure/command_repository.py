@@ -96,8 +96,26 @@ class TrackerCommandRepository:
         )
 
     @staticmethod
+    def _insert_event(
+        conn: sqlite3.Connection,
+        *,
+        application_id: int,
+        event_type: str,
+        title: str,
+        details: str,
+        occurred_at: str,
+        created_at: str,
+    ) -> None:
+        conn.execute(
+            """INSERT INTO application_tracker_events (
+                public_id, application_id, event_type, title, details, occurred_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?);""",
+            (new_uuid(), application_id, event_type, title, details, occurred_at, created_at),
+        )
+
+    @classmethod
     def _record_bookmark_created_event(
-        conn: sqlite3.Connection, application_public_id: str, occurred_at: str, now: str
+        cls, conn: sqlite3.Connection, application_public_id: str, occurred_at: str, now: str
     ) -> None:
         app_row = conn.execute(
             "SELECT id FROM application_tracker WHERE public_id = ?;",
@@ -112,18 +130,14 @@ class TrackerCommandRepository:
         ).fetchone()
         if exists:
             return
-        conn.execute(
-            """INSERT INTO application_tracker_events (
-                public_id, application_id, event_type, title, details, occurred_at, created_at
-            ) VALUES (?, ?, 'created', ?, ?, ?, ?);""",
-            (
-                new_uuid(),
-                app_row["id"],
-                application_stage_label(ApplicationStage.INTERESTED),
-                BOOKMARK_CREATED_DETAILS,
-                occurred_at,
-                now,
-            ),
+        cls._insert_event(
+            conn,
+            application_id=app_row["id"],
+            event_type="created",
+            title=application_stage_label(ApplicationStage.INTERESTED),
+            details=BOOKMARK_CREATED_DETAILS,
+            occurred_at=occurred_at,
+            created_at=now,
         )
 
     async def _unbookmark(
@@ -185,18 +199,14 @@ class TrackerCommandRepository:
                     now,
                 ),
             ).fetchone()
-            conn.execute(
-                """INSERT INTO application_tracker_events (
-                    public_id, application_id, event_type, title, details, occurred_at, created_at
-                ) VALUES (?, ?, 'created', ?, ?, ?, ?);""",
-                (
-                    new_uuid(),
-                    row["internal_id"],
-                    stage_title,
-                    BOOKMARK_CREATED_DETAILS,
-                    now,
-                    now,
-                ),
+            self._insert_event(
+                conn,
+                application_id=row["internal_id"],
+                event_type="created",
+                title=stage_title,
+                details=BOOKMARK_CREATED_DETAILS,
+                occurred_at=now,
+                created_at=now,
             )
             return row
 
@@ -400,12 +410,14 @@ class TrackerCommandRepository:
                     evt_title, evt_details = format_external_status_event(
                         previous["external_status"], waterlooworks_status
                     )
-                    conn.execute(
-                        """INSERT INTO application_tracker_events(
-                            public_id, application_id, event_type, title, details,
-                            occurred_at, created_at
-                        ) VALUES (?, ?, 'external_status', ?, ?, ?, ?);""",
-                        (new_uuid(), previous["id"], evt_title, evt_details, now, now),
+                    self._insert_event(
+                        conn,
+                        application_id=previous["id"],
+                        event_type="external_status",
+                        title=evt_title,
+                        details=evt_details,
+                        occurred_at=now,
+                        created_at=now,
                     )
                 return row
 
@@ -443,19 +455,14 @@ class TrackerCommandRepository:
                     now,
                 ),
             ).fetchone()
-            conn.execute(
-                """INSERT INTO application_tracker_events(
-                    public_id, application_id, event_type, title, details,
-                    occurred_at, created_at
-                ) VALUES (?, ?, 'created', ?, ?, ?, ?);""",
-                (
-                    new_uuid(),
-                    row["internal_id"],
-                    stage_title,
-                    f"Imported from WaterlooWorks application status: {waterlooworks_status}",
-                    applied_at,
-                    now,
-                ),
+            self._insert_event(
+                conn,
+                application_id=row["internal_id"],
+                event_type="created",
+                title=stage_title,
+                details=f"Imported from WaterlooWorks application status: {waterlooworks_status}",
+                occurred_at=applied_at,
+                created_at=now,
             )
             return row
 
@@ -524,12 +531,14 @@ class TrackerCommandRepository:
                 occurred = now
                 if req.stage == ApplicationStage.APPLIED and req.applied_at:
                     occurred = format_dt(req.applied_at) or now
-                conn.execute(
-                    """INSERT INTO application_tracker_events (
-                        public_id, application_id, event_type, title, details,
-                        occurred_at, created_at
-                    ) VALUES (?, ?, 'stage_change', ?, ?, ?, ?);""",
-                    (new_uuid(), previous["id"], evt_title, evt_details, occurred, now),
+                self._insert_event(
+                    conn,
+                    application_id=previous["id"],
+                    event_type="stage_change",
+                    title=evt_title,
+                    details=evt_details,
+                    occurred_at=occurred,
+                    created_at=now,
                 )
             return row
 
@@ -629,19 +638,14 @@ class TrackerCommandRepository:
                     (app_row["id"],),
                 ).fetchone()
                 if not has_event:
-                    conn.execute(
-                        """INSERT INTO application_tracker_events (
-                            public_id, application_id, event_type, title, details,
-                            occurred_at, created_at
-                        ) VALUES (?, ?, 'created', ?, ?, ?, ?);""",
-                        (
-                            new_uuid(),
-                            app_row["id"],
-                            application_stage_label(app_row["stage"]),
-                            BOOKMARK_CREATED_DETAILS,
-                            app_row["created_at"] or now,
-                            now,
-                        ),
+                    self._insert_event(
+                        conn,
+                        application_id=app_row["id"],
+                        event_type="created",
+                        title=application_stage_label(app_row["stage"]),
+                        details=BOOKMARK_CREATED_DETAILS,
+                        occurred_at=app_row["created_at"] or now,
+                        created_at=now,
                     )
             return conn.execute(
                 """SELECT e.public_id AS id, a.public_id AS application_id, e.event_type,
