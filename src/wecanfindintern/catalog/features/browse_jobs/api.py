@@ -14,7 +14,7 @@ from wecanfindintern.api.models import (
     JobListFilters,
     JobPage,
 )
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 
 jobs_router = APIRouter(prefix="/api/v1/jobs", tags=["Jobs"])
 

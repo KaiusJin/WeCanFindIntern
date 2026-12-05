@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.repository import RecommendationRepository
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
+from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.profile.repository import ProfileRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 

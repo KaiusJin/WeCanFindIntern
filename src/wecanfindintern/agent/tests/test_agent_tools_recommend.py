@@ -15,8 +15,8 @@ from uuid import uuid4
 
 import pytest
 
-from wecanfindintern.agent.recommend.cache import recommendation_cache
 from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
+from wecanfindintern.catalog.features.recommend_jobs.cache import recommendation_cache
 from wecanfindintern.llm.gateway import LLMError
 from wecanfindintern.profile.models import (
     EducationEntry,
@@ -316,7 +316,10 @@ def test_llm_rerank_applies_adjustments_and_reasons():
             ]
         }
     )
-    with patch("wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload):
+    with patch(
+        "wecanfindintern.catalog.features.recommend_jobs.rerank.complete_json",
+        return_value=payload,
+    ):
         result = run_recommend(deps, use_llm_rerank=True)
     recommendations = result["data"]["recommendations"]
     assert recommendations[0]["job_id"] == str(weaker.id)
@@ -333,7 +336,7 @@ def test_llm_rerank_failure_degrades_to_rule_order():
         llm_config=LlmConfig(provider="OpenAI", model_name="gpt-test", api_key="key"),
     )
     with patch(
-        "wecanfindintern.agent.recommend.rerank.complete_json",
+        "wecanfindintern.catalog.features.recommend_jobs.rerank.complete_json",
         side_effect=LLMError("OpenAI", "boom"),
     ):
         result = run_recommend(deps, use_llm_rerank=True)

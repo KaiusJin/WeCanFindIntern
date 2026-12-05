@@ -1,12 +1,9 @@
-"""Shared FastAPI dependency providers.
-
-Route modules consume these providers but never import providers from one
-another, keeping the API composition layer acyclic.
-"""
+"""Shared FastAPI dependency providers (Composition Root wiring)."""
 
 from fastapi import Request
 
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.facade import CatalogFacade
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.profile.repository import ProfileRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
@@ -21,4 +18,4 @@ def get_profile_repository(request: Request) -> ProfileRepository:
 
 def get_tracker_repository(request: Request) -> TrackerRepository:
     db = request.app.state.database
-    return TrackerRepository(db.user, catalog_store=db.catalog)
+    return TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog))

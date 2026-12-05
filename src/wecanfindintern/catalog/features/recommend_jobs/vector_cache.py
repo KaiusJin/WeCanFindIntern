@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
 
 
 def encode_vector_blob(vector: list[float]) -> bytes:

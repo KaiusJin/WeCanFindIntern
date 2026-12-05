@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wecanfindintern.agent.recommend.scoring import is_expired, score_candidate
+from wecanfindintern.catalog.features.recommend_jobs.scoring import is_expired, score_candidate
 from wecanfindintern.llm.gateway import complete_json, json_response_format
 
 if TYPE_CHECKING:

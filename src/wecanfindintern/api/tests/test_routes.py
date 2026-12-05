@@ -19,11 +19,11 @@ from wecanfindintern.api.routes.agent import (
     configure_agent_embedding,
     delete_agent_session,
 )
-from wecanfindintern.api.routes.jobs import _repository, jobs_router
 from wecanfindintern.api.routes.profile import (
     delete_resume,
     list_resumes,
 )
+from wecanfindintern.catalog.api import _repository, jobs_router
 from wecanfindintern.profile.models import ProfileBasics, UserProfile
 from wecanfindintern.tracker.api import build_tracker_csv, export_tracker_csv
 

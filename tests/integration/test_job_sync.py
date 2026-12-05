@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 
+from wecanfindintern.catalog.features.sync_feed.sync import apply_package
 from wecanfindintern.db.helpers import new_uuid, utc_now_iso
-from wecanfindintern.desktop.job_sync import apply_package
 from wecanfindintern.job_feed import JOB_FIELDS
 
 pytestmark = pytest.mark.db

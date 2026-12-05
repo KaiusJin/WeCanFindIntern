@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -18,6 +17,12 @@ from wecanfindintern.application.job_models import (
     decode_cursor,
     encode_cursor,
 )
+from wecanfindintern.catalog.cache import (
+    get_cached_facets,
+    invalidate_facets_cache,
+    set_cached_facets,
+)
+from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import (
     build_fts5_query,
     format_date,
@@ -25,14 +30,9 @@ from wecanfindintern.db.helpers import (
     in_clause,
     parse_dt,
 )
-from wecanfindintern.db.job_projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.domain.classification import normalize_tag
 from wecanfindintern.domain.normalization import normalize_company
-
-FACETS_CACHE_TTL_SECONDS = 120
-_facets_cache_at = 0.0
-_facets_cache_payload: JobFacetsResponse | None = None
 
 STALE_AFTER_DAYS = 30
 # FTS5 bm25() returns negative scores (more negative = better match).
@@ -43,10 +43,7 @@ _SEARCH_RANK_EXPR = (
 )
 
 
-def invalidate_facets_cache() -> None:
-    global _facets_cache_at, _facets_cache_payload
-    _facets_cache_at = 0.0
-    _facets_cache_payload = None
+__all__ = ["JobReadRepository", "invalidate_facets_cache"]
 
 
 def _combined_filter_values(values: list[str], value: str | None) -> list[str]:
@@ -427,10 +424,9 @@ class JobReadRepository:
         ]
 
     async def job_facets(self) -> JobFacetsResponse:
-        global _facets_cache_at, _facets_cache_payload
-        now = time.monotonic()
-        if _facets_cache_payload is not None and now - _facets_cache_at < FACETS_CACHE_TTL_SECONDS:
-            return _facets_cache_payload
+        cached = get_cached_facets()
+        if cached is not None:
+            return cached
 
         def _read(conn: sqlite3.Connection) -> dict[str, Any]:
             sync_row = conn.execute(
@@ -506,6 +502,5 @@ class JobReadRepository:
                 )
             },
         )
-        _facets_cache_at = now
-        _facets_cache_payload = response
+        set_cached_facets(response)
         return response

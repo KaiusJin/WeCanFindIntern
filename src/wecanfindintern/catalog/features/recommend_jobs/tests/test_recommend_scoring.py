@@ -8,8 +8,9 @@ from unittest.mock import patch
 
 import pytest
 
-from wecanfindintern.agent.recommend.rerank import rerank_with_llm
-from wecanfindintern.agent.recommend.scoring import (
+from wecanfindintern.agent.tools import LlmConfig
+from wecanfindintern.catalog.features.recommend_jobs.rerank import rerank_with_llm
+from wecanfindintern.catalog.features.recommend_jobs.scoring import (
     PENALTY_STALE,
     enforce_company_diversity,
     expand_skill_tags,
@@ -19,7 +20,6 @@ from wecanfindintern.agent.recommend.scoring import (
     score_candidate,
     target_role_matches,
 )
-from wecanfindintern.agent.tools import LlmConfig
 from wecanfindintern.llm.gateway import LLMError
 
 TODAY = date(2026, 8, 29)
@@ -333,7 +333,10 @@ def test_rerank_applies_valid_adjustments():
             ]
         }
     )
-    with patch("wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload):
+    with patch(
+        "wecanfindintern.catalog.features.recommend_jobs.rerank.complete_json",
+        return_value=payload,
+    ):
         outcome = rerank_with_llm(
             llm_config=_llm_config(),
             candidates=[{"title": "A"}, {"title": "B"}],
@@ -366,7 +369,10 @@ def test_rerank_applies_valid_adjustments():
     ],
 )
 def test_rerank_rejects_invalid_payloads(payload):
-    with patch("wecanfindintern.agent.recommend.rerank.complete_json", return_value=payload):
+    with patch(
+        "wecanfindintern.catalog.features.recommend_jobs.rerank.complete_json",
+        return_value=payload,
+    ):
         outcome = rerank_with_llm(
             llm_config=_llm_config(),
             candidates=[{"title": "A"}, {"title": "B"}],
@@ -379,7 +385,7 @@ def test_rerank_rejects_invalid_payloads(payload):
 
 def test_rerank_reports_transport_failure():
     with patch(
-        "wecanfindintern.agent.recommend.rerank.complete_json",
+        "wecanfindintern.catalog.features.recommend_jobs.rerank.complete_json",
         side_effect=LLMError("OpenAI", "boom"),
     ):
         outcome = rerank_with_llm(

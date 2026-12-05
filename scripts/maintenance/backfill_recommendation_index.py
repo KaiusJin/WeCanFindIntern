@@ -8,8 +8,11 @@ import asyncio
 import json
 from dataclasses import asdict
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.indexer import (
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.catalog.features.recommend_jobs.indexer import (
     RecommendationIndexer,
     load_waterloo_jobs_from_sqlite,
 )

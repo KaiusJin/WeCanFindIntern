@@ -26,14 +26,17 @@ from wecanfindintern.agent.models import (
     AgentTurnResult,
 )
 from wecanfindintern.agent.orchestrator import AgentOrchestrator
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.repository import RecommendationRepository
 from wecanfindintern.agent.repository import AgentRepository
 from wecanfindintern.api.dependencies import (
     get_job_repository,
     get_profile_repository,
     get_tracker_repository,
 )
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
 
 agent_router = APIRouter(prefix="/api/v1/agent", tags=["AI Agent"])

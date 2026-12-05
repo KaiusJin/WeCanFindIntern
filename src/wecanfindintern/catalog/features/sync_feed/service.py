@@ -12,8 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from wecanfindintern.catalog.features.sync_feed.sync import sync_feed
 from wecanfindintern.db.sqlite import SqliteStore
-from wecanfindintern.desktop.job_sync import sync_feed
 from wecanfindintern.process_lock import acquire_process_lock
 
 logger = logging.getLogger(__name__)

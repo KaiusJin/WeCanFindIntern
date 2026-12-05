@@ -7,11 +7,11 @@ from uuid import UUID
 import pytest
 
 from tests.integration.conftest import seed_job
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.repository import RecommendationRepository
 from wecanfindintern.api.models import JobListFilters
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
+from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.db.helpers import utc_now_iso
-from wecanfindintern.db.read_repository import JobReadRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
 pytestmark = pytest.mark.db

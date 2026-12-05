@@ -11,6 +11,7 @@ from uuid import UUID
 
 import httpx
 
+from wecanfindintern.catalog.cache import invalidate_facets_cache
 from wecanfindintern.db.helpers import (
     dumps_json,
     format_date,
@@ -18,7 +19,6 @@ from wecanfindintern.db.helpers import (
     in_clause,
     utc_now_iso,
 )
-from wecanfindintern.db.read_repository import invalidate_facets_cache
 from wecanfindintern.db.sqlite import WRITE_PRIORITY_BACKGROUND, SqliteStore
 from wecanfindintern.job_feed import decode_package
 

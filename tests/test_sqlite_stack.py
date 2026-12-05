@@ -12,19 +12,22 @@ import numpy as np
 
 from wecanfindintern.agent.memory.models import ConversationSummary
 from wecanfindintern.agent.memory.store import AgentMemoryStore
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.indexer import RecommendationIndexer
-from wecanfindintern.agent.recommend.repository import (
+from wecanfindintern.agent.repository import AgentRepository
+from wecanfindintern.application.job_models import JobListFilters
+from wecanfindintern.catalog.features.browse_jobs.queries import (
+    JobReadRepository,
+    invalidate_facets_cache,
+)
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
+from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
+from wecanfindintern.catalog.features.recommend_jobs.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.agent.recommend.vector_cache import vector_matrix_cache
-from wecanfindintern.agent.repository import AgentRepository
-from wecanfindintern.application.job_models import JobListFilters
+from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
+from wecanfindintern.catalog.features.sync_feed.sync import apply_package
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
-from wecanfindintern.db.read_repository import JobReadRepository, invalidate_facets_cache
-from wecanfindintern.desktop.job_sync import apply_package
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry

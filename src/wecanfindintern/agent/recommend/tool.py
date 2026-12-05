@@ -25,13 +25,16 @@ from wecanfindintern.agent.recommend import (
     score_candidate,
     target_role_matches,
 )
-from wecanfindintern.agent.recommend.cache import build_cache_key
-from wecanfindintern.agent.recommend.documents import build_profile_query
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.repository import RecommendationFilters
-from wecanfindintern.agent.recommend.scoring import ScoredCandidate
 from wecanfindintern.application.job_models import JobDetail, JobListFilters, JobListItem
-from wecanfindintern.db.read_repository import JobReadRepository
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.features.recommend_jobs.cache import build_cache_key
+from wecanfindintern.catalog.features.recommend_jobs.documents import build_profile_query
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationFilters
+from wecanfindintern.catalog.features.recommend_jobs.scoring import ScoredCandidate
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
 from wecanfindintern.profile.models import UserProfile

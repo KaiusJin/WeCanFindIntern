@@ -14,16 +14,19 @@ from pydantic import BaseModel
 
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.store import AgentMemoryStore
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig, EmbeddingGateway
-from wecanfindintern.agent.recommend.indexer import RecommendationIndexer
-from wecanfindintern.agent.recommend.vector_cache import vector_matrix_cache
 from wecanfindintern.api.routes.agent import agent_router
 from wecanfindintern.api.routes.ats import ats_router
 from wecanfindintern.api.routes.cover_letter import cover_letter_router
 from wecanfindintern.api.routes.interview import interview_router
-from wecanfindintern.api.routes.jobs import jobs_router
 from wecanfindintern.api.routes.profile import profile_router
 from wecanfindintern.api.routes.resumes import resumes_router
+from wecanfindintern.catalog.api import jobs_router
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
+from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
 from wecanfindintern.llm import cache as llm_cache
@@ -130,7 +133,7 @@ def create_app() -> FastAPI:
         )
 
         if os.getenv("WCFI_USER_DATA_DIR") and os.getenv("WCFI_RESOURCE_DIR"):
-            from wecanfindintern.desktop.job_sync_service import BackgroundJobSyncService
+            from wecanfindintern.catalog.features.sync_feed.service import BackgroundJobSyncService
             from wecanfindintern.desktop.runtime import DesktopPaths
 
             desktop_paths = DesktopPaths.from_env()

@@ -10,11 +10,11 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from wecanfindintern.agent.recommend.embeddings import EmbeddingConfig
-from wecanfindintern.agent.recommend.vector_cache import vector_matrix_cache
 from wecanfindintern.application.job_models import JobListItem
+from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
+from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
+from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import build_fts5_query, in_clause, loads_json
-from wecanfindintern.db.job_projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.domain.classification import normalize_tag
 
