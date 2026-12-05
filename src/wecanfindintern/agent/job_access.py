@@ -20,7 +20,7 @@ from wecanfindintern.waterlooworks.domain.jobs import (
 def public_job_summary(
     job: JobListItem, *, description: str | None = None
 ) -> dict[str, Any]:
-    location = job.location.display_name if job.location else None
+    location = job.location.text if job.location else None
     return {
         "source": "public",
         "job_id": str(job.id),
@@ -28,13 +28,11 @@ def public_job_summary(
         "company": job.company_name,
         "location": location,
         "work_mode": job.work_mode,
-        "opportunity_type": job.opportunity_type,
         "recruiting_term": (
             job.recruiting_term.display_name if job.recruiting_term else None
         ),
         "date_posted": job.date_posted.isoformat() if job.date_posted else None,
         "skill_tags": job.skill_tags[:20],
-        "requirement_tags": getattr(job, "requirement_tags", []),
         "description": description,
     }
 

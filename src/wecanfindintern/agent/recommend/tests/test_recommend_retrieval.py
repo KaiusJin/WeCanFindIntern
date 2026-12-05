@@ -1,9 +1,11 @@
 """Unit coverage for recommendation document metadata and hybrid fusion."""
 
 import asyncio
+from uuid import uuid4
 
 from wecanfindintern.agent.recommend.documents import (
     DOCUMENT_VERSION,
+    build_public_document,
     build_waterloo_document,
 )
 from wecanfindintern.agent.recommend.indexer import RecommendationIndexer
@@ -13,6 +15,31 @@ from wecanfindintern.agent.recommend.repository import (
     _ranked_ids_with_lexical_floor,
 )
 from wecanfindintern.waterlooworks.domain.boards import infer_waterloo_opportunity_type
+
+
+def test_public_document_accepts_only_feed_fields_and_preserves_markdown():
+    job_id = uuid4()
+    description = "## Role\n\n- systems_v2\n  - Python\n\n| Skill |\n| --- |\n| SQL |"
+    document = build_public_document(
+        {
+            "job_id": job_id,
+            "title": "Developer Intern",
+            "company_name": "Acme",
+            "job_category": "software_engineering",
+            "skill_tags": ["python", "sql"],
+            "location_text": "Remote, CA",
+            "work_mode": "remote",
+            "description": description,
+        }
+    )
+
+    assert document.source_job_id == document.public_job_id == str(job_id)
+    assert document.normalized_skills == ["python", "sql"]
+    assert document.requirement_tags == []
+    assert "opportunity_type" not in document.metadata
+    assert document.metadata["location"] == "Remote, CA"
+    assert document.document_text.endswith(description)
+    assert document.chunks
 
 
 def test_waterloo_opportunity_type_is_indexed():
@@ -30,7 +57,7 @@ def test_waterloo_opportunity_type_is_indexed():
             "requirement_tags": ["bachelors"],
         }
     )
-    assert DOCUMENT_VERSION == "recommend-document.v6"
+    assert DOCUMENT_VERSION == "recommend-document.v7"
     assert document.metadata["opportunity_type"] == "co_op"
     assert "Opportunity type: co_op" in document.document_text
     assert document.role_family == "software_engineering"

@@ -21,76 +21,52 @@ def _updates(fields):
     return ", ".join(f"{field}=excluded.{field}" for field in fields)
 
 
-_JOB_COLUMNS = [*JOB_FIELDS, "last_seen_at"]
+_JOB_COLUMNS = [*JOB_FIELDS, "source_count"]
+# An unchanged row is left alone so it does not re-queue recommendation indexing.
 _UPSERT_JOB = f"""
-    INSERT INTO jobs (cloud_id, public_id, {_columns(_JOB_COLUMNS)}, last_verified_at, source_count)
-    SELECT %s, coalesce((SELECT public_id FROM jobs WHERE cloud_id=%s), j.public_id),
-           {_columns(_JOB_COLUMNS)}, last_seen_at, %s
-    FROM jsonb_populate_record(NULL::jobs, %s) j
-    ON CONFLICT(cloud_id) DO UPDATE SET {_updates(_JOB_COLUMNS)},
-        last_verified_at=excluded.last_verified_at, source_count=excluded.source_count,
-        updated_at=now()
+    INSERT INTO jobs (job_id, {_columns(_JOB_COLUMNS)})
+    SELECT %s, {_columns(_JOB_COLUMNS)} FROM jsonb_populate_record(NULL::jobs, %s)
+    ON CONFLICT(job_id) DO UPDATE SET {_updates(_JOB_COLUMNS)}, updated_at=now()
+    WHERE ({_columns(f"jobs.{field}" for field in _JOB_COLUMNS)})
+          IS DISTINCT FROM ({_columns(f"excluded.{field}" for field in _JOB_COLUMNS)})
     RETURNING id
 """
-_SOURCE_COLUMNS = [*SOURCE_FIELDS, "last_seen_at", "last_payload_hash"]
-_UPSERT_SOURCES = f"""
-    INSERT INTO job_sources (job_id, {_columns(_SOURCE_COLUMNS)},
-                             last_scraped_at)
-    SELECT %s, {_columns(_SOURCE_COLUMNS)}, last_seen_at
-    FROM jsonb_populate_recordset(NULL::job_sources, %s) s
-    ON CONFLICT(source_fingerprint) DO UPDATE SET job_id=excluded.job_id,
-        {_updates(_SOURCE_COLUMNS)}, last_scraped_at=excluded.last_scraped_at, updated_at=now()
+_INSERT_SOURCES = f"""
+    INSERT INTO job_sources (job_id, {_columns(SOURCE_FIELDS)})
+    SELECT %s, {_columns(SOURCE_FIELDS)}
+    FROM jsonb_populate_recordset(NULL::job_sources, %s)
 """
 
 
 async def _upsert(db, row):
-    key = UUID(row["public_id"])
+    key = UUID(row["job_id"])
     sources = row["sources"]
-    fingerprints = [bytes.fromhex(s["source_fingerprint"].removeprefix("\\x")) for s in sources]
-    # Adopt a legacy public JobSpy identity, retaining its bookmarks and local UUID.
-    # A cloud merge can fold more than one legacy job into this record.
-    matches = await db.execute(
-        """
-        SELECT DISTINCT j.id, j.cloud_id FROM jobs j JOIN job_sources s ON s.job_id=j.id
-        WHERE s.source_fingerprint=ANY(%s) ORDER BY j.id
-        """,
-        (fingerprints,),
-    )
-    owners = await matches.fetchall()
-    for local_id, cloud_id in owners:
-        if cloud_id is None:
-            await db.execute(
-                """
-                UPDATE jobs SET cloud_id=%s WHERE id=%s
-                  AND NOT EXISTS (SELECT FROM jobs WHERE cloud_id=%s)
-            """,
-                (key, local_id, key),
-            )
-            break
-    job = {k: row[k] for k in ["public_id", *_JOB_COLUMNS]}
-    inserted = await db.execute(_UPSERT_JOB, (key, key, len(sources), Jsonb(job)))
-    (job_id,) = await inserted.fetchone()
-    await db.execute(_UPSERT_SOURCES, (job_id, Jsonb(sources)))
+    job = {field: row.get(field) for field in JOB_FIELDS}
+    job["source_count"] = len(sources)
+    upserted = await (await db.execute(_UPSERT_JOB, (key, Jsonb(job)))).fetchone()
+    if upserted is None:
+        upserted = await (
+            await db.execute("SELECT id FROM jobs WHERE job_id=%s", (key,))
+        ).fetchone()
+    (job_id,) = upserted
+    # job_sources holds nothing local, so it is replaced. A source that moved here from
+    # another job is taken over; that job arrives in the same package with its new list.
     await db.execute(
         """
-        DELETE FROM job_sources WHERE job_id=%s AND NOT (source_fingerprint=ANY(%s))
-    """,
-        (job_id, fingerprints),
-    )
-    displaced = [owner for owner, _ in owners if owner != job_id]
-    if displaced:
-        await db.execute(
-            """
-            UPDATE jobs j SET status=4, closed_at=now(), source_count=0, updated_at=now()
-            WHERE id=ANY(%s) AND NOT EXISTS (SELECT FROM job_sources s WHERE s.job_id=j.id)
+        DELETE FROM job_sources s
+        USING jsonb_populate_recordset(NULL::job_sources, %s) incoming
+        WHERE s.source_fingerprint=incoming.source_fingerprint
+           OR (s.source=incoming.source AND s.source_job_id=incoming.source_job_id)
         """,
-            (displaced,),
-        )
+        (Jsonb(sources),),
+    )
+    await db.execute("DELETE FROM job_sources WHERE job_id=%s", (job_id,))
+    await db.execute(_INSERT_SOURCES, (job_id, Jsonb(sources)))
 
 
 async def apply_package(db, rows, package, *, snapshot):
     version = package["version"]
-    keys = [UUID(row["public_id"]) for row in rows]
+    keys = [UUID(row["job_id"]) for row in rows]
     if len(keys) != len(set(keys)):
         raise ValueError("Duplicate job identity in package")
     async with db.transaction():
@@ -106,20 +82,16 @@ async def apply_package(db, rows, package, *, snapshot):
             if row.get("deleted"):
                 if snapshot:
                     raise ValueError("Unexpected tombstone in snapshot")
-                deleted.append(UUID(row["public_id"]))
+                deleted.append(UUID(row["job_id"]))
             else:
                 await _upsert(db, row)
-        # Archiving a removed public job keeps existing tracker/agent references intact.
-        if snapshot or deleted:
-            predicate = "cloud_id <> ALL(%s)" if snapshot else "cloud_id=ANY(%s)"
-            await db.execute(
-                f"""
-                UPDATE jobs SET status=4, closed_at=coalesce(closed_at,now()), updated_at=now()
-                WHERE cloud_id IS NOT NULL AND status<>4 AND {predicate}
-            """,
-                (keys if snapshot else deleted,),
-            )
-        await db.execute("UPDATE public_job_sync SET version=%s", (version,))
+        # A removed job is deleted. Tracker entries keep their own copy of the posting
+        # (job_id is set to NULL); recommendation documents cascade.
+        if snapshot:
+            await db.execute("DELETE FROM jobs WHERE job_id <> ALL(%s)", (keys,))
+        elif deleted:
+            await db.execute("DELETE FROM jobs WHERE job_id = ANY(%s)", (deleted,))
+        await db.execute("UPDATE public_job_sync SET version=%s, synced_at=now()", (version,))
     return len(rows)
 
 

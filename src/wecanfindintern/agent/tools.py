@@ -157,7 +157,6 @@ async def tool_search_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) ->
             skill=parsed.skill,
             category=normalized_category,
             work_modes=parsed.work_modes,
-            opportunity_types=parsed.opportunity_types,
             recruiting_terms=parsed.recruiting_terms,
             posted_after=parsed.posted_after,
             cursor=(parsed.public_cursor or (parsed.cursor if parsed.source == "public" else None)),

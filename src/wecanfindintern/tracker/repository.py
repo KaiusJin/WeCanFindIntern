@@ -11,7 +11,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from wecanfindintern.domain.salary import format_salary_text
+from wecanfindintern.domain.salary import format_hourly_salary_text
 from wecanfindintern.tracker.models import (
     APPLICATION_STAGE_LABELS,
     ApplicationStage,
@@ -297,9 +297,8 @@ class TrackerRepository:
         """Create or restore one tracker record from canonical job data."""
         now = datetime.now(UTC)
         select_sql = """
-            SELECT j.public_id, j.company_name, j.title, j.location_text,
+            SELECT j.job_id, j.company_name, j.title, j.location_text,
                    j.work_mode, j.description, j.salary_min, j.salary_max,
-                   j.salary_currency, j.salary_interval,
                    COALESCE(js.direct_url, js.source_url) AS job_url,
                    js.source AS job_source
             FROM jobs j
@@ -307,10 +306,10 @@ class TrackerRepository:
                 SELECT source, source_url, direct_url
                 FROM job_sources
                 WHERE job_id = j.id
-                ORDER BY first_seen_at, id
+                ORDER BY id
                 LIMIT 1
             ) js ON true
-            WHERE j.public_id = %s;
+            WHERE j.job_id = %s;
         """
         insert_sql = f"""
             INSERT INTO application_tracker (
@@ -352,16 +351,14 @@ class TrackerRepository:
                     "waterloo_work": "waterloo_work",
                     "waterlooworks": "waterloo_work",
                 }.get((source_job["job_source"] or "").lower(), "wecanfindintern")
-                salary_text = format_salary_text(
+                salary_text = format_hourly_salary_text(
                     source_job["salary_min"],
                     source_job["salary_max"],
-                    currency=source_job["salary_currency"],
-                    interval=source_job["salary_interval"],
                 )
                 await cursor.execute(
                     insert_sql,
                     (
-                        source_job["public_id"],
+                        source_job["job_id"],
                         source_job["company_name"] or "Company not specified",
                         source_job["title"],
                         source_job["location_text"],

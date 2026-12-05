@@ -5,9 +5,9 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
-from wecanfindintern.application.salary_projection import salary_response
 from wecanfindintern.domain.classification import OpportunityType
 from wecanfindintern.domain.location import clean_location_display
+from wecanfindintern.waterlooworks.features.browse_jobs.salary import salary_response
 from wecanfindintern.waterlooworks.features.browse_jobs.schemas import (
     WaterlooWorksJob,
     WaterlooWorksJobPage,
@@ -38,7 +38,6 @@ def _to_api_job(item: dict[str, Any]) -> dict[str, Any]:
         minimum=minimum,
         maximum=maximum,
         currency=result.get("salary_currency"),
-        source="waterlooworks",
     )
     for key in ("salary_min", "salary_max", "salary_interval", "salary_currency"):
         result.pop(key, None)

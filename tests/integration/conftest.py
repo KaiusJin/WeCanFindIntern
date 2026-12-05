@@ -84,40 +84,34 @@ def seed_job(
     title: str = "Software Engineer Intern",
     company: str = "Acme",
     region_code: str = "ON",
-    region_name: str = "Ontario",
     country: str = "CA",
     work_mode: str = "remote",
     description: str = "Build APIs with Python.",
+    location_text: str = "Toronto, Ontario, Canada",
 ) -> str:
-    """Insert one minimal active job with a plain sync connection; returns public_id."""
+    """Insert one minimal job with a plain sync connection; returns its job_id."""
 
     with psycopg.connect(TEST_DATABASE_URL) as connection:
         row = connection.execute(
             """
             INSERT INTO jobs (
-                title, title_normalized, company_name, location_text, city,
-                region_code, region_name, country_code, work_mode, description,
-                dedupe_block_key, published_sort_at,
-                first_seen_at, last_seen_at, last_verified_at
+                job_id, title, company_name, location_text, city,
+                region_code, country_code, work_mode, description, published_sort_at
             ) VALUES (
-                %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s,
-                %s, date_trunc('day', now()), now(), now(), now()
+                gen_random_uuid(), %s, %s, %s, %s,
+                %s, %s, %s, %s, date_trunc('day', now())
             )
-            RETURNING public_id
+            RETURNING job_id
             """,
             (
                 title,
-                title.lower(),
                 company,
-                "Toronto, Ontario, Canada",
+                location_text,
                 "Toronto",
                 region_code,
-                region_name,
                 country,
                 work_mode,
                 description,
-                os.urandom(32),
             ),
         ).fetchone()
         return str(row[0])

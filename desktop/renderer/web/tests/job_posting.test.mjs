@@ -24,16 +24,45 @@ test("WaterlooWorks rows and details show every source board, the current deadli
   }
 });
 
-test("public rows and details retain the recruiting term and share the salary format", () => {
+test("public rows and details show the feed's location text, recruiting term and hourly pay", () => {
+  // Public feed salaries are hourly with no interval or currency.
   const job = {
     id: "public-123", title: "Developer", company_name: "R&D", recruiting_term: { display_name: "Winter 2027" },
-    date_posted: "2026-11-21", sources: [{ url: "https://example.com/apply" }], salary,
+    location: { text: "Toronto, Ontario, Canada", city: "Toronto", region_code: "ON", country_code: "CA" },
+    date_posted: "2026-11-21", sources: [{ url: "https://example.com/apply" }],
+    salary: { minimum: "25.00", maximum: "35.00" },
   };
   for (const render of [renderJobCard, renderJobDetail]) {
     const html = render(job);
     assert.match(html, /Winter 2027/);
-    assert.ok(html.includes("CAD $25.00–$35.00/hour"));
+    assert.match(html, /Toronto, Ontario, Canada/);
+    assert.ok(html.includes("$25.00–$35.00/hour"));
+    assert.doesNotMatch(html, /CAD|USD|Salary not disclosed/);
     assert.doesNotMatch(html, /Job ID|Source board|Application deadline/);
   }
   assert.match(renderJobDetail(job), /href="https:\/\/example\.com\/apply"/);
+});
+
+test("public details name the category, subcategories, sources and skills from the feed", () => {
+  const job = {
+    id: "public-456", title: "Backend Intern", company_name: "Acme",
+    location: { text: "Remote, Canada" }, work_mode: "remote",
+    job_category: "software_engineering", job_subcategories: ["backend"],
+    date_posted: null, published_at: "2026-11-30T15:00:00+00:00",
+    skill_tags: ["python", "postgresql"],
+    sources: [
+      { source: "linkedin", url: "https://linkedin.example/1", direct_url: null },
+      { source: "greenhouse", url: "https://boards.example/1", direct_url: "https://acme.example/jobs/1" },
+    ],
+    description: "## About\n\n- Python\n  - FastAPI",
+  };
+  const html = renderJobDetail(job);
+  assert.match(html, /Software Engineering · Backend/);
+  assert.match(html, /Added Nov 30, 2026/);
+  assert.match(html, /LinkedIn · Greenhouse/);
+  assert.match(html, /Python, PostgreSQL/);
+  assert.match(html, /href="https:\/\/acme\.example\/jobs\/1"/);
+  assert.match(html, /<h2 class="md-h2">About<\/h2>/);
+  assert.match(html, /<ul class="md-ul"><li class="md-li">FastAPI<\/li><\/ul>/);
+  assert.match(renderJobCard(job), /Remote · |<span>Remote<\/span>/);
 });

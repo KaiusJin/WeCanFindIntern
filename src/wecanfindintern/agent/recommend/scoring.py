@@ -29,6 +29,8 @@ WEIGHT_EARLY_CAREER_ROLE = 5
 PENALTY_SENIOR_ROLE = 25
 WEIGHT_FRESH_7D = 5
 WEIGHT_FRESH_30D = 2
+# A job published more than FRESH_RECENT_DAYS ago is likely filled or closed.
+PENALTY_STALE = 15
 WEIGHT_DEADLINE_SOON = 3
 
 FRESH_WINDOW_DAYS = 7
@@ -255,14 +257,19 @@ def score_candidate(
     if early_career and SENIOR_TITLE_PATTERN.search(title):
         penalties["senior_role"] = PENALTY_SENIOR_ROLE
 
+    freshness = None
+    # Public jobs carry the feed's published_sort_at; WaterlooWorks only has date_posted.
+    posted = _parse_date(candidate.get("published_at") or candidate.get("date_posted"))
+    age_days = (today - posted).days if posted is not None else None
+    if age_days is not None and age_days > FRESH_RECENT_DAYS:
+        freshness = "stale"
+        penalties["stale"] = PENALTY_STALE
+
     score = sum(components.values()) - sum(penalties.values())
 
     matched = sorted(set(tag_overlap) | set(title_matches) | set(requirement_matches))
 
-    freshness = None
-    posted = _parse_date(candidate.get("date_posted"))
-    if posted is not None:
-        age_days = (today - posted).days
+    if age_days is not None:
         if 0 <= age_days <= FRESH_WINDOW_DAYS:
             freshness = "new_this_week"
             score += WEIGHT_FRESH_7D
@@ -292,6 +299,7 @@ def score_candidate(
     }
     if freshness:
         signals["freshness"] = freshness
+    if freshness in {"new_this_week", "recent"}:
         signals["components"]["freshness"] = (
             WEIGHT_FRESH_7D if freshness == "new_this_week" else WEIGHT_FRESH_30D
         )

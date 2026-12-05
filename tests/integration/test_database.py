@@ -24,9 +24,9 @@ def test_geo_distribution_counts_by_region(database, run):
 
     by_code = {item["region_code"]: item for item in regions}
     assert by_code["ON"]["count"] == 2
-    assert by_code["ON"]["region_name"] == "Ontario"
     assert by_code["NY"]["count"] == 1
     assert sum(item["count"] for item in regions) == 3
+    assert set(regions[0]) == {"country", "region_code", "count"}
 
 
 def test_embedding_readiness_accepts_global_and_source_scopes(database, run):
@@ -161,3 +161,87 @@ def test_list_jobs_relevance_sort_and_cursor_are_stable(database, run):
     )
     assert [str(item.id) for item in second.items] == [weak]
     assert second.has_more is False
+
+
+def test_job_detail_and_salary_filters_use_hourly_rates(database, run):
+    import psycopg
+
+    from tests.integration.conftest import TEST_DATABASE_URL
+    from wecanfindintern.db.read_repository import JobReadRepository
+
+    paid = seed_job(title="Paid Intern")
+    seed_job(title="Unpaid Listing")
+    with psycopg.connect(TEST_DATABASE_URL) as connection:
+        connection.execute(
+            "UPDATE jobs SET salary_min=30, salary_max=40, description='## Role\n\n- Python' "
+            "WHERE job_id=%s",
+            (paid,),
+        )
+        connection.execute("UPDATE public_job_sync SET synced_at=now()")
+
+    repo = JobReadRepository(database.pool)
+    page = run(repo.list_jobs(JobListFilters(hourly_salary_min=35)))
+    assert [str(item.id) for item in page.items] == [paid]
+    assert page.last_updated_at is not None
+    assert run(repo.list_jobs(JobListFilters(hourly_salary_max=25))).items == []
+    assert run(repo.list_jobs(JobListFilters(has_salary=False))).total_count == 1
+
+    from uuid import UUID
+
+    detail = run(repo.get_job(UUID(paid)))
+    assert detail.schema_version == "job-detail.v5"
+    assert detail.description == "## Role\n\n- Python"
+    assert (detail.salary.minimum, detail.salary.maximum) == (30, 40)
+    assert detail.location.text == "Toronto, Ontario, Canada"
+    assert detail.sources == []
+
+    facets = run(repo.job_facets())
+    assert {item.value for item in facets.work_modes} == {"remote"}
+
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum", "expected"),
+    [
+        (30, 40, "$30.00–$40.00/hr"),
+        (30, 30, "$30.00/hr"),
+        (30.5, None, "from $30.50/hr"),
+        (None, 40.5, "up to $40.50/hr"),
+        (0, None, "from $0.00/hr"),
+        (None, None, None),
+    ],
+)
+def test_bookmark_copies_the_public_job_with_hourly_salary(
+    database, run, minimum, maximum, expected
+):
+    from uuid import UUID
+
+    import psycopg
+
+    from tests.integration.conftest import TEST_DATABASE_URL
+    from wecanfindintern.tracker.repository import TrackerRepository
+
+    description = (
+        "## Role\n\n- Python\n  - FastAPI\n\n| Skill | Level |\n| --- | --- |\n| SQL | 1 |"
+    )
+    job_id = seed_job(
+        title="Platform Intern", location_text="Remote, CA", description=description
+    )
+    with psycopg.connect(TEST_DATABASE_URL) as connection:
+        connection.execute(
+            "UPDATE jobs SET salary_min=%s, salary_max=%s WHERE job_id=%s",
+            (minimum, maximum, job_id),
+        )
+        connection.execute(
+            "INSERT INTO job_sources (job_id, source, source_url, source_fingerprint) "
+            "SELECT id, 'greenhouse', 'https://example.com/1', %s FROM jobs WHERE job_id=%s",
+            (bytes(32), job_id),
+        )
+
+    tracked = run(TrackerRepository(database.pool).bookmark_job(UUID(job_id)))
+
+    assert tracked.title == "Platform Intern"
+    assert tracked.job_id == UUID(job_id)
+    assert tracked.salary_text == expected
+    assert tracked.location_text == "Remote, CA"
+    assert tracked.job_description == description
+    assert tracked.job_url == "https://example.com/1"

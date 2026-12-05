@@ -47,8 +47,6 @@ const filterParamMap = {
   region: "region",
   city: "city",
   "work-mode": "work_mode",
-  "opportunity-type": "opportunity_type",
-  "schedule-type": "schedule_type",
   category: "category",
   skill: "skill",
 };
@@ -60,7 +58,7 @@ function filterDisplayValue(elementId, value) {
   }
   if (elementId === "work-mode") return workModeLabel(value);
   if (elementId === "skill") return skillLabel(value);
-  if (["opportunity-type", "schedule-type", "category"].includes(elementId)) {
+  if (elementId === "category") {
     return label(value);
   }
   return value;
@@ -252,8 +250,6 @@ async function loadFacets() {
       updateLastUpdatedBadge(state.facets.last_updated_at);
     }
     setOptions("#recruiting-term", state.facets.recruiting_terms, "All recruiting seasons");
-    setOptions("#opportunity-type", state.facets.opportunity_types, "All opportunity types");
-    setOptions("#schedule-type", state.facets.schedule_types, "All schedules");
     setOptions("#category", state.facets.job_categories, "All categories");
     setOptions("#skill", state.facets.skills, "All skills");
     setOptions("#work-mode", state.facets.work_modes, "All work modes");

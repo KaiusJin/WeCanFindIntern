@@ -6,10 +6,8 @@ reused by both the domain layer and the ingestion boundary.
 
 from __future__ import annotations
 
-import hashlib
 import re
 import unicodedata
-from datetime import UTC, datetime
 from decimal import Decimal
 
 EMPLOYMENT_TYPE_MAP = {
@@ -44,21 +42,6 @@ def normalize_text(value: str | None) -> str:
     text = text.replace("&", " and ")
     text = re.sub(r"[^\w]+", " ", text, flags=re.UNICODE)
     return " ".join(text.split())
-
-
-def normalize_job_description(value: str | None) -> str | None:
-    """Collapse blank lines to one newline while preserving JD line structure."""
-
-    if not value:
-        return None
-    normalized = unicodedata.normalize("NFKC", value)
-    normalized = normalized.replace("\r\n", "\n").replace("\r", "\n")
-    lines = (
-        re.sub(r"[^\S\n]+", " ", line, flags=re.UNICODE).strip()
-        for line in normalized.split("\n")
-    )
-    normalized = "\n".join(line for line in lines if line)
-    return normalized or None
 
 
 def normalize_company(value: str | None) -> str:
@@ -98,10 +81,6 @@ def normalize_employment_types(values: list[str]) -> list[str]:
     return normalized
 
 
-def hash_text(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
 def to_decimal(value: float | None) -> Decimal | None:
     return Decimal(str(value)) if value is not None else None
 
@@ -111,17 +90,3 @@ def annualize_salary(value: Decimal | None, interval: str | None) -> Decimal | N
         return None
     factor = SALARY_ANNUALIZATION_FACTORS.get(normalize_text(interval))
     return (value * factor).quantize(Decimal("0.01")) if factor else None
-
-
-def default_salary_currency(country_code: str | None) -> str:
-    return {
-        "CA": "CAD",
-        "US": "USD",
-        "GB": "GBP",
-    }.get(country_code or "", "USD")
-
-
-def ensure_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)

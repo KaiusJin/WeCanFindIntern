@@ -21,24 +21,10 @@
   },
   "properties": {
     "schema_version": {
-      "const": "job-facets.v2",
-      "default": "job-facets.v2",
+      "const": "job-facets.v3",
+      "default": "job-facets.v3",
       "title": "Schema Version",
       "type": "string"
-    },
-    "opportunity_types": {
-      "items": {
-        "$ref": "#/$defs/FacetCount"
-      },
-      "title": "Opportunity Types",
-      "type": "array"
-    },
-    "schedule_types": {
-      "items": {
-        "$ref": "#/$defs/FacetCount"
-      },
-      "title": "Schedule Types",
-      "type": "array"
     },
     "job_categories": {
       "items": {
@@ -118,8 +104,6 @@
     }
   },
   "required": [
-    "opportunity_types",
-    "schedule_types",
     "job_categories",
     "work_modes",
     "skills",

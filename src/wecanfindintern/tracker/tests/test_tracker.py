@@ -4,11 +4,14 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
+
 from wecanfindintern.tracker.models import (
     ApplicationStage,
     TrackedApplication,
     TrackerBulkUpdateRequest,
     TrackerCreateRequest,
+    TrackerOrigin,
     TrackerSource,
     TrackerStatsResponse,
     TrackerUpdateRequest,
@@ -148,6 +151,39 @@ def test_tracker_application_exposes_clean_location():
         company_name="Example Corp",
         title="Software Engineer Intern",
         location_text="Toronto, ON, CA",
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+
+    assert application.location_text == "Toronto, Ontario, Canada"
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_public_bookmark_preserves_cloud_location_after_job_deletion(deleted):
+    application = TrackedApplication(
+        id=uuid4(),
+        job_id=None if deleted else uuid4(),
+        company_name="Example Corp",
+        title="Software Engineer Intern",
+        location_text="Remote, CA",
+        origin_type=TrackerOrigin.PLATFORM_BOOKMARK,
+        source=TrackerSource.LINKEDIN,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+
+    assert application.location_text == "Remote, CA"
+
+
+def test_waterloo_bookmark_keeps_local_location_formatting():
+    application = TrackedApplication(
+        id=uuid4(),
+        external_job_id="WW-1",
+        company_name="Example Corp",
+        title="Software Engineer Intern",
+        location_text="Toronto, ON, CA",
+        origin_type=TrackerOrigin.PLATFORM_BOOKMARK,
+        source=TrackerSource.WATERLOO_WORK,
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )

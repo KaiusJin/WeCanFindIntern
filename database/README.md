@@ -22,14 +22,11 @@ is not an upgrade mechanism. To apply SQL manually to an empty database:
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f database/schema.sql
 ```
 
-## Cloud job feed
+## Public job feed
 
-The Supabase collector uses the already-provisioned private `job_feed` schema.
-Cloud database provisioning SQL is not stored in this repository.
+Public jobs are collected and published by the separate `intern-ingestion-pipeline`
+repository. The desktop never connects to the cloud database: it downloads the
+published feed packages and mirrors them into `public.jobs` and `public.job_sources`.
+The columns it receives are the allowlists in `src/wecanfindintern/job_feed.py`.
+A job removed from the feed is deleted locally; tracker entries keep their own copy.
 Desktop Profile, Tracker, Agent, and recommendation tables stay local.
-
-The collector does not create or upgrade its schema on startup. See
-[Cloud job feed](../docs/CLOUD_JOB_FEED.md) for credentials and workflow setup.
-
-Raw snapshots use a default partition; the existing partition helper creates
-monthly partitions as snapshots arrive.

@@ -12,7 +12,7 @@ from wecanfindintern.profile.models import UserProfile
 from wecanfindintern.waterlooworks.domain.boards import resolve_waterloo_opportunity_type
 from wecanfindintern.waterlooworks.domain.dates import parse_waterlooworks_date
 
-DOCUMENT_VERSION = "recommend-document.v6"
+DOCUMENT_VERSION = "recommend-document.v7"
 CHUNK_WORDS = 360
 CHUNK_OVERLAP_WORDS = 50
 
@@ -91,16 +91,13 @@ def build_profile_query(profile: UserProfile, preferences: dict[str, str]) -> st
 
 def build_public_document(row: dict[str, Any]) -> RecommendationDocument:
     skills = sorted(set(row.get("skill_tags") or []))
-    requirements = sorted(set(row.get("requirement_tags") or []))
     fields = [
         f"Title: {row.get('title') or ''}",
         f"Company: {row.get('company_name') or ''}",
-        f"Role family: {row.get('job_category') or row.get('job_function') or ''}",
+        f"Role family: {row.get('job_category') or ''}",
         "Skills: " + ", ".join(skills),
-        "Requirements: " + ", ".join(requirements),
         f"Location: {row.get('location_text') or ''}",
         f"Work mode: {row.get('work_mode') or ''}",
-        f"Opportunity type: {row.get('opportunity_type') or ''}",
         "Description:\n" + (row.get("description") or ""),
     ]
     document_text = "\n".join(fields)
@@ -108,18 +105,17 @@ def build_public_document(row: dict[str, Any]) -> RecommendationDocument:
         "company": row.get("company_name"),
         "location": row.get("location_text"),
         "work_mode": row.get("work_mode"),
-        "opportunity_type": row.get("opportunity_type"),
         "date_posted": str(row.get("date_posted") or ""),
     }
     content_hash = _document_hash(document_text, metadata)
     return RecommendationDocument(
-        source_job_id=str(row["public_id"]),
-        public_job_id=str(row["public_id"]),
+        source_job_id=str(row["job_id"]),
+        public_job_id=str(row["job_id"]),
         content_hash=content_hash,
         title=row.get("title") or "Untitled",
-        role_family=row.get("job_category") or row.get("job_function"),
+        role_family=row.get("job_category"),
         normalized_skills=skills,
-        requirement_tags=requirements,
+        requirement_tags=[],
         document_text=document_text,
         metadata=metadata,
         chunks=chunk_document(document_text),

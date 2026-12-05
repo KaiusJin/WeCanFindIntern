@@ -96,10 +96,7 @@ def grade(case: EvalCase, job: dict[str, Any]) -> int:
     category_match = job.get("job_category") in case.categories
     tags = set(job.get("skill_tags") or [])
     skill_overlap = len(tags.intersection(case.skills))
-    intern = (
-        job.get("opportunity_type") == "internship"
-        or _has_any(title, (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
-    )
+    intern = _has_any(title, (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
     return (2 if title_match else 1 if category_match else 0) + min(2, skill_overlap) + int(intern)
 
 
@@ -113,10 +110,7 @@ def generic_grade(profile_skills: set[str], job: dict[str, Any]) -> int:
     }
     overlap = len(profile_skills.intersection(job.get("skill_tags") or []))
     title = job.get("title") or ""
-    intern = (
-        job.get("opportunity_type") == "internship"
-        or _has_any(title, (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
-    )
+    intern = _has_any(title, (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
     return (
         (2 if job.get("job_category") in relevant_categories else 0)
         + min(2, overlap)
@@ -154,8 +148,7 @@ def metrics(
     }
     unique_companies = {(job.get("company_name") or "").lower() for job in top_jobs}
     internship_count = sum(
-        job.get("opportunity_type") == "internship"
-        or _has_any(job.get("title") or "", (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
+        _has_any(job.get("title") or "", (r"\bintern(ship)?\b", r"\bco[ -]?op\b"))
         for job in top_jobs
     )
     return {
@@ -179,9 +172,9 @@ async def load_corpus(database: Database) -> dict[str, dict[str, Any]]:
     async with database.pool.connection() as connection:
         rows = await (
             await connection.execute(
-                """SELECT public_id::text AS job_id,title,company_name,job_category,
-                          opportunity_type,skill_tags,published_sort_at
-                   FROM jobs WHERE status=1"""
+                """SELECT job_id::text AS job_id,title,company_name,job_category,
+                          skill_tags,published_sort_at
+                   FROM jobs"""
             )
         ).fetchall()
     return {row["job_id"]: dict(row) for row in rows}

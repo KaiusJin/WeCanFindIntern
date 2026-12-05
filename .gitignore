@@ -31,3 +31,6 @@ data/raw/*
 # Local planning notes (not tracked)
 plan/
 
+
+# Local refactor notes (not tracked)
+dev_docs/

@@ -25,14 +25,7 @@ class JobListFilters(BaseModel):
     cities: list[str] = Field(default_factory=list)
     company: str | None = Field(default=None, max_length=160)
     work_mode: Literal["onsite", "hybrid", "remote", "unknown"] | None = None
-    work_modes: list[Literal["onsite", "hybrid", "remote", "unknown"]] = Field(
-        default_factory=list
-    )
-    employment_type: str | None = Field(default=None, max_length=40)
-    opportunity_type: str | None = Field(default=None, max_length=40)
-    opportunity_types: list[str] = Field(default_factory=list)
-    schedule_type: str | None = Field(default=None, max_length=40)
-    schedule_types: list[str] = Field(default_factory=list)
+    work_modes: list[Literal["onsite", "hybrid", "remote", "unknown"]] = Field(default_factory=list)
     category: str | None = Field(default=None, max_length=60)
     categories: list[str] = Field(default_factory=list)
     subcategory: str | None = Field(default=None, max_length=60)
@@ -45,18 +38,14 @@ class JobListFilters(BaseModel):
     has_recruiting_term: bool | None = None
     source: str | None = Field(default=None, max_length=40)
     posted_after: date | None = None
-    salary_min: Decimal | None = Field(default=None, ge=0)
-    annual_salary_min: Decimal | None = Field(default=None, ge=0)
-    annual_salary_max: Decimal | None = Field(default=None, ge=0)
     hourly_salary_min: Decimal | None = Field(default=None, ge=0)
     hourly_salary_max: Decimal | None = Field(default=None, ge=0)
     has_salary: bool | None = None
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
     sort_by_relevance: bool = False
     cursor: str | None = Field(default=None, max_length=256)
     limit: int = Field(default=30, ge=1, le=100)
 
-    @field_validator("country", "region", "currency")
+    @field_validator("country", "region")
     @classmethod
     def uppercase_codes(cls, value: str | None) -> str | None:
         return value.upper() if value else None
@@ -68,8 +57,6 @@ class JobListFilters(BaseModel):
 
     @field_validator(
         "cities",
-        "opportunity_types",
-        "schedule_types",
         "categories",
         "skills",
         "recruiting_terms",
@@ -114,13 +101,10 @@ class JobListFilters(BaseModel):
 
 
 class SalaryResponse(BaseModel):
-    interval: str | None
+    """Hourly pay range. The feed stores every salary as an hourly rate."""
+
     minimum: Decimal | None
     maximum: Decimal | None
-    currency: str | None
-    source: str | None
-    annualized_minimum: Decimal | None
-    annualized_maximum: Decimal | None
 
 
 class RecruitingTermResponse(BaseModel):
@@ -130,35 +114,21 @@ class RecruitingTermResponse(BaseModel):
 
 
 class LocationResponse(BaseModel):
-    text: str | None
-    display_name: str | None
+    text: str | None = Field(
+        description="Display text from the ingestion pipeline, e.g. 'Toronto, Ontario, Canada'."
+    )
     city: str | None
-    region: str | None = Field(
-        description="Deprecated compatibility alias of region_code.",
-        deprecated=True,
-    )
     region_code: str | None
-    region_name: str | None
-    region_type: str | None
-    country: str | None = Field(
-        description="Deprecated compatibility alias of country_code.",
-        deprecated=True,
-    )
     country_code: str | None
-    country_name: str | None
 
 
 class JobListItem(BaseModel):
-    schema_version: Literal["job.v3"] = "job.v3"
+    schema_version: Literal["job.v4"] = "job.v4"
     id: UUID
     title: str
     company_name: str | None
     location: LocationResponse
     work_mode: str
-    employment_types: list[str]
-    opportunity_type: str
-    schedule_types: list[str]
-    primary_schedule_type: str
     job_category: str
     job_subcategories: list[str]
     date_posted: date | None
@@ -166,10 +136,7 @@ class JobListItem(BaseModel):
     salary: SalaryResponse | None
     recruiting_term: RecruitingTermResponse | None
     skill_tags: list[str]
-    display_tags: list[str]
     source_count: int
-    first_seen_at: datetime
-    last_seen_at: datetime
 
 
 class JobSourceResponse(BaseModel):
@@ -177,27 +144,16 @@ class JobSourceResponse(BaseModel):
     source_job_id: str | None
     url: str
     direct_url: str | None
-    first_seen_at: datetime
-    last_seen_at: datetime
 
 
 class JobDetail(JobListItem):
-    schema_version: Literal["job-detail.v4"] = "job-detail.v4"
-    description: str | None
-    job_function: str | None
-    company_industry: str | None
-    company_website_url: str | None
-    company_logo_url: str | None
-    source_skills: list[str]
-    requirement_tags: list[str]
-    classification_version: int
-    contact_emails: list[str]
-    vacancy_count: int | None
+    schema_version: Literal["job-detail.v5"] = "job-detail.v5"
+    description: str | None = Field(description="Markdown job description.")
     sources: list[JobSourceResponse]
 
 
 class JobPage(BaseModel):
-    schema_version: Literal["job-page.v3"] = "job-page.v3"
+    schema_version: Literal["job-page.v4"] = "job-page.v4"
     items: list[JobListItem]
     total_count: int | None = None
     last_updated_at: datetime | None = None
@@ -211,9 +167,7 @@ class FacetCount(BaseModel):
 
 
 class JobFacetsResponse(BaseModel):
-    schema_version: Literal["job-facets.v2"] = "job-facets.v2"
-    opportunity_types: list[FacetCount]
-    schedule_types: list[FacetCount]
+    schema_version: Literal["job-facets.v3"] = "job-facets.v3"
     job_categories: list[FacetCount]
     work_modes: list[FacetCount]
     skills: list[FacetCount]
@@ -226,9 +180,7 @@ class JobFacetsResponse(BaseModel):
     last_updated_at: datetime | None = None
 
 
-def encode_cursor(
-    published_at: datetime, row_id: int, *, relevance: float | None = None
-) -> str:
+def encode_cursor(published_at: datetime, row_id: int, *, relevance: float | None = None) -> str:
     cursor_payload: dict[str, str | int | float] = {
         "published_at": published_at.isoformat(),
         "id": row_id,
@@ -245,11 +197,11 @@ def decode_cursor(value: str) -> tuple[datetime, int, float | None]:
         payload = json.loads(base64.urlsafe_b64decode(value + padding))
         published_at = datetime.fromisoformat(payload["published_at"])
         row_id = int(payload["id"])
-        relevance = (
-            float(payload["relevance"]) if payload.get("relevance") is not None else None
-        )
-        if published_at.tzinfo is None or row_id < 1 or (
-            relevance is not None and not math.isfinite(relevance)
+        relevance = float(payload["relevance"]) if payload.get("relevance") is not None else None
+        if (
+            published_at.tzinfo is None
+            or row_id < 1
+            or (relevance is not None and not math.isfinite(relevance))
         ):
             raise ValueError
         return published_at, row_id, relevance
