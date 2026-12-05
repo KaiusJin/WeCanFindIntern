@@ -37,7 +37,9 @@
 
 .profile-item-wide { grid-column: 1 / -1; }
 
-.profile-item-grid label:has(textarea), .profile-item-grid label:has([data-profile-type="list"]) { grid-column: 1 / -1; }
+.profile-item-grid label:has(textarea), .profile-item-grid > :has([data-profile-type="list"]) { grid-column: 1 / -1; }
+
+.profile-entry-field, .profile-basic-field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 
 .profile-items { display: grid; gap: 12px; }
 
@@ -196,7 +198,7 @@
 
 .profile-document .profile-basic-grid { margin-inline-start: var(--profile-legend-width); }
 
-.profile-section-projects .profile-item-grid label:has([data-profile-field="name"]) { grid-column: 1 / -1; }
+.profile-section-projects .profile-item-grid > :has([data-profile-field="name"]) { grid-column: 1 / -1; }
 
 .profile-document .profile-address-fields, .profile-document .profile-link-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
@@ -243,7 +245,7 @@
 
 .profile-document .lg-input__field input { scroll-margin-block: 68px 16px; }
 
-.profile-document .lg-input > .field-error-message { margin: 0; padding-inline: 14px; }
+.profile-document :is(.lg-input, .profile-entry-field, .profile-basic-field, .profile-native-field) > .field-error-message { margin: 0; padding-inline: 14px; }
 
 .profile-document .lg-input__field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 
