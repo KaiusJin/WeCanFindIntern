@@ -1,10 +1,14 @@
 {
-  "name": "wecanfindintern-renderer",
+  "name": "wecanfindintern-frontend",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && node --import tsx src/render.tsx",
-    "check": "tsc --noEmit && node --import tsx src/render.tsx --check"
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "boundaries": "node scripts/check-boundaries.mjs",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run boundaries && npm test && node build.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -12,7 +16,6 @@
     "@types/react-dom": "^19.3.0",
     "@zakisheriff/liquid-glass": "4.0.3",
     "esbuild": "0.28.1",
-    "prettier": "^3.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.15",
