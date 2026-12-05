@@ -13,7 +13,6 @@ from typing import Any
 from uuid import uuid4
 
 from wecanfindintern.domain.classification import normalize_tag
-from wecanfindintern.domain.jobs import canonical_job_from_normalized
 from wecanfindintern.domain.location import (
     CANADIAN_REGION_NAMES,
     COUNTRY_ALIASES,
@@ -27,6 +26,7 @@ from wecanfindintern.waterlooworks.domain.boards import (
     boards_for_opportunity_types,
     infer_waterloo_opportunity_type,
 )
+from wecanfindintern.waterlooworks.domain.canonical_jobs import canonical_job_from_normalized
 from wecanfindintern.waterlooworks.domain.jobs import (
     normalize_waterlooworks_job,
     waterlooworks_salary,

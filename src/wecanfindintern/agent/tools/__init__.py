@@ -6,7 +6,6 @@ from typing import Any
 
 from wecanfindintern.agent.catalog import TOOL_CATALOG
 from wecanfindintern.agent.contracts import AgentDeps, LlmConfig, ToolError
-from wecanfindintern.agent.recommend.tool import tool_recommend_jobs
 from wecanfindintern.agent.tools.interview_tools import tool_generate_interview_questions
 from wecanfindintern.agent.tools.job_tools import (
     tool_analyse_job,
@@ -20,6 +19,7 @@ from wecanfindintern.agent.tools.profile_tools import (
     tool_propose_profile_update,
     tool_update_profile,
 )
+from wecanfindintern.agent.tools.recommend_tools import tool_recommend_jobs
 from wecanfindintern.agent.tools.tracker_tools import (
     tool_add_into_tracker,
     tool_list_tracker,

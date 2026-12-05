@@ -14,7 +14,7 @@ from wecanfindintern.domain.classification import (
 )
 from wecanfindintern.domain.location import Location
 from wecanfindintern.domain.normalization import normalize_employment_types, normalize_text
-from wecanfindintern.domain.normalized_job import NormalizedJob, WorkMode
+from wecanfindintern.waterlooworks.domain.normalized_job import NormalizedJob, WorkMode
 
 
 class CanonicalJobInput(BaseModel):

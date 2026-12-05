@@ -9,7 +9,6 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from wecanfindintern.domain.location import parse_location
-from wecanfindintern.domain.normalized_job import NormalizedJob
 from wecanfindintern.domain.salary import (
     ParsedSalary,
     extract_salary_from_description,
@@ -19,6 +18,7 @@ from wecanfindintern.waterlooworks.domain.boards import (
     WATERLOOWORKS_BOARD_EMPLOYMENT_EVIDENCE,
     WATERLOOWORKS_ORIGIN,
 )
+from wecanfindintern.waterlooworks.domain.normalized_job import NormalizedJob
 from wecanfindintern.waterlooworks.domain.text import clean_waterlooworks_text
 
 # Structured numeric rate fields, e.g. "Rate Of Pay Per Hour" -> hourly.

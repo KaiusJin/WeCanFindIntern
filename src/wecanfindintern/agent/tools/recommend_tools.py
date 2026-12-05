@@ -15,7 +15,8 @@ from wecanfindintern.agent.job_access import (
     tracked_public_map,
 )
 from wecanfindintern.agent.models import RecommendJobsArgs
-from wecanfindintern.agent.recommend import (
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.features.recommend_jobs import (
     enforce_company_diversity,
     expand_target_roles,
     is_expired,
@@ -24,7 +25,6 @@ from wecanfindintern.agent.recommend import (
     score_candidate,
     target_role_matches,
 )
-from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.features.recommend_jobs.cache import build_cache_key
 from wecanfindintern.catalog.features.recommend_jobs.documents import build_profile_query
 from wecanfindintern.catalog.features.recommend_jobs.embeddings import (

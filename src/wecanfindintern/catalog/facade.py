@@ -6,7 +6,7 @@ import sqlite3
 from uuid import UUID
 
 from wecanfindintern.db.sqlite import SqliteStore
-from wecanfindintern.tracker.domain.rules import PublicJobSnapshot
+from wecanfindintern.domain.job_snapshot import PublicJobSnapshot
 
 
 class CatalogFacade:

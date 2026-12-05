@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "wecanfindintern"
@@ -50,6 +51,7 @@ def _iter_imports(tree: ast.AST) -> list[tuple[int, str]]:
 
 def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
     violations: list[str] = []
+    pkg_edges: dict[str, set[str]] = defaultdict(set)
     py_files = sorted(root.rglob("*.py"))
 
     for path in py_files:
@@ -87,6 +89,10 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
             mod_parts = module.split(".")[1:]
             if not mod_parts:
                 continue
+            src_pkg = parts[0] if len(parts) > 1 else parts[0].removesuffix(".py")
+            dst_pkg = mod_parts[0]
+            if dst_pkg != src_pkg:
+                pkg_edges[src_pkg].add(dst_pkg)
             target_ctx = mod_parts[0] if mod_parts[0] in BOUNDED_CONTEXTS else None
 
             # Rule 2: Infrastructure packages must never import bounded contexts.
@@ -128,6 +134,24 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
                     f"{rel}:{lineno}: feature slice '{context}/features/{feature_slice}' "
                     f"imports sibling slice '{mod_parts[2]}' ('{module}')"
                 )
+
+    # Rule 6: Top-level package dependency graph must be completely acyclic.
+    found_cycles: set[tuple[str, ...]] = set()
+    for start in sorted(pkg_edges):
+        stack: list[tuple[str, list[str]]] = [(start, [start])]
+        while stack:
+            node, path = stack.pop()
+            for nxt in pkg_edges.get(node, ()):
+                if nxt == start and len(path) >= 2:
+                    min_node = min(path)
+                    idx = path.index(min_node)
+                    found_cycles.add(tuple(path[idx:] + path[:idx]))
+                elif nxt not in path and len(path) < 6:
+                    stack.append((nxt, [*path, nxt]))
+    for cycle in sorted(found_cycles):
+        violations.append(
+            "package dependency cycle detected: " + " -> ".join([*cycle, cycle[0]])
+        )
 
     return violations
 

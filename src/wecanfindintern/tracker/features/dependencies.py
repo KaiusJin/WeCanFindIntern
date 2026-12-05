@@ -6,13 +6,13 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.tracker.repository import TrackerRepository
 
 
 def get_tracker_repository(request: Request) -> TrackerRepository:
     db = request.app.state.database
-    return TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog))
+    lookup = getattr(request.app.state, "public_job_lookup", None)
+    return TrackerRepository(db.user, public_job_lookup=lookup, catalog_store=db.catalog)
 
 
 TrackerRepoDep = Annotated[TrackerRepository, Depends(get_tracker_repository)]

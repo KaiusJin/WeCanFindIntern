@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from wecanfindintern.domain.job_snapshot import PublicJobSnapshot
 from wecanfindintern.tracker.models import (
     ApplicationStage,
     TrackerOrigin,
@@ -32,22 +32,6 @@ _STAGE_TIMESTAMP_COLUMNS = {
     ApplicationStage.OFFER: "offer_at",
     ApplicationStage.REJECTED: "rejected_at",
 }
-
-
-@dataclass(frozen=True, slots=True)
-class PublicJobSnapshot:
-    """Read-only projection of a public catalog job needed to create a bookmark."""
-
-    job_id: str
-    company_name: str
-    title: str
-    location_text: str | None
-    work_mode: str | None
-    description: str | None
-    salary_min: float | None
-    salary_max: float | None
-    job_url: str | None
-    job_source: str | None
 
 
 class PublicJobLookupPort(Protocol):
