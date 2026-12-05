@@ -1,11 +1,11 @@
 """Hybrid job recommendation and indexing vertical slice."""
 
-from wecanfindintern.catalog.features.recommend_jobs.cache import (
+from wecanfindintern.recommendations.cache import (
     RecommendationCache,
     recommendation_cache,
 )
-from wecanfindintern.catalog.features.recommend_jobs.rerank import rerank_with_llm
-from wecanfindintern.catalog.features.recommend_jobs.scoring import (
+from wecanfindintern.recommendations.rerank import rerank_with_llm
+from wecanfindintern.recommendations.scoring import (
     ScoredCandidate,
     enforce_company_diversity,
     expand_target_roles,

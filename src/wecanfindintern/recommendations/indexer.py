@@ -9,19 +9,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from wecanfindintern.catalog.features.recommend_jobs.documents import (
+from wecanfindintern.db.helpers import dumps_json, loads_json, utc_now_iso
+from wecanfindintern.db.sqlite import WRITE_PRIORITY_BACKGROUND, SqliteStore
+from wecanfindintern.recommendations.documents import (
     DOCUMENT_VERSION,
     RecommendationDocument,
     build_public_document,
     build_waterloo_document,
 )
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingGateway
-from wecanfindintern.catalog.features.recommend_jobs.vector_cache import (
+from wecanfindintern.recommendations.embeddings import EmbeddingGateway
+from wecanfindintern.recommendations.vector_cache import (
     encode_vector_blob,
     vector_matrix_cache,
 )
-from wecanfindintern.db.helpers import dumps_json, loads_json, utc_now_iso
-from wecanfindintern.db.sqlite import WRITE_PRIORITY_BACKGROUND, SqliteStore
 from wecanfindintern.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
 
 DOCUMENT_BATCH_SIZE = 50

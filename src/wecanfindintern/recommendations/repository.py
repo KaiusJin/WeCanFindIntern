@@ -10,13 +10,13 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
-from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.catalog.models import JobListItem
 from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import build_fts5_query, in_clause, loads_json
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.domain.classification import normalize_tag
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 
 RRF_K = 60
 LEXICAL_LIMIT = 200

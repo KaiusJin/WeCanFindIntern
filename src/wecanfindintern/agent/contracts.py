@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
-from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.llm.config import LlmConfig
 from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.repository import RecommendationRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
 

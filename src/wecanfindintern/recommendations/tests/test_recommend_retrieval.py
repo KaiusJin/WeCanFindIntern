@@ -3,13 +3,13 @@
 import asyncio
 from uuid import uuid4
 
-from wecanfindintern.catalog.features.recommend_jobs.documents import (
+from wecanfindintern.recommendations.documents import (
     DOCUMENT_VERSION,
     build_public_document,
     build_waterloo_document,
 )
-from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
-from wecanfindintern.catalog.features.recommend_jobs.repository import (
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     _document_filter_sql,
     _ranked_ids_with_lexical_floor,

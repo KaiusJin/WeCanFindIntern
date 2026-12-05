@@ -48,6 +48,44 @@ def is_early_career_profile(profile: Any) -> bool:
     return bool(education) and len(work_experience) <= 3 and not has_senior_work
 
 
+def format_education_stage(profile: Any) -> str:
+    """Format the candidate's latest education entry into a compact stage string."""
+
+    education = getattr(profile, "education", None) or []
+    latest = education[-1] if education else None
+    if latest is None:
+        return ""
+    parts = [getattr(latest, "degree", None) or "", getattr(latest, "major", None) or ""]
+    graduation = getattr(latest, "graduation_date_text", None) or getattr(
+        latest, "graduation_year", None
+    )
+    if graduation:
+        prefix = "expected " if getattr(latest, "expected_graduation", None) else ""
+        parts.append(f"{prefix}graduation {graduation}")
+    return ", ".join(part for part in parts if part)
+
+
+def profile_evidence_payload(profile: Any) -> dict[str, Any]:
+    """Return matching evidence without exposing private contact details to LLMs."""
+
+    payload = profile.model_dump(mode="json")
+    basics = payload.get("basics") or {}
+    return {
+        "location": {
+            key: basics.get(key)
+            for key in ("city", "region", "country")
+            if basics.get(key)
+        },
+        "education": payload.get("education") or [],
+        "work_experience": payload.get("work_experience") or [],
+        "projects": payload.get("projects") or [],
+        "skills": payload.get("skills") or [],
+        "certifications": payload.get("certifications") or [],
+        "languages": payload.get("languages") or [],
+        "awards": payload.get("awards") or [],
+    }
+
+
 def profile_resume_text(profile: Any) -> str:
     basics = getattr(profile, "basics", None)
     lines: list[str] = []

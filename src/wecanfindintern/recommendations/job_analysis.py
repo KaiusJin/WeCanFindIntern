@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wecanfindintern.catalog.features.recommend_jobs.scoring import is_expired, score_candidate
 from wecanfindintern.llm.gateway import complete_json, json_response_format
+from wecanfindintern.profile.domain.projections import profile_evidence_payload
+from wecanfindintern.recommendations.scoring import is_expired, score_candidate
 
 if TYPE_CHECKING:
-    from wecanfindintern.agent.contracts import LlmConfig
+    from wecanfindintern.llm.config import LlmConfig
 
 ANALYSIS_VERSION = "analyse.v2"
 
@@ -79,24 +80,7 @@ class SemanticJobAnalysis(BaseModel):
 
 
 def _profile_evidence(profile: Any) -> dict[str, Any]:
-    """Return matching evidence without sending contact details to the model."""
-
-    payload = profile.model_dump(mode="json")
-    basics = payload.get("basics") or {}
-    return {
-        "location": {
-            key: basics.get(key)
-            for key in ("city", "region", "country")
-            if basics.get(key)
-        },
-        "education": payload.get("education") or [],
-        "work_experience": payload.get("work_experience") or [],
-        "projects": payload.get("projects") or [],
-        "skills": payload.get("skills") or [],
-        "certifications": payload.get("certifications") or [],
-        "languages": payload.get("languages") or [],
-        "awards": payload.get("awards") or [],
-    }
+    return profile_evidence_payload(profile)
 
 
 def _job_evidence(job: dict[str, Any]) -> dict[str, Any]:

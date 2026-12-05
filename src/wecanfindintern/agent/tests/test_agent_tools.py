@@ -521,7 +521,7 @@ def test_analyse_job_uses_full_jd_for_deep_semantic_analysis():
         usage={"input_tokens": 900, "output_tokens": 500},
     )
     with patch(
-        "wecanfindintern.agent.job_analysis.complete_json", return_value=fake_result
+        "wecanfindintern.recommendations.job_analysis.complete_json", return_value=fake_result
     ) as mock_complete:
         result = asyncio.run(
             run_tool(

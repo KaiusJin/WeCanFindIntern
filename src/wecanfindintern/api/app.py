@@ -20,18 +20,18 @@ from wecanfindintern.ats.api import ats_router
 from wecanfindintern.ats.resumes_api import resumes_router
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.facade import CatalogFacade
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
-    EmbeddingConfig,
-    EmbeddingGateway,
-)
-from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
-from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.config import Settings
 from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
 from wecanfindintern.interview.api import interview_router
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.profile.api import profile_router
+from wecanfindintern.recommendations.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 from wecanfindintern.scheduler import ScheduledTaskStatus, TaskScheduler
 from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router

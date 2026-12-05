@@ -17,13 +17,6 @@ from wecanfindintern.catalog.features.browse_jobs.queries import (
     JobReadRepository,
     invalidate_facets_cache,
 )
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
-from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
-from wecanfindintern.catalog.features.recommend_jobs.repository import (
-    RecommendationFilters,
-    RecommendationRepository,
-)
-from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.catalog.features.sync_feed.sync import apply_package
 from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.config import Settings
@@ -32,6 +25,13 @@ from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry
 from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.repository import (
+    RecommendationFilters,
+    RecommendationRepository,
+)
+from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 from wecanfindintern.scheduler import TaskScheduler
 from wecanfindintern.tracker.models import ApplicationStage, TrackerUpdateRequest
 from wecanfindintern.tracker.repository import TrackerRepository

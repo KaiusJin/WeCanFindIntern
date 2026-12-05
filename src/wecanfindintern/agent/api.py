@@ -27,13 +27,13 @@ from wecanfindintern.agent.orchestrator import AgentOrchestrator
 from wecanfindintern.agent.repository import AgentRepository
 from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
+from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
+from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
-from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
-from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
-from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.repository import RecommendationRepository
 from wecanfindintern.sse import async_event_sse
 from wecanfindintern.tracker.repository import TrackerRepository
 

@@ -18,20 +18,20 @@ from typing import Any
 
 from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.catalog.features.recommend_jobs.cache import recommendation_cache
-from wecanfindintern.catalog.features.recommend_jobs.documents import build_profile_query
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
-    EmbeddingConfig,
-    EmbeddingGateway,
-)
-from wecanfindintern.catalog.features.recommend_jobs.repository import (
-    RecommendationFilters,
-    RecommendationRepository,
-)
-from wecanfindintern.catalog.features.recommend_jobs.scoring import expand_target_roles
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
 from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.recommendations.cache import recommendation_cache
+from wecanfindintern.recommendations.documents import build_profile_query
+from wecanfindintern.recommendations.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
+from wecanfindintern.recommendations.repository import (
+    RecommendationFilters,
+    RecommendationRepository,
+)
+from wecanfindintern.recommendations.scoring import expand_target_roles
 from wecanfindintern.tracker.repository import TrackerRepository
 
 

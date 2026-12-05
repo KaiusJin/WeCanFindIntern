@@ -6,14 +6,14 @@ import pytest
 
 from tests.integration.test_job_sync import apply, feed_row, query_catalog, reset_cursor
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.catalog.features.recommend_jobs.documents import DOCUMENT_VERSION
-from wecanfindintern.catalog.features.recommend_jobs.embeddings import EmbeddingConfig
-from wecanfindintern.catalog.features.recommend_jobs.indexer import RecommendationIndexer
-from wecanfindintern.catalog.features.recommend_jobs.repository import (
+from wecanfindintern.db.helpers import loads_json
+from wecanfindintern.recommendations.documents import DOCUMENT_VERSION
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.db.helpers import loads_json
 from wecanfindintern.tracker.repository import TrackerRepository
 
 pytestmark = pytest.mark.db

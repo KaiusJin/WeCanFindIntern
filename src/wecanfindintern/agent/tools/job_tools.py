@@ -15,12 +15,6 @@ from wecanfindintern.agent.job_access import (
 from wecanfindintern.agent.job_access import (
     waterlooworks_job_summary as _ww_job_summary,
 )
-from wecanfindintern.agent.job_analysis import (
-    analysis_for_llm,
-    deterministic_job_evidence,
-    merge_semantic_analysis,
-    semantic_analyse_job,
-)
 from wecanfindintern.agent.models import (
     AnalyseJobArgs,
     CompareJobsArgs,
@@ -28,7 +22,6 @@ from wecanfindintern.agent.models import (
     JobReference,
     SearchJobsArgs,
 )
-from wecanfindintern.catalog.features.recommend_jobs.scoring import is_expired, score_candidate
 from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.domain.classification import normalize_tag
 from wecanfindintern.profile.domain.projections import (
@@ -36,6 +29,13 @@ from wecanfindintern.profile.domain.projections import (
     is_early_career_profile,
 )
 from wecanfindintern.profile.models import UserProfile
+from wecanfindintern.recommendations.job_analysis import (
+    analysis_for_llm,
+    deterministic_job_evidence,
+    merge_semantic_analysis,
+    semantic_analyse_job,
+)
+from wecanfindintern.recommendations.scoring import is_expired, score_candidate
 
 
 def _limit_search_results(

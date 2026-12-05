@@ -18,6 +18,7 @@ BOUNDED_CONTEXTS = frozenset(
         "cover_letter",
         "interview",
         "profile",
+        "recommendations",
         "tracker",
         "waterlooworks",
     }
