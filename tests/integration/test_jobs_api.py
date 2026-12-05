@@ -172,3 +172,26 @@ def test_relevance_search_halves_the_rank_of_jobs_older_than_a_month(database, r
         stale["job_id"],
     ]
     assert second.has_more is False
+
+
+def test_facets_keep_the_most_common_values_when_truncated(database, run, monkeypatch):
+    reset_cursor()
+    monkeypatch.setattr(read_repository, "_facets_cache_at", 0)
+    monkeypatch.setattr(read_repository, "_facets_cache_payload", None)
+    rare = {
+        **feed_row(str(uuid4()), sources=[source("lever", "rare", "c3")]),
+        "skill_tags": [f"a{index:03}" for index in range(120)],
+    }
+    common = [
+        {
+            **feed_row(str(uuid4()), sources=[source("lever", f"c{index}", f"d{index}")]),
+            "skill_tags": ["zzz"],
+        }
+        for index in range(3)
+    ]
+    run(apply([rare, *common], 1, snapshot=True))
+
+    facets = run(JobReadRepository(database.pool).job_facets())
+
+    assert len(facets.skills) == 100
+    assert (facets.skills[0].value, facets.skills[0].count) == ("zzz", 3)

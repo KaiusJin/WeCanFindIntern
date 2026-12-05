@@ -381,7 +381,9 @@ class JobReadRepository:
                          FROM (SELECT jsonb_build_object('value', value,
                                                         'count', count(*)) AS item
                                FROM jobs, unnest(skill_tags) value
-                               GROUP BY value LIMIT 100) grouped) AS skills,
+                               GROUP BY value
+                               ORDER BY count(*) DESC, value
+                               LIMIT 100) grouped) AS skills,
                         (SELECT coalesce(jsonb_agg(item ORDER BY item->>'value'), '[]')
                          FROM (SELECT jsonb_build_object('value', country_code,
                                                         'count', count(*)) AS item
@@ -402,13 +404,17 @@ class JobReadRepository:
                          FROM (SELECT jsonb_build_object('value', city,
                                                         'count', count(*)) AS item
                                FROM jobs WHERE city IS NOT NULL
-                               GROUP BY city LIMIT 200) grouped) AS cities,
+                               GROUP BY city
+                               ORDER BY count(*) DESC, city
+                               LIMIT 200) grouped) AS cities,
                         (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
                                                             item->>'value'), '[]')
                          FROM (SELECT jsonb_build_object('value', company_name,
                                                         'count', count(*)) AS item
                                FROM jobs WHERE company_name IS NOT NULL
-                               GROUP BY company_name LIMIT 100) grouped) AS companies,
+                               GROUP BY company_name
+                               ORDER BY count(*) DESC, company_name
+                               LIMIT 100) grouped) AS companies,
                         (SELECT coalesce(jsonb_agg(item ORDER BY (item->>'count')::int DESC,
                                                             item->>'value'), '[]')
                          FROM (
