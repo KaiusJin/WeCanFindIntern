@@ -13,7 +13,6 @@ import numpy as np
 from wecanfindintern.agent.memory.models import ConversationSummary
 from wecanfindintern.agent.memory.store import AgentMemoryStore
 from wecanfindintern.agent.repository import AgentRepository
-from wecanfindintern.application.job_models import JobListFilters
 from wecanfindintern.catalog.features.browse_jobs.queries import (
     JobReadRepository,
     invalidate_facets_cache,
@@ -26,6 +25,7 @@ from wecanfindintern.catalog.features.recommend_jobs.repository import (
 )
 from wecanfindintern.catalog.features.recommend_jobs.vector_cache import vector_matrix_cache
 from wecanfindintern.catalog.features.sync_feed.sync import apply_package
+from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
 from wecanfindintern.interview.repository import InterviewRepository

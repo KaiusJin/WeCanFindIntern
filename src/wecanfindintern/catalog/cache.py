@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from wecanfindintern.application.job_models import JobFacetsResponse
+from wecanfindintern.catalog.models import JobFacetsResponse
 
 FACETS_CACHE_TTL_SECONDS = 120
 _facets_cache_at = 0.0

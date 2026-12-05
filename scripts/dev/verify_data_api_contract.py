@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import asyncio
 
-from wecanfindintern.application.job_models import JobListFilters
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.config import Settings
 from wecanfindintern.db.pool import Database
 

@@ -2,9 +2,8 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from wecanfindintern.api.dependencies import get_tracker_repository
 from wecanfindintern.tracker.repository import TrackerRepository
 from wecanfindintern.waterlooworks.features.dependencies import ServiceDep
 from wecanfindintern.waterlooworks.integrations.tracker import sync_waterlooworks_job_to_tracker
@@ -12,10 +11,14 @@ from wecanfindintern.waterlooworks.integrations.tracker import sync_waterloowork
 router = APIRouter()
 
 
+def _tracker_repository(request: Request) -> TrackerRepository:
+    return TrackerRepository(request.app.state.database.user)
+
+
 @router.post("/applications/sync", status_code=202)
 async def sync_applications(
     service: ServiceDep,
-    tracker: Annotated[TrackerRepository, Depends(get_tracker_repository)],
+    tracker: Annotated[TrackerRepository, Depends(_tracker_repository)],
 ) -> dict[str, Any]:
     try:
 

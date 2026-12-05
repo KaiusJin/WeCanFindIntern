@@ -8,10 +8,10 @@ import pytest
 from fastapi import FastAPI
 
 from tests.integration.test_job_sync import apply, feed_row, reset_cursor, source
-from wecanfindintern.application.job_models import JobListFilters
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.cache import invalidate_facets_cache
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.tracker.api import tracker_router
 
 pytestmark = pytest.mark.db

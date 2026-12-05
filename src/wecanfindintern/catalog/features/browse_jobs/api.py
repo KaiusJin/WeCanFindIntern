@@ -5,23 +5,22 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from wecanfindintern.api.dependencies import get_job_repository
-from wecanfindintern.api.models import (
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.catalog.models import (
     JobDetail,
     JobFacetsResponse,
     JobListFilters,
     JobPage,
 )
-from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 
 jobs_router = APIRouter(prefix="/api/v1/jobs", tags=["Jobs"])
 
-# Backwards-compatible dependency name used by route-level tests and downstream
-# embedders.  Keeping one stable override point also makes the desktop sidecar
-# able to inject a managed repository without replacing the global app object.
-_repository = get_job_repository
+
+def _repository(request: Request) -> JobReadRepository:
+    return JobReadRepository(request.app.state.database.catalog)
+
 
 RepositoryDependency = Annotated[JobReadRepository, Depends(_repository)]
 MultiValueQuery = Annotated[list[str] | None, Query()]

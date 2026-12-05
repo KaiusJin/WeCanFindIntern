@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from wecanfindintern.application.job_models import (
+from wecanfindintern.catalog.models import (
     JobListItem,
     LocationResponse,
     RecruitingTermResponse,

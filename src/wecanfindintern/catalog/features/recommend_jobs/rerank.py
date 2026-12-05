@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from wecanfindintern.llm.gateway import complete_json, json_response_format
 
 if TYPE_CHECKING:
-    from wecanfindintern.agent.contracts import LlmConfig
+    from wecanfindintern.llm.config import LlmConfig
 
 logger = logging.getLogger(__name__)
 

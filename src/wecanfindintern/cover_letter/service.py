@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from wecanfindintern.cover_letter.models import CoverLetterContact, CoverLetterResponse
+from wecanfindintern.cover_letter.prompts import (
+    build_cover_letter_prompt,
+    build_review_prompt,
+)
 from wecanfindintern.llm.gateway import (
     LLMError,
     complete_json,
     json_response_format,
     resolve_api_key,
-)
-from wecanfindintern.llm.prompts.cover_letter import (
-    build_cover_letter_prompt,
-    build_review_prompt,
 )
 
 

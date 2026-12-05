@@ -2,8 +2,8 @@
 
 from wecanfindintern.ats import commentary as commentary_service
 from wecanfindintern.ats.match_scoring import score_job_match
+from wecanfindintern.ats.prompts import build_job_match_commentary_prompt
 from wecanfindintern.llm.gateway import LLMResult
-from wecanfindintern.llm.prompts.ats import build_job_match_commentary_prompt
 
 RESUME = """
 Alex Chen

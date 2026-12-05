@@ -14,15 +14,15 @@ from wecanfindintern.ats.models import (
     JobMatchResult,
     ParsingReadinessResult,
 )
+from wecanfindintern.ats.prompts import (
+    build_ats_score_commentary_prompt,
+    build_job_match_commentary_prompt,
+)
 from wecanfindintern.llm.gateway import (
     LLMError,
     complete_json,
     json_response_format,
     resolve_api_key,
-)
-from wecanfindintern.llm.prompts.ats import (
-    build_ats_score_commentary_prompt,
-    build_job_match_commentary_prompt,
 )
 
 logger = logging.getLogger(__name__)

@@ -27,17 +27,16 @@ from wecanfindintern.agent.models import (
 )
 from wecanfindintern.agent.orchestrator import AgentOrchestrator
 from wecanfindintern.agent.repository import AgentRepository
-from wecanfindintern.api.dependencies import (
-    get_job_repository,
-    get_profile_repository,
-    get_tracker_repository,
-)
+from wecanfindintern.catalog.facade import CatalogFacade
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
 from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
+from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.tracker.repository import TrackerRepository
 
 agent_router = APIRouter(prefix="/api/v1/agent", tags=["AI Agent"])
 logger = logging.getLogger(__name__)
@@ -74,15 +73,16 @@ def _build_agent_deps(
     llm_config: LlmConfig | None,
     embedding_config: EmbeddingConfig | None = None,
 ) -> AgentDeps:
+    db = request.app.state.database
     return AgentDeps(
-        job_repo=get_job_repository(request),
-        tracker_repo=get_tracker_repository(request),
-        profile_repo=get_profile_repository(request),
+        job_repo=JobReadRepository(db.catalog),
+        tracker_repo=TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog)),
+        profile_repo=ProfileRepository(db.user),
         waterlooworks=request.app.state.waterlooworks,
         llm_config=llm_config,
         embedding_config=embedding_config,
         memory=_memory_manager(request),
-        recommendation_repo=RecommendationRepository(request.app.state.database.catalog),
+        recommendation_repo=RecommendationRepository(db.catalog),
     )
 
 

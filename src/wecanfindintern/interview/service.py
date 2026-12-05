@@ -9,13 +9,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from wecanfindintern.application.profile_context import profile_resume_text
 from wecanfindintern.interview.models import (
     CriterionResult,
     InterviewAnalyzeResponse,
     InterviewQuestionItem,
     InterviewQuestionsResponse,
     TimelineEvent,
+)
+from wecanfindintern.interview.prompts import (
+    build_analysis_prompt,
+    build_questions_prompt,
 )
 from wecanfindintern.interview.stt import STTError, transcribe_audio
 from wecanfindintern.llm.gateway import (
@@ -24,10 +27,7 @@ from wecanfindintern.llm.gateway import (
     json_response_format,
     resolve_api_key,
 )
-from wecanfindintern.llm.prompts.interview import (
-    build_analysis_prompt,
-    build_questions_prompt,
-)
+from wecanfindintern.profile.domain.projections import profile_resume_text
 
 
 def build_resume_text(profile: Any) -> str:

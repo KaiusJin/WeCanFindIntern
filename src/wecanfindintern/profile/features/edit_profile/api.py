@@ -5,10 +5,9 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 
-from wecanfindintern.api.dependencies import get_profile_repository
-from wecanfindintern.application.profile_context import profile_resume_text
+from wecanfindintern.profile.domain.projections import profile_resume_text
 from wecanfindintern.profile.models import (
     ProfilePayload,
     ResumeDocumentSummary,
@@ -20,6 +19,10 @@ from wecanfindintern.profile.repository import ProfileRepository
 from wecanfindintern.profile.security import MAX_PDF_BYTES, validate_and_extract_resume
 
 profile_router = APIRouter(prefix="/api/v1/profile", tags=["Profile"])
+
+
+def get_profile_repository(request: Request) -> ProfileRepository:
+    return ProfileRepository(request.app.state.database.user)
 
 
 ProfileRepoDep = Annotated[ProfileRepository, Depends(get_profile_repository)]

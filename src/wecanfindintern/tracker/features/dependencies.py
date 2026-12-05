@@ -4,9 +4,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 
-from wecanfindintern.api.dependencies import get_tracker_repository
+from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.tracker.repository import TrackerRepository
+
+
+def get_tracker_repository(request: Request) -> TrackerRepository:
+    db = request.app.state.database
+    return TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog))
+
 
 TrackerRepoDep = Annotated[TrackerRepository, Depends(get_tracker_repository)]

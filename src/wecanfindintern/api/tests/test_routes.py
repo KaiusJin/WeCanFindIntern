@@ -18,8 +18,8 @@ from wecanfindintern.agent.api import (
 from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
 from wecanfindintern.agent.tools import ToolError
 from wecanfindintern.api.app import app
-from wecanfindintern.api.models import JobPage
 from wecanfindintern.catalog.api import _repository, jobs_router
+from wecanfindintern.catalog.models import JobPage
 from wecanfindintern.profile.api import (
     delete_resume,
     list_resumes,

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from wecanfindintern.agent.contracts import AgentDeps, ToolError
 from wecanfindintern.agent.models import JobReference
-from wecanfindintern.application.job_models import JobListItem
+from wecanfindintern.catalog.models import JobListItem
 from wecanfindintern.domain.location import clean_location_display
 from wecanfindintern.tracker.models import TrackedApplication
 from wecanfindintern.waterlooworks.domain.boards import resolve_waterloo_opportunity_type

@@ -25,7 +25,6 @@ from wecanfindintern.agent.recommend import (
     score_candidate,
     target_role_matches,
 )
-from wecanfindintern.application.job_models import JobDetail, JobListFilters, JobListItem
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.features.recommend_jobs.cache import build_cache_key
 from wecanfindintern.catalog.features.recommend_jobs.documents import build_profile_query
@@ -35,6 +34,7 @@ from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
 )
 from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationFilters
 from wecanfindintern.catalog.features.recommend_jobs.scoring import ScoredCandidate
+from wecanfindintern.catalog.models import JobDetail, JobListFilters, JobListItem
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
 from wecanfindintern.profile.models import UserProfile

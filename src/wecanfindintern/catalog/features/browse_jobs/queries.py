@@ -7,7 +7,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from wecanfindintern.application.job_models import (
+from wecanfindintern.catalog.cache import (
+    get_cached_facets,
+    invalidate_facets_cache,
+    set_cached_facets,
+)
+from wecanfindintern.catalog.models import (
     FacetCount,
     JobDetail,
     JobFacetsResponse,
@@ -16,11 +21,6 @@ from wecanfindintern.application.job_models import (
     JobSourceResponse,
     decode_cursor,
     encode_cursor,
-)
-from wecanfindintern.catalog.cache import (
-    get_cached_facets,
-    invalidate_facets_cache,
-    set_cached_facets,
 )
 from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import (

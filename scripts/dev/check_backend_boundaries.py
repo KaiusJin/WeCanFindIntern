@@ -22,6 +22,8 @@ BOUNDED_CONTEXTS = frozenset(
     }
 )
 
+INFRASTRUCTURE_PACKAGES = frozenset({"db", "llm"})
+
 FORBIDDEN_DOMAIN_IMPORTS = frozenset(
     {
         "fastapi",
@@ -63,6 +65,7 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
             continue
 
         context = parts[0] if parts and parts[0] in BOUNDED_CONTEXTS else None
+        is_infra = bool(parts and parts[0] in INFRASTRUCTURE_PACKAGES)
         is_domain = "domain" in parts[:-1]
         feature_slice = (
             parts[2]
@@ -86,7 +89,21 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
                 continue
             target_ctx = mod_parts[0] if mod_parts[0] in BOUNDED_CONTEXTS else None
 
-            # Rule 2: Contexts must never import another context's infrastructure layer.
+            # Rule 2: Infrastructure packages must never import bounded contexts.
+            if is_infra and target_ctx:
+                violations.append(
+                    f"{rel}:{lineno}: infrastructure '{parts[0]}' imports "
+                    f"bounded context '{target_ctx}' ('{module}')"
+                )
+
+            # Rule 3: Bounded contexts must never import the outer api composition root.
+            if context and mod_parts[0] == "api":
+                violations.append(
+                    f"{rel}:{lineno}: context '{context}' imports "
+                    f"outer composition root '{module}'"
+                )
+
+            # Rule 4: Contexts must never import another context's infrastructure layer.
             if (
                 context
                 and target_ctx
@@ -99,7 +116,7 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
                     f"'{target_ctx}.infrastructure' directly ('{module}')"
                 )
 
-            # Rule 3: Sibling feature slices within a context must not import each other.
+            # Rule 5: Sibling feature slices within a context must not import each other.
             if (
                 feature_slice
                 and target_ctx == context

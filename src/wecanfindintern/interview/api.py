@@ -19,6 +19,7 @@ from wecanfindintern.interview.models import (
     InterviewSessionDetail,
     InterviewSessionSummary,
 )
+from wecanfindintern.interview.prompts import build_questions_prompt
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.interview.service import (
     analyze_interview_performance,
@@ -32,7 +33,6 @@ from wecanfindintern.llm.gateway import (
     resolve_api_key,
     stream_text,
 )
-from wecanfindintern.llm.prompts.interview import build_questions_prompt
 
 INTERVIEWER_SYSTEM_PROMPT = (
     "You are a professional technical interviewer. Output valid JSON."

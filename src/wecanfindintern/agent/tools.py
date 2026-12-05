@@ -54,10 +54,10 @@ from wecanfindintern.agent.models import (
     UpdateTrackerStageArgs,
 )
 from wecanfindintern.agent.recommend.tool import tool_recommend_jobs
-from wecanfindintern.application.job_models import JobListFilters
-from wecanfindintern.application.profile_context import profile_resume_text
 from wecanfindintern.catalog.features.recommend_jobs.scoring import is_expired, score_candidate
+from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.domain.classification import normalize_tag
+from wecanfindintern.profile.domain.projections import profile_resume_text
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, UserProfile
 from wecanfindintern.tracker.models import (
     TrackedApplication,
