@@ -21,7 +21,7 @@ from wecanfindintern.application.job_models import (
 )
 from wecanfindintern.db.job_projection import JOB_SELECT, job_list_item
 from wecanfindintern.domain.classification import normalize_tag
-from wecanfindintern.domain.jobs import normalize_company
+from wecanfindintern.domain.normalization import normalize_company
 
 FACETS_CACHE_TTL_SECONDS = 120
 _facets_cache_at = 0.0

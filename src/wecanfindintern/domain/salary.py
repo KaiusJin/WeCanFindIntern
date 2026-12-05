@@ -316,17 +316,6 @@ def _in_salary_section(prefix: str) -> bool:
     return False
 
 
-def validated_salary(
-    *,
-    interval: str,
-    minimum: Decimal | None,
-    maximum: Decimal | None,
-    currency: str,
-    source: str,
-) -> ParsedSalary | None:
-    return _validated(interval, minimum, maximum, currency, source=source)
-
-
 def _detect_interval(text: str, amount_span: tuple[int, int]) -> str | None:
     # A wage unit next to the amount takes priority over a different payroll
     # frequency elsewhere, e.g. "$25/hour, paid every two weeks".

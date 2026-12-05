@@ -8,11 +8,8 @@ from datetime import date
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from wecanfindintern.domain.normalized_job import (
-    CompanyDetails,
-    NormalizedJob,
-    build_source_fingerprint,
-)
+from wecanfindintern.domain.location import parse_location
+from wecanfindintern.domain.normalized_job import NormalizedJob
 from wecanfindintern.domain.salary import (
     ParsedSalary,
     extract_salary_from_description,
@@ -83,36 +80,30 @@ def normalize_waterlooworks_job(raw: dict[str, Any]) -> NormalizedJob:
     searchable = " ".join(
         value for value in (location_text, workplace, _text(raw.get("fullJdText"))) if value
     ).casefold()
-    is_remote = True if "remote" in searchable else None
+    is_remote = "remote" in searchable
     source_url = _safe_waterlooworks_url(raw.get("sourceUrl"))
     if source_url == WATERLOOWORKS_ORIGIN and raw.get("jobBoardUrl"):
         source_url = _safe_waterlooworks_url(raw.get("jobBoardUrl"))
     application_url = _text((raw.get("application") or {}).get("url"))
     direct_url = application_url if application_url.startswith(("https://", "http://")) else None
 
-    raw_payload = dict(raw)
-    raw_payload["provider_schema"] = "waterlooworks.mvp.v1"
-    raw_payload["application_deadline"] = _text((raw.get("application") or {}).get("deadline"))
     board = _text(raw.get("jobBoard"))
     employment_types = list(WATERLOOWORKS_BOARD_EMPLOYMENT_EVIDENCE.get(board, ()))
 
     return NormalizedJob(
-        source_fingerprint=build_source_fingerprint("waterlooworks", source_id, source_url),
-        source="waterlooworks",
         source_job_id=source_id,
         source_url=source_url,
         direct_url=direct_url,
         title=title,
         company_name=_text(raw.get("organization")) or None,
         location_text=location_text or None,
+        location=parse_location(location_text),
         date_posted=_posting_date(overview),
         employment_types=employment_types,
         is_remote=is_remote,
         job_function=_text(raw.get("division")) or None,
         description=_description(raw.get("fullJdText")),
-        company=CompanyDetails(addresses=_text(location.get("address")) or None),
         work_from_home_type=workplace or None,
-        raw=raw_payload,
     )
 
 

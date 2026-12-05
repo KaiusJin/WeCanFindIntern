@@ -19,6 +19,7 @@ from wecanfindintern.domain.location import (
     COUNTRY_ALIASES,
     COUNTRY_NAMES,
     US_REGION_NAMES,
+    format_location_display,
     normalize_region_code,
 )
 from wecanfindintern.waterlooworks.domain.boards import (
@@ -822,15 +823,27 @@ def _storage_record(raw: dict[str, Any]) -> dict[str, Any]:
         opportunity_type if tag == canonical.opportunity_type.value else tag
         for tag in canonical.display_tags
     ]
+    region_names = {"CA": CANADIAN_REGION_NAMES, "US": US_REGION_NAMES}.get(
+        canonical.location.country_code, {}
+    )
+    raw_location = raw.get("location") or {}
     return {
         "source_job_id": normalized.source_job_id,
         "title": canonical.title,
-        "organization": canonical.company.name,
+        "organization": canonical.company_name,
         "division": canonical.job_function,
-        "location_text": canonical.location.raw,
+        "location_text": format_location_display(canonical.location, normalized.location_text),
         "city": canonical.location.city,
-        "province": canonical.location.region_name or canonical.location.region_code,
-        "country": canonical.location.country_name or canonical.location.country_code,
+        "province": (
+            region_names.get(canonical.location.region_code)
+            or optional_waterlooworks_text(raw_location.get("province"))
+            or canonical.location.region_code
+        ),
+        "country": (
+            COUNTRY_NAMES.get(canonical.location.country_code)
+            or optional_waterlooworks_text(raw_location.get("country"))
+            or canonical.location.country_code
+        ),
         "work_mode": canonical.work_mode.value,
         "salary_min": str(salary.minimum) if salary and salary.minimum is not None else None,
         "salary_max": str(salary.maximum) if salary and salary.maximum is not None else None,
@@ -838,10 +851,10 @@ def _storage_record(raw: dict[str, Any]) -> dict[str, Any]:
         "salary_currency": salary.currency if salary else None,
         "date_posted": canonical.date_posted.isoformat() if canonical.date_posted else None,
         "application_deadline": optional_waterlooworks_text(application.get("deadline")),
-        "application_url": canonical.source.direct_url,
+        "application_url": canonical.direct_url,
         "application_delivery": optional_waterlooworks_text(application.get("delivery")),
         "application_documents": optional_waterlooworks_text(application.get("documentsRequired")),
-        "source_url": canonical.source.source_url,
+        "source_url": canonical.source_url,
         "description": canonical.description,
         "skill_tags": json.dumps(canonical.skill_tags, ensure_ascii=False),
         "opportunity_type": opportunity_type,

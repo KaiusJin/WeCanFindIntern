@@ -10,6 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from wecanfindintern.waterlooworks.application.state import (
     WaterlooWorksSnapshot,
     initial_board_states,
@@ -378,6 +380,9 @@ def test_storage_record_includes_salary():
     assert record["salary_min"] == "40.00"
     assert record["salary_interval"] == "hourly"
     assert record["salary_currency"] == "CAD"
+    assert (record["city"], record["province"], record["country"]) == (
+        "Waterloo", "Ontario", "Canada"
+    )
     assert json.loads(record["skill_tags"]) == ["python", "excel", "windows"]
 
 
@@ -392,6 +397,42 @@ def test_us_posting_uses_its_location_for_dollar_amounts_in_the_jd():
     )
     assert (record["salary_min"], record["salary_max"]) == ("25", "35")
     assert (record["salary_interval"], record["salary_currency"]) == ("hourly", "USD")
+
+
+@pytest.mark.parametrize(
+    ("description", "workplace", "expected"),
+    [
+        ("Build Python services.", "", "unknown"),
+        ("This is a fully remote position.", "", "remote"),
+        ("Build Python services.", "Hybrid", "hybrid"),
+        ("Work on-site in Seattle.", "", "onsite"),
+    ],
+)
+def test_local_posting_contract_preserves_work_mode_and_source_fields(
+    description, workplace, expected
+):
+    record = _storage_record(
+        {
+            "id": "123456",
+            "title": "Developer Co-op",
+            "organization": "Acme",
+            "division": "Platform",
+            "location": {"city": "Seattle", "province": "WA", "country": "US"},
+            "sourceUrl": "https://waterlooworks.uwaterloo.ca/myAccount/co-op/full/jobs.htm",
+            "application": {"url": "https://example.com/apply"},
+            "overviewFields": {"Workplace Type": workplace},
+            "fullJdText": description,
+        }
+    )
+
+    assert record["work_mode"] == expected
+    assert record["organization"] == "Acme"
+    assert record["division"] == "Platform"
+    assert record["city"] == "Seattle"
+    assert record["country"] == "United States"
+    assert record["application_url"] == "https://example.com/apply"
+    assert record["source_url"].endswith("/myAccount/co-op/full/jobs.htm")
+    assert record["description"] == description
 
 
 def test_board_refresh_keeps_existing_waterlooworks_job_immutable(tmp_path):
