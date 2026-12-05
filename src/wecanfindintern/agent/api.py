@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
 
 from wecanfindintern.agent.contracts import AgentDeps, LlmConfig, ToolError
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
@@ -36,6 +34,7 @@ from wecanfindintern.catalog.features.recommend_jobs.embeddings import (
 from wecanfindintern.catalog.features.recommend_jobs.repository import RecommendationRepository
 from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
 from wecanfindintern.profile.repository import ProfileRepository
+from wecanfindintern.sse import async_event_sse
 from wecanfindintern.tracker.repository import TrackerRepository
 
 agent_router = APIRouter(prefix="/api/v1/agent", tags=["AI Agent"])
@@ -366,37 +365,28 @@ async def send_agent_message_stream(
         raise HTTPException(status_code=404, detail="Agent session not found")
     orchestrator = AgentOrchestrator(repo, _deps(request, payload))
 
-    async def event_stream():
-        try:
-            async for event in orchestrator.process_message_stream(
-                session_id,
-                payload.content,
-                context=(
-                    payload.context.model_dump(exclude_none=True)
-                    if payload.context
-                    else None
-                ),
-            ):
-                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        except ToolError as error:
+    def map_stream_error(error: Exception) -> dict[str, Any]:
+        if isinstance(error, ToolError):
             status, detail = _public_agent_error(error)
-            # Deliberately NOT named `payload`: that would shadow the request
-            # parameter and make it a local of this generator.
-            error_event = {"type": "error", "status": status, "detail": detail}
-            yield f"data: {json.dumps(error_event, ensure_ascii=False)}\n\n"
-        except Exception as error:  # pragma: no cover - defensive
-            logger.exception("Unhandled AI Agent streaming failure", exc_info=error)
-            error_event = {
-                "type": "error",
-                "status": 502,
-                "detail": "The AI Agent could not complete this request. Please try again.",
-            }
-            yield f"data: {json.dumps(error_event, ensure_ascii=False)}\n\n"
+            return {"type": "error", "status": status, "detail": detail}
+        logger.exception("Unhandled AI Agent streaming failure", exc_info=error)
+        return {
+            "type": "error",
+            "status": 502,
+            "detail": "The AI Agent could not complete this request. Please try again.",
+        }
 
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    return async_event_sse(
+        orchestrator.process_message_stream(
+            session_id,
+            payload.content,
+            context=(
+                payload.context.model_dump(exclude_none=True)
+                if payload.context
+                else None
+            ),
+        ),
+        on_error=map_stream_error,
     )
 
 

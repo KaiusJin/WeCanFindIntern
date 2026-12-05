@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
-
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
 
 from wecanfindintern.cover_letter.export import export_docx, export_pdf
 from wecanfindintern.cover_letter.models import (
@@ -15,6 +11,7 @@ from wecanfindintern.cover_letter.models import (
     CoverLetterResponse,
 )
 from wecanfindintern.cover_letter.service import generate_cover_letter
+from wecanfindintern.sse import threaded_stage_sse
 
 cover_letter_router = APIRouter(prefix="/api/v1/cover-letter", tags=["Cover Letter Generator"])
 
@@ -43,18 +40,9 @@ def run_cover_letter_generation(payload: CoverLetterRequest):
 async def run_cover_letter_generation_stream(payload: CoverLetterRequest, request: Request):
     """SSE variant: pushes pipeline stage events (writer/reviewer/revision)
     while the generation runs, then the full result payload."""
-
-    queue: asyncio.Queue[dict | None] = asyncio.Queue()
-    loop = asyncio.get_running_loop()
-
-    def on_stage(stage: str, **detail: object) -> None:
-        loop.call_soon_threadsafe(
-            queue.put_nowait, {"type": "stage", "stage": stage, **detail}
-        )
-
-    async def generate() -> CoverLetterResponse:
-        return await asyncio.to_thread(
-            generate_cover_letter,
+    del request  # kept for route handler signature stability
+    return threaded_stage_sse(
+        lambda on_stage: generate_cover_letter(
             resume_text=payload.resume_text,
             job_description=payload.job_description,
             user_info=payload.user_info,
@@ -64,39 +52,13 @@ async def run_cover_letter_generation_stream(payload: CoverLetterRequest, reques
             hiring_manager=payload.hiring_manager,
             company_information=payload.company_information,
             date_str=payload.date_str,
-            provider=payload.provider,
-            model_name=payload.model_name,
-            api_key=payload.api_key,
-            api_base=payload.api_base,
+            **payload.llm_kwargs(),
             on_stage=on_stage,
-        )
-
-    async def event_stream():
-        generate_task = asyncio.create_task(generate())
-        while not generate_task.done():
-            try:
-                event = await asyncio.wait_for(queue.get(), timeout=0.25)
-            except asyncio.TimeoutError:
-                continue
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        result = await generate_task
-        # Drain any stage events queued after the task finished.
-        while not queue.empty():
-            event = queue.get_nowait()
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        yield (
-            "data: "
-            + json.dumps(
-                {"type": "done", "result": result.model_dump(mode="json")},
-                ensure_ascii=False,
-            )
-            + "\n\n"
-        )
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        ),
+        serialize_done=lambda result: {
+            "type": "done",
+            "result": result.model_dump(mode="json"),
+        },
     )
 
 

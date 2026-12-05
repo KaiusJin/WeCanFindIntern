@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from wecanfindintern.llm.providers import ProviderName
+from wecanfindintern.llm.config import LlmRequestMixin
 
 
 class CoverLetterContact(BaseModel):
@@ -17,7 +17,7 @@ class CoverLetterContact(BaseModel):
     address: str = ""
 
 
-class CoverLetterRequest(BaseModel):
+class CoverLetterRequest(LlmRequestMixin):
     resume_text: str
     job_description: str
     job_title: str = ""
@@ -27,10 +27,6 @@ class CoverLetterRequest(BaseModel):
     company_information: str = ""
     date_str: str = "[Date]"
     user_info: CoverLetterContact = Field(default_factory=CoverLetterContact)
-    provider: ProviderName = "Gemini"
-    model_name: str | None = None
-    api_key: str | None = None
-    api_base: str | None = None
 
 
 class CoverLetterResponse(BaseModel):

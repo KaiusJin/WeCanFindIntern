@@ -8,18 +8,14 @@ from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, Field
 
-from wecanfindintern.llm.providers import ProviderName
+from wecanfindintern.llm.config import LlmRequestMixin
 
 
-class InterviewSessionCreateRequest(BaseModel):
+class InterviewSessionCreateRequest(LlmRequestMixin):
     """Create a practice session: generate questions and persist them."""
 
     job_description: str = Field(..., min_length=1, max_length=20000)
     resume_text: str = Field(default="", max_length=30000)
-    provider: ProviderName = "Gemini"
-    model_name: str | None = None
-    api_key: str | None = None
-    api_base: str | None = None
 
 
 # The non-persisting questions endpoint accepts the same request contract.

@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wecanfindintern.llm.providers import ProviderName
+from wecanfindintern.llm.config import LlmRequestMixin
 
 DiagnosticStatus = Literal["pass", "warning", "fail", "unavailable"]
 MatchStatus = Literal["matched", "partial", "missing", "unknown"]
@@ -84,13 +84,9 @@ class AtsScoreCommentary(BaseModel):
     improvements: list[str] = Field(default_factory=list, min_length=1, max_length=4)
 
 
-class AtsScoreCommentaryRequest(BaseModel):
+class AtsScoreCommentaryRequest(LlmRequestMixin):
     resume_text: str = Field(min_length=1, max_length=120_000)
     diagnostic: ParsingReadinessResult
-    provider: ProviderName = "Gemini"
-    model_name: str | None = None
-    api_key: str | None = None
-    api_base: str | None = None
 
 
 class AtsScoreCommentaryResponse(BaseModel):
@@ -113,14 +109,10 @@ class JobMatchCommentary(BaseModel):
     improvements: list[str] = Field(default_factory=list, min_length=1, max_length=4)
 
 
-class JobMatchCommentaryRequest(BaseModel):
+class JobMatchCommentaryRequest(LlmRequestMixin):
     resume_text: str = Field(min_length=1, max_length=120_000)
     job_description: str = Field(min_length=1, max_length=120_000)
     diagnostic: JobMatchResult
-    provider: ProviderName = "Gemini"
-    model_name: str | None = None
-    api_key: str | None = None
-    api_base: str | None = None
 
 
 class JobMatchCommentaryResponse(BaseModel):
