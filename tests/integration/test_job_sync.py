@@ -91,6 +91,7 @@ def test_snapshot_inserts_jobs_and_sources(database, run):
     )
     assert fingerprint == [((first.replace("-", "") * 2)[:64],)]
     assert query("SELECT version FROM public_job_sync") == [(1,)]
+    assert query("SELECT synced_at IS NOT NULL FROM public_job_sync") == [(True,)]
 
 
 def test_delta_updates_moves_sources_and_deletes(database, run):
@@ -146,16 +147,42 @@ def test_unchanged_row_is_not_rewritten(database, run):
     key = str(uuid4())
     run(apply([feed_row(key)], 1, snapshot=True))
     before = query("SELECT updated_at FROM jobs WHERE job_id=%s", (key,))
+    synced_before = query("SELECT synced_at FROM public_job_sync")[0][0]
 
     run(apply([feed_row(key)], 2, snapshot=False, from_version=1))
 
     assert query("SELECT updated_at FROM jobs WHERE job_id=%s", (key,)) == before
     assert query("SELECT count(*) FROM job_sources") == [(1,)]
+    assert query("SELECT synced_at FROM public_job_sync")[0][0] > synced_before
 
 
 def test_stale_package_is_ignored(database, run):
     reset_cursor()
     run(apply([feed_row(str(uuid4()))], 3, snapshot=True))
+    synced_before = query("SELECT synced_at FROM public_job_sync")
 
     assert run(apply([feed_row(str(uuid4()))], 3, snapshot=True)) == 0
     assert query("SELECT count(*) FROM jobs") == [(1,)]
+    assert query("SELECT synced_at FROM public_job_sync") == synced_before
+
+
+def test_failed_package_rolls_back_jobs_cursor_and_sync_time(database, run):
+    reset_cursor()
+    key = str(uuid4())
+    run(apply([feed_row(key)], 1, snapshot=True))
+    before = query("SELECT version, synced_at FROM public_job_sync")
+    invalid = feed_row(str(uuid4()))
+    invalid["title"] = None
+
+    with pytest.raises(psycopg.errors.NotNullViolation):
+        run(
+            apply(
+                [feed_row(key, title="Should roll back"), invalid],
+                2,
+                snapshot=False,
+                from_version=1,
+            )
+        )
+
+    assert query("SELECT title FROM jobs") == [("Software Engineer Intern",)]
+    assert query("SELECT version, synced_at FROM public_job_sync") == before

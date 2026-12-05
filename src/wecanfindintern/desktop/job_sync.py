@@ -91,7 +91,7 @@ async def apply_package(db, rows, package, *, snapshot):
             await db.execute("DELETE FROM jobs WHERE job_id <> ALL(%s)", (keys,))
         elif deleted:
             await db.execute("DELETE FROM jobs WHERE job_id = ANY(%s)", (deleted,))
-        await db.execute("UPDATE public_job_sync SET version=%s", (version,))
+        await db.execute("UPDATE public_job_sync SET version=%s, synced_at=now()", (version,))
     return len(rows)
 
 
