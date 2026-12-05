@@ -44,12 +44,12 @@ export function CareerField({ id, value, onChange, placeholder, type, error }: {
   );
 }
 
-export function SecondaryAction({ id, label, icon, hidden, onClick }: {
-  id?: string; label: string; icon?: string; hidden?: boolean; onClick?: () => void;
+export function SecondaryAction({ id, label, icon, hidden, disabled, onClick }: {
+  id?: string; label: string; icon?: string; hidden?: boolean; disabled?: boolean; onClick?: () => void;
 }) {
   return (
     <span data-career-secondary={icon ?? ""}>
-      <GlassButton size="sm" type="button" id={id} hidden={hidden} icon={icon ? <Icon name={icon} /> : undefined} onClick={onClick}>
+      <GlassButton size="sm" type="button" id={id} hidden={hidden} disabled={disabled} icon={icon ? <Icon name={icon} /> : undefined} onClick={onClick}>
         {label}
       </GlassButton>
     </span>
