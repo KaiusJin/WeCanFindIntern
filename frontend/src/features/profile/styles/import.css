@@ -15,7 +15,7 @@
 
 .profile-autofill-dialog::backdrop {
   background: rgba(22, 66, 91, 0.28);
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
 }
 
 .profile-autofill-dialog-head {

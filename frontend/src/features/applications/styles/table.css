@@ -32,7 +32,7 @@
 
 /* Table */
 .applications-list-pane .tracker-table-wrap {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -82,7 +82,7 @@
 #tab-tracker :is(.tracker-row-check,#tracker-select-page) { accent-color: var(--accent); cursor: pointer; }
 
 /* Rows */
-.tracker-row { cursor: pointer; transition: background 0.12s; }
+.tracker-row { cursor: pointer; content-visibility: auto; contain-intrinsic-size: 0 58px; transition: background 0.12s; }
 
 #tab-tracker .tracker-row:hover { background: var(--surface-2); }
 
@@ -184,11 +184,15 @@
 /* Pagination and empty state */
 .tracker-pagination {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 3px 0;
+  margin-top: auto;
+  padding: 11px 4px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
   color: var(--muted);
   font-size: 11px;
 }

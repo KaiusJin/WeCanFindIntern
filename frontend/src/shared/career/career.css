@@ -32,17 +32,24 @@
 
 /* File dropzone */
 .file-dropzone {
+  --lg-glass-blur: 0px;
+  display: grid;
+  place-items: center;
+  min-height: 112px;
   background: var(--surface-2);
-  border: 2px dashed var(--line);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
   cursor: pointer;
-  padding: 20px 16px;
   position: relative;
   text-align: center;
-  transition: border-color 0.2s, background 0.2s;
+  overflow: hidden;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
 
 .file-dropzone:hover {
-  background: var(--surface-2);
+  background: var(--accent-soft);
   border-color: var(--accent);
 }
 
@@ -53,29 +60,51 @@
 }
 
 .file-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   cursor: pointer;
   height: 100%;
-  left: 0;
-  opacity: 0;
-  top: 0;
   width: 100%;
+  margin: 0;
+  opacity: 0;
 }
 
 .dropzone-content {
-  align-items: center;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px 16px;
+  pointer-events: none;
 }
 
 .dropzone-icon {
-  font-size: 26px;
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.dropzone-icon .icon {
+  width: 20px;
+  height: 20px;
 }
 
 .dropzone-text {
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 520;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 /* Cards */
@@ -119,9 +148,9 @@
 }
 
 .career-workspace .file-dropzone {
-  padding: 16px;
+  min-height: 76px;
   background: var(--surface-2);
-  border: 1px dashed var(--muted);
+  border: 1.5px dashed var(--line-strong);
   border-radius: var(--control-radius);
 }
 
@@ -137,22 +166,10 @@
 
 .career-workspace .dropzone-content {
   flex-direction: row;
+  justify-content: flex-start;
   gap: 12px;
+  padding: 14px 16px;
   text-align: left;
-  pointer-events: none;
-}
-
-.career-workspace .dropzone-text { color: var(--ink); }
-
-.career-workspace .dropzone-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 [data-career-action] { display: contents; }
@@ -241,22 +258,16 @@
 .diagnostic-editor .field-label:not(:first-child) { margin-top: 16px; }
 
 .diagnostic-upload .file-dropzone {
-  display: grid;
-  place-items: center;
   min-height: 138px;
-  padding: 18px 14px;
-  border: 1px dashed var(--line-strong);
-  background: var(--surface-2);
-  border-radius: 14px;
 }
 
-.diagnostic-upload .dropzone-content { align-items: center; flex-direction: column; gap: 12px; }
-
-.diagnostic-upload .dropzone-icon { color: var(--accent); font-size: 0; }
-
-.diagnostic-upload .dropzone-icon .icon { width: 26px; height: 26px; }
-
-.diagnostic-upload .dropzone-text { color: var(--ink); font-size: 13px; line-height: 1.4; }
+.diagnostic-upload .dropzone-content {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 16px;
+  text-align: center;
+}
 
 .diagnostic-upload .file-dropzone:is(:hover, .dragover, :focus-within) { border-color: var(--accent); background: var(--accent-soft); }
 

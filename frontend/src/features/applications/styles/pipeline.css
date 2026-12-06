@@ -158,7 +158,7 @@
   flex-direction: row;
   align-items: stretch;
   gap: 18px;
-  padding-bottom: 14px;
+  padding-bottom: 0;
 }
 
 #tab-tracker .pipeline-content:has(.applications-detail-pane.open) {

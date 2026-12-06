@@ -12,8 +12,8 @@
 }
 
 .settings-dialog::backdrop {
-  background: rgba(22, 66, 91, 0.45);
-  backdrop-filter: blur(4px);
+  background: rgba(22, 66, 91, 0.36);
+  backdrop-filter: none;
 }
 
 .settings-dialog-header {

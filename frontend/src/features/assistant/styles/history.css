@@ -109,10 +109,16 @@
 .conversation-history { position: relative; }
 
 .conversation-history-menu {
+  --lg-glass-blur: 0px;
   position: absolute;
   width: 295px;
   top: calc(100% + 6px);
   right: 0;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--popover-shadow);
 }
 
 .conversation-history-menu h2, .conversation-list-status { font-size: 12px; font-weight: 530; margin: 0 8px 8px; color: var(--muted); }
