@@ -4,7 +4,6 @@ import { useActiveTab } from "../../shared/lib/navigation";
 import { useStore } from "../../shared/lib/store";
 import { showErrorToast } from "../../shared/ui/feedback";
 import { revealField } from "../../shared/ui/fieldErrors";
-import { Icon } from "../../shared/ui/Icon";
 import { CandidateSource, useCandidateSource } from "../profile";
 import { requireAiConfig } from "../settings";
 import { analyzeAnswer, generateQuestions } from "./api";
@@ -80,7 +79,7 @@ export function InterviewPage() {
   const incoming = useStore(incomingJob);
   const history = useRef<PracticeHistoryHandle>(null);
   const [jdText, setJdText] = useState("");
-  const [setupOpen, setSetupOpen] = useState(true);
+  const [, setSetupOpen] = useState(true);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -329,11 +328,10 @@ export function InterviewPage() {
       </header>
       <div className="studio-session">
         <div className="studio-desk">
-          <details id="interview-setup" className="studio-setup" open={setupOpen} onToggle={(event) => setSetupOpen(event.currentTarget.open)}>
-            <summary>
-              Session brief
-              <Icon name="chevron-right" />
-            </summary>
+          <section id="interview-setup" className="studio-setup">
+            <h2 className="career-section-heading">
+              <span>Session brief</span>
+            </h2>
             <div className="interview-setup-fields">
               <div className="field-group">
                 <label className="field-label" htmlFor="interview-jd-text">Target job description</label>
@@ -347,7 +345,7 @@ export function InterviewPage() {
                 <CareerAction action="generate-questions" disabled={generating} onClick={() => void generate()} />
               </div>
             </div>
-          </details>
+          </section>
           <div id="interview-loading" className="loading-state" role="status" hidden={!(generating && !questions.length)}>
             <div className="spinner" />
             <span id="interview-loading-text">Generating tailored interview questions…</span>

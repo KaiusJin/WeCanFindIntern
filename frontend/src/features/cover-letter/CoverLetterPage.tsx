@@ -79,7 +79,7 @@ export function CoverLetterPage() {
   const [companyInfo, setCompanyInfo] = useState("");
   const [letter, setLetter] = useState("");
   const [errors, setErrors] = useState<Partial<Record<ContactKey | "jd" | "letter", string>>>({});
-  const [briefOpen, setBriefOpen] = useState(true);
+  const [, setBriefOpen] = useState(true);
   const [draftShown, setDraftShown] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(PROGRESS[0]);
@@ -259,12 +259,11 @@ export function CoverLetterPage() {
           <CareerAction action="generate-cl" disabled={generating} onClick={() => void generate()} />
         </div>
       </header>
-      <details id="cl-brief" className="letter-brief" open={briefOpen} onToggle={(event) => setBriefOpen(event.currentTarget.open)}>
-        <summary>
+      <section id="cl-brief" className="letter-brief">
+        <h2 className="letter-brief-heading">
           <Icon name="document" />
-          Letter brief
-          <Icon name="chevron-down" />
-        </summary>
+          <span>Letter brief</span>
+        </h2>
         <div className="letter-intake">
           <aside className="letter-source" aria-label="Candidate information">
             <CandidateSource prefix="cl" source={source} pdfOnly={
@@ -305,7 +304,7 @@ export function CoverLetterPage() {
             </details>
           </div>
         </div>
-      </details>
+      </section>
       <section id="cl-draft" className="letter-draft" aria-labelledby="cl-draft-title" hidden={!draftShown}>
         <div className="letter-draft-tools">
           <h2 id="cl-draft-title">Letter draft</h2>

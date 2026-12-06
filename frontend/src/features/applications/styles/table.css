@@ -32,6 +32,8 @@
 
 /* Table */
 .applications-list-pane .tracker-table-wrap {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   margin: 0;
@@ -205,9 +207,23 @@
 
 .tracker-view-status { color: var(--muted); font-size: 11px; margin: 0 0 9px; }
 
-#tracker-empty { padding: 32px 14px; }
+#tracker-empty:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 16px;
+}
 
-.tracker-empty-icon { color: var(--muted); }
+#tracker-empty[hidden] { display: none; }
+
+#tracker-empty h3 { margin: 10px 0 4px; }
+
+#tracker-empty p { margin: 0; }
+
+.tracker-empty-icon { display: block; color: var(--muted); }
 
 @container application-list (max-width: 700px) {
   #tab-tracker .tracker-table, #tab-tracker .tracker-table :is(thead, tbody) { display: block; }

@@ -238,6 +238,52 @@
 
 .profile-document .lg-input__field { min-width: 0; }
 
+.profile-document .profile-native-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+}
+
+.profile-document .profile-native-field .lg-menu-anchor {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-document .profile-native-field .lg-button[data-icon-only] {
+  --lg-h: 44px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+
+.profile-document .profile-native-field .lg-button__icon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-document .profile-native-field .lg-button__icon > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-document .profile-native-field .lg-button__icon .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+
 .profile-document .profile-native-field > select {
   border-radius: 22px; padding-inline: 14px; height: 44px;
   background-color: var(--glass); box-shadow: var(--glass-shadow);

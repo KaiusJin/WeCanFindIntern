@@ -75,18 +75,12 @@
 
 .letter-brief { padding-inline: clamp(18px, 2.2vw, 30px); }
 
-.letter-brief > summary {
-  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  padding: 15px 0; color: var(--ink); font-size: 14px; font-weight: 580;
+.letter-brief-heading {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; padding: 15px 0; color: var(--ink); font-size: 14px; font-weight: 580;
 }
 
-.letter-brief > summary::-webkit-details-marker { display: none; }
-
-.letter-brief > summary > .icon:first-child { color: var(--accent); }
-
-.letter-brief > summary > .icon:last-child { margin-left: auto; width: 14px; transform: rotate(-90deg); }
-
-.letter-brief[open] > summary > .icon:last-child { transform: none; }
+.letter-brief-heading > .icon:first-child { color: var(--accent); }
 
 .letter-intake { display: grid; grid-template-columns: minmax(282px, 1fr) minmax(0, 1.7fr); gap: clamp(20px, 2.6vw, 38px); padding: 12px 0 26px; }
 

@@ -8,11 +8,11 @@ type ResumePdf = {
 };
 
 /** Shared layout of the two resume diagnostics: sources, a run action, then the report. */
-export function DiagnosticSheet({ mode, sourceOpen, setSourceOpen, pdf, onRemovePdf, resumeText, setResumeText, resumeError,
+export function DiagnosticSheet({ mode, pdf, onRemovePdf, resumeText, setResumeText, resumeError,
   extraEditors, loading, onReset, onRun, children }: {
   mode: "score" | "match";
-  sourceOpen: boolean;
-  setSourceOpen: (open: boolean) => void;
+  sourceOpen?: boolean;
+  setSourceOpen?: (open: boolean) => void;
   pdf: ResumePdf;
   onRemovePdf: () => void;
   resumeText: string;
@@ -35,13 +35,11 @@ export function DiagnosticSheet({ mode, sourceOpen, setSourceOpen, pdf, onRemove
           <CareerAction action={match ? "run-ats-match" : "run-ats-score"} onClick={onRun} />
         </div>
       </header>
-      <details id={`${prefix}-source`} className="diagnostic-source" open={sourceOpen}
-        onToggle={(event) => setSourceOpen(event.currentTarget.open)}>
-        <summary>
+      <section id={`${prefix}-source`} className="diagnostic-source">
+        <h2 className="career-section-heading">
           <Icon name="document" />
           <span>{match ? "Comparison sources" : "Resume source"}</span>
-          <Icon name="chevron-right" />
-        </summary>
+        </h2>
         <div className="diagnostic-inputs">
           <div className="diagnostic-upload">
             <label className="field-label" htmlFor={`${prefix}-file-input`}>Upload PDF</label>
@@ -60,7 +58,7 @@ export function DiagnosticSheet({ mode, sourceOpen, setSourceOpen, pdf, onRemove
             {extraEditors}
           </div>
         </div>
-      </details>
+      </section>
       <div id={`${prefix}-loading`} className="loading-state" role="status" hidden={!loading}>
         <div className="spinner" />
         <span>{match ? "Comparing requirements with your resume…" : "Analyzing resume readability…"}</span>
