@@ -28,18 +28,6 @@
   padding: 6px 0;
 }
 
-.agent-preview-json {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font-size: 11.5px;
-  margin: 4px 0 0;
-  max-height: 220px;
-  overflow: auto;
-  padding: 10px;
-  white-space: pre-wrap;
-}
-
 .agent-approval-actions {
   display: flex;
   gap: 10px;
@@ -104,7 +92,7 @@
   min-width: 0;
 }
 
-.job-view-btn, .agent-icon-btn {
+.job-view-btn {
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -117,13 +105,12 @@
   width: 32px;
 }
 
-.job-view-btn:hover, .agent-icon-btn:hover, .agent-icon-btn.saved {
+.job-view-btn:hover {
   background: var(--accent-soft);
   border-color: var(--line-strong);
   color: var(--accent);
 }
 
-.agent-job-card-tools .agent-icon-btn,
 .agent-job-card-tools .job-view-btn {
   height: 28px;
   width: 28px;
@@ -142,12 +129,6 @@
   text-transform: uppercase;
 }
 
-.agent-recommendation-grid {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-}
-
 .agent-chat .agent-recommendation-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 
 .agent-approval-actions button.glass { min-height: 34px; padding: 6px 14px; border: 0; border-radius: 999px; color: var(--ink); }
-
-.agent-approval-actions [data-agent-approve] { color: var(--accent); }

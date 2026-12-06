@@ -1,1 +1,1 @@
-"""Tests requiring a disposable PostgreSQL database."""
+"""Integration tests exercising the dual-SQLite databases."""

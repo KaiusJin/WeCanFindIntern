@@ -26,18 +26,13 @@ from wecanfindintern.agent.models import (
     AgentDecisionRequest,
     AgentMessage,
     AgentMessageRequest,
-    AgentSession,
     AgentSessionResponse,
     AgentToolCall,
-    AgentTurnResult,
 )
 from wecanfindintern.agent.orchestrator import AgentOrchestrator
 from wecanfindintern.platform.sse import async_event_sse
 
-_public_agent_error = public_agent_error
-
 __all__ = [
-    "_public_agent_error",
     "agent_router",
     "configure_agent_embedding",
     "delete_agent_session",
@@ -64,21 +59,6 @@ async def list_agent_sessions(
     return await repo.list_sessions_with_meta()
 
 
-@agent_router.patch("/sessions/{session_id}", response_model=AgentSession)
-async def rename_agent_session(
-    session_id: UUID,
-    payload: dict[str, str],
-    repo: AgentRepoDep,
-) -> AgentSession:
-    title = (payload.get("title") or "").strip()
-    if not title:
-        raise HTTPException(status_code=422, detail="Title must not be empty")
-    session = await repo.update_session_title(session_id, title[:200])
-    if session is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    return session
-
-
 @agent_router.delete("/sessions/{session_id}")
 async def delete_agent_session(
     session_id: UUID,
@@ -88,14 +68,6 @@ async def delete_agent_session(
     if not deleted:
         raise HTTPException(status_code=404, detail="Agent session not found")
     return {"deleted": True}
-
-
-@agent_router.get("/sessions/{session_id}", response_model=AgentSession)
-async def get_agent_session(session_id: UUID, repo: AgentRepoDep) -> AgentSession:
-    session = await repo.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    return session
 
 
 @agent_router.get("/sessions/{session_id}/messages", response_model=list[AgentMessage])
@@ -118,32 +90,6 @@ async def list_agent_tool_calls(
     if await repo.get_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Agent session not found")
     return await repo.list_tool_calls(session_id)
-
-
-@agent_router.post("/sessions/{session_id}/messages", response_model=AgentTurnResult)
-async def send_agent_message(
-    session_id: UUID,
-    payload: AgentMessageRequest,
-    repo: AgentRepoDep,
-    request: Request,
-) -> AgentTurnResult:
-    session = await repo.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    orchestrator = AgentOrchestrator(repo, resolve_message_deps(request, payload))
-    try:
-        return await orchestrator.process_message(
-            session_id,
-            payload.content,
-            context=(
-                payload.context.model_dump(exclude_none=True)
-                if payload.context
-                else None
-            ),
-        )
-    except ToolError as error:
-        status_code, detail = public_agent_error(error)
-        raise HTTPException(status_code=status_code, detail=detail) from error
 
 
 @agent_router.post("/sessions/{session_id}/messages/stream")

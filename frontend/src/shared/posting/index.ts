@@ -1,4 +1,4 @@
-export { JobBoard, type EmptyState } from "./JobBoard";
+export { JobBoard, type ActiveFilterChip, type EmptyState } from "./JobBoard";
 export { FilterSheet } from "./FilterSheet";
 export { MultiFilter, type FacetOption } from "./MultiFilter";
 export { PostingSearch } from "./PostingSearch";

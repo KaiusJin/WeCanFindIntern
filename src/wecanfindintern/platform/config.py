@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-_DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parent / "db" / "schemas"
+_DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parent.parent / "db" / "schemas"
 
 
 def _default_data_dir() -> Path:

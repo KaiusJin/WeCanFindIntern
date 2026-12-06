@@ -101,19 +101,9 @@
 }
 
 .history-delete {
-  background: none;
-  border: none;
   cursor: pointer;
   font-size: 13px;
   padding: 4px;
-}
-
-.history-row:hover .history-delete {
-  opacity: 1;
-}
-
-.interview-session-detail {
-  margin-top: 14px;
 }
 
 .interview-detail-answer {
@@ -160,8 +150,6 @@
 
 #interview-history-card .history-head { margin-bottom: 16px; }
 
-.history-delete { border-radius: var(--control-radius); color: var(--muted); }
-
 .interview-trend-summary { gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 
 .history-stat { text-align: left; }
@@ -188,16 +176,9 @@
 
 .history-open :is(.history-row-main,.history-progress) { display: block; }
 
-.history-delete { opacity: 1; }
-
 #interview-session-detail { border-top: 1px solid var(--line); margin-top: 12px; }
 
 .interview-detail-answer { border-color: var(--line); }
-
-.career-workspace .timeline-event-item,
-.career-workspace .criterion-result { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
-
-.career-workspace .timeline-ts { color: var(--accent); background: var(--accent-soft); white-space: normal; }
 
 .practice-room #interview-history-card { margin-top: 18px; }
 

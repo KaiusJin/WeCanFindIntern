@@ -229,7 +229,9 @@ def test_full_dual_sqlite_stack_end_to_end(tmp_path: Path) -> None:
             assert "vector" in recalled[0]["retrieval_sources"]
 
             # 4. Cross-DB bookmark_job (catalog -> user) + tracker updates
-            tracker = TrackerRepository(db.user, catalog_store=db.catalog)
+            from wecanfindintern.catalog.facade import CatalogFacade
+
+            tracker = TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog))
             bm = await tracker.bookmark_job(UUID(j1))
             assert bm is not None
             assert bm.company_name == "Acme Systems"

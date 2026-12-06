@@ -3,15 +3,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { emit } from "../../shared/events";
 import { errorMessage, isAbort } from "../../shared/lib/http";
 import { activeTab, useActiveTab, useTabEnter } from "../../shared/lib/navigation";
-import { JobBoard, PostingSearch, postingId, type EmptyState, type Posting } from "../../shared/posting";
+import { JobBoard, PostingSearch, postingId, type ActiveFilterChip, type EmptyState, type Posting } from "../../shared/posting";
+import { SelectMenu } from "../../shared/ui/SelectMenu";
 import { showToast } from "../../shared/ui/feedback";
 import { BookmarkButton, refreshBookmarks } from "../applications";
 import { loadSyncStatus, loadWaterlooJob, runSyncAction, searchWaterlooJobs, type SyncAction } from "./api";
 import { SyncDialog, type SyncChoice } from "./components/SyncDialog";
 import { WaterlooFilters } from "./components/WaterlooFilters";
 import {
-  boardLabel, boardOptions, emptyFilters, filterCount, filterParams, isBusy, isReady, statusView, transition,
-  type SyncStatus, type TextFilter, type WaterlooFilters as Filters,
+  CATEGORIES, WATERLOO_SORTS, boardLabel, boardOptions, emptyFilters, filterCount, filterParams, isBusy, isReady,
+  opportunityLabel, statusView, transition, workModeFilterLabel,
+  type SyncStatus, type TextFilter, type WaterlooFilters as Filters, type WaterlooSort,
 } from "./model";
 
 const TAB = "tab-waterlooworks";
@@ -51,6 +53,8 @@ export function WaterlooWorksPage() {
     }
     setDateError("Enter a complete posting date.");
     if (reveal) {
+      const sheet = document.getElementById("ww-job-filters-sheet");
+      if (sheet && !sheet.matches(":popover-open")) sheet.showPopover();
       setGroup(2);
       requestAnimationFrame(() => field.focus());
     }
@@ -65,7 +69,7 @@ export function WaterlooWorksPage() {
     if (!append) search.current?.abort();
     loading.current = true;
     const params = filterParams(current);
-    const filtered = params.size > 0;
+    const filtered = [...params.keys()].some((key) => key !== "sort" && key !== "semantic");
     params.set("limit", PAGE_SIZE);
     if (append) {
       params.set("cursor", page.cursor!);
@@ -108,7 +112,14 @@ export function WaterlooWorksPage() {
       } else {
         setTally("Unavailable");
         setResultsLabel("Show results");
-        setEmpty({ title: "Job feed unavailable", message: "Try reloading the WaterlooWorks postings.", action: { label: "Retry", run: () => void load() } });
+        const isSemantic = latest.current.filters.semantic && Boolean(latest.current.filters.query.trim());
+        setEmpty(isSemantic
+          ? {
+            title: "Semantic search unavailable",
+            message: errorMessage(error, "Embeddings are not configured or still building."),
+            action: { label: "Use keyword search", run: () => update({ semantic: false }, 0) },
+          }
+          : { title: "Job feed unavailable", message: "Try reloading the WaterlooWorks postings.", action: { label: "Retry", run: () => void load() } });
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -237,13 +248,13 @@ export function WaterlooWorksPage() {
   }
 
   function resetFilters() {
-    setFilters((current) => ({ ...emptyFilters(), query: current.query, location: current.location }));
+    setFilters((current) => ({ ...emptyFilters(), query: current.query, location: current.location, sort: current.sort, semantic: current.semantic }));
     setDateError(undefined);
     loadSoon();
   }
 
   function clearSearch() {
-    setFilters(emptyFilters());
+    setFilters((current) => ({ ...emptyFilters(), sort: current.sort === "relevance" ? "newest" : current.sort, semantic: current.semantic }));
     setDateError(undefined);
     loadSoon();
   }
@@ -256,18 +267,68 @@ export function WaterlooWorksPage() {
 
   const view = status ? statusView(status) : null;
   const count = filterCount(filters);
-  const filtered = filterParams(filters).size > 0;
+  const filtered = [...filterParams(filters).keys()].some((key) => key !== "sort" && key !== "semantic");
+  const activeFilters: ActiveFilterChip[] = [];
+  for (const value of filters.boards) {
+    activeFilters.push({
+      id: `board:${value}`,
+      label: boardLabel(status, value),
+      onRemove: () => update({ boards: filters.boards.filter((item) => item !== value) }, 0),
+    });
+  }
+  for (const value of filters.workModes) {
+    activeFilters.push({
+      id: `workMode:${value}`,
+      label: workModeFilterLabel(value),
+      onRemove: () => update({ workModes: filters.workModes.filter((item) => item !== value) }, 0),
+    });
+  }
+  for (const value of filters.opportunityTypes) {
+    activeFilters.push({
+      id: `opportunityType:${value}`,
+      label: opportunityLabel(value),
+      onRemove: () => update({ opportunityTypes: filters.opportunityTypes.filter((item) => item !== value) }, 0),
+    });
+  }
+  if (filters.category) {
+    const categoryLabel = CATEGORIES.find((item) => item.value === filters.category)?.label || filters.category;
+    activeFilters.push({ id: "category", label: categoryLabel, onRemove: () => update({ category: "" }, 0) });
+  }
+  const textLabels: [TextFilter, string][] = [
+    ["company", "Company"], ["skill", "Skill"], ["country", "Country"],
+    ["region", "Region"], ["city", "City"], ["postedAfter", "Posted after"],
+  ];
+  for (const [key, prefix] of textLabels) {
+    if (filters[key].trim()) {
+      activeFilters.push({
+        id: key,
+        label: `${prefix}: ${filters[key].trim()}`,
+        onRemove: () => { if (key === "postedAfter") setDateError(undefined); update({ [key]: "" }, 0); },
+      });
+    }
+  }
   return (
     <>
       <JobBoard kind="waterlooworks" active={active}
-        heading={<div id="ww-connection-control">
-          <GlassButton id="ww-launch" type="button" size="sm" disabled={view?.launchDisabled} onClick={() => void launch()}>
-            <span id="ww-launch-label">{view?.launch ?? "Log into WaterlooWorks ↗"}</span>
-          </GlassButton>
-        </div>}
+        heading={<>
+          <h1>WaterlooWorks</h1>
+          <div id="ww-connection-control">
+            <GlassButton id="ww-launch" type="button" size="sm" disabled={view?.launchDisabled} onClick={() => void launch()}>
+              <span id="ww-launch-label">{view?.launch ?? "Log into WaterlooWorks ↗"}</span>
+            </GlassButton>
+          </div>
+        </>}
         search={<PostingSearch waterlooWorks query={filters.query} onQueryChange={(query) => update({ query })}
           location={filters.location} onLocationChange={(location) => update({ location })}
-          filterLabel={count ? `Filters (${count})` : "Filters"} onSubmit={() => void load()} />}
+          semantic={filters.semantic} onSemanticChange={(semantic) => update({ semantic }, filters.query.trim() ? 0 : undefined)}
+          filterLabel={count ? `Filters (${count})` : "Filters"} onSubmit={() => { if (validDate(true)) void load(); }} />}
+        activeFilters={activeFilters}
+        sortControl={<span className="posting-sort-menu">
+          <SelectMenu label="Sort WaterlooWorks jobs" align="end" width={180} choices={WATERLOO_SORTS}
+            value={filters.sort === "relevance" && !filters.query.trim() ? "newest" : filters.sort}
+            hideChoice={(choice) => choice.value === "relevance" && !filters.query.trim()}
+            onChange={(sort) => update({ sort: sort as WaterlooSort }, 0)} />
+        </span>}
         title={filtered ? "Search results" : "Latest jobs"} tally={tally} onReset={filtered ? clearSearch : undefined}
         postings={postings} resultsVersion={resultsVersion} empty={empty} loadingMore={loadingMore}
         ended={!paging.hasMore && postings.length > 0 && tally !== "Searching…"}

@@ -30,15 +30,19 @@ from wecanfindintern.waterlooworks.features.connection.use_case import ConnectWa
 from wecanfindintern.waterlooworks.infrastructure.browser.application_reader import (
     ChromeApplicationReader,
 )
-from wecanfindintern.waterlooworks.infrastructure.browser.job_extraction import EXTRACT_JOBS_SCRIPT
+from wecanfindintern.waterlooworks.infrastructure.browser.job_extraction import (
+    build_extract_jobs_script,
+)
 from wecanfindintern.waterlooworks.infrastructure.browser.job_reader import ChromeJobReader
 from wecanfindintern.waterlooworks.infrastructure.browser.scripts import (
     WATERLOOWORKS_API_READINESS_SCRIPT,
 )
 from wecanfindintern.waterlooworks.infrastructure.browser.session import ChromeSession
+from wecanfindintern.waterlooworks.infrastructure.persistence.job_repository import (
+    build_storage_record,
+)
 from wecanfindintern.waterlooworks.infrastructure.persistence.repository import (
     WaterlooWorksRepository,
-    _storage_record,
 )
 from wecanfindintern.waterlooworks.integrations.tracker import (
     tracker_stage_for_waterlooworks_status,
@@ -96,30 +100,6 @@ def test_application_status_mapping_and_timestamp_parsing():
     assert parsed is not None
     assert parsed.isoformat() == "2026-05-24T20:51:00+00:00"
     assert parse_waterlooworks_date("Sep 01, 2026 11:59 PM").isoformat() == "2026-09-01"
-
-
-def test_chrome_session_minimizes_target_window():
-    session = ChromeSession(
-        profile_dir=Path("/tmp/test-waterlooworks-profile"),
-        start_url="https://waterlooworks.uwaterloo.ca",
-        chrome_binary=None,
-    )
-    session.websocket_url = "ws://127.0.0.1/devtools/browser/test"
-    session.cdp_call = AsyncMock(  # type: ignore[method-assign]
-        side_effect=[{"windowId": 42}, {}]
-    )
-
-    minimized = asyncio.run(session.minimize_window({"id": "page-target"}))
-
-    assert minimized is True
-    assert session.cdp_call.await_args_list[0].args[1:] == (
-        "Browser.getWindowForTarget",
-        {"targetId": "page-target"},
-    )
-    assert session.cdp_call.await_args_list[1].args[1:] == (
-        "Browser.setWindowBounds",
-        {"windowId": 42, "bounds": {"windowState": "minimized"}},
-    )
 
 
 def test_chrome_session_restores_minimized_target_before_activation():
@@ -248,14 +228,15 @@ def test_collector_board_state_lookup():
 
 
 def test_job_extractor_uses_authenticated_api_not_responsive_results_dom():
-    assert "fetch(location.pathname" in EXTRACT_JOBS_SCRIPT
-    assert "dataParams" in EXTRACT_JOBS_SCRIPT
-    assert "getPostingData" in EXTRACT_JOBS_SCRIPT
-    assert "getPostingOverview" in EXTRACT_JOBS_SCRIPT
-    assert "TextDecoder(charset)" in EXTRACT_JOBS_SCRIPT
-    assert "table tbody tr" not in EXTRACT_JOBS_SCRIPT
-    assert "Go to next page" not in EXTRACT_JOBS_SCRIPT
-    assert ".click()" not in EXTRACT_JOBS_SCRIPT
+    script = build_extract_jobs_script(())
+    assert "fetch(location.pathname" in script
+    assert "dataParams" in script
+    assert "getPostingData" in script
+    assert "getPostingOverview" in script
+    assert "TextDecoder(charset)" in script
+    assert "table tbody tr" not in script
+    assert "Go to next page" not in script
+    assert ".click()" not in script
 
 
 def test_collector_keeps_all_jobs_initialization_click():
@@ -376,7 +357,7 @@ def test_storage_record_includes_salary():
         "overviewFields": {"Rate Of Pay Per Hour": "40.00"},
         "fullJdText": "Build Python tools on Windows with Microsoft Excel.",
     }
-    record = _storage_record(raw)
+    record = build_storage_record(raw)
     assert record["salary_min"] == "40.00"
     assert record["salary_interval"] == "hourly"
     assert record["salary_currency"] == "CAD"
@@ -387,7 +368,7 @@ def test_storage_record_includes_salary():
 
 
 def test_us_posting_uses_its_location_for_dollar_amounts_in_the_jd():
-    record = _storage_record(
+    record = build_storage_record(
         {
             "id": "123456",
             "title": "Software Developer",
@@ -411,7 +392,7 @@ def test_us_posting_uses_its_location_for_dollar_amounts_in_the_jd():
 def test_local_posting_contract_preserves_work_mode_and_source_fields(
     description, workplace, expected
 ):
-    record = _storage_record(
+    record = build_storage_record(
         {
             "id": "123456",
             "title": "Developer Co-op",

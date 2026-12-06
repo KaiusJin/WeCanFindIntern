@@ -1,10 +1,6 @@
 .cl-source-panel {
+  margin-top: 10px;
   margin-bottom: 12px;
-}
-
-.cl-resume-preview-label {
-  display: block;
-  margin-top: 12px;
 }
 
 .cl-contact-section {
@@ -12,7 +8,6 @@
   border: none;
   border-radius: 0;
   padding: 0;
-  margin: 12px 0 0;
 }
 
 .cl-contact-section .career-config-grid {
@@ -24,26 +19,11 @@
   display: flex;
 }
 
-.cl-editor {
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.8;
-  margin-top: 10px;
-}
-
-.cl-source-panel { margin-top: 10px; }
-
-.cl-additional-section { margin-bottom: 20px; }
-
-.cl-additional-section > summary { color: var(--accent); font-size: 13px; font-weight: 600; }
-
-.cl-additional-section[open] > summary { margin-bottom: 12px; }
+.cl-additional-section > summary { font-size: 13px; font-weight: 600; }
 
 .cl-review-card h3 { margin: 0; color: var(--ink); font-size: 14px; }
 
 .cl-review-card :is(p, ul) { margin-block: 5px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-
-.career-workspace .cl-editor { background: var(--surface); font: 15px/1.7 var(--font-sans); }
 
 /* The writing brief gives way to the document once a draft is available. */
 #tab-cover-letter:not([hidden]) { display: block; height: auto; overflow: visible; }
@@ -75,18 +55,12 @@
 
 .letter-brief { padding-inline: clamp(18px, 2.2vw, 30px); }
 
-.letter-brief > summary {
-  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  padding: 15px 0; color: var(--ink); font-size: 14px; font-weight: 580;
+.letter-brief-heading {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; padding: 15px 0; color: var(--ink); font-size: 14px; font-weight: 580;
 }
 
-.letter-brief > summary::-webkit-details-marker { display: none; }
-
-.letter-brief > summary > .icon:first-child { color: var(--accent); }
-
-.letter-brief > summary > .icon:last-child { margin-left: auto; width: 14px; transform: rotate(-90deg); }
-
-.letter-brief[open] > summary > .icon:last-child { transform: none; }
+.letter-brief-heading > .icon:first-child { color: var(--accent); }
 
 .letter-intake { display: grid; grid-template-columns: minmax(282px, 1fr) minmax(0, 1.7fr); gap: clamp(20px, 2.6vw, 38px); padding: 12px 0 26px; }
 
@@ -120,7 +94,7 @@
 
 .letter-intake .cl-additional-section summary { color: var(--muted); }
 
-#tab-cover-letter .letter-workspace :is(.career-input,.career-textarea) {
+#tab-cover-letter .letter-workspace .career-input {
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 65%, var(--canvas));
 }
@@ -137,7 +111,7 @@
 
 #cl-result-card .cl-review-card { margin-bottom: 24px; }
 
-#cl-result-card .cl-editor { padding: 14px 18px; font: 16px/1.75 var(--font-sans); }
+#cl-result-card .cl-editor { font: 16px/1.75 var(--font-sans); }
 
 #cl-loading:not([hidden]) { display: flex; justify-content: flex-start; gap: 12px; background: transparent; }
 

@@ -110,7 +110,7 @@
   border-radius: inherit;
 }
 
-.posting-actions .primary-button, .posting-actions .job-tools-menu > summary {
+.posting-actions .primary-button {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
@@ -120,10 +120,6 @@
   border-radius: 999px;
   font-size: 12px;
 }
-
-.posting-actions .job-tools-menu > summary { background: transparent; }
-
-.posting-actions .job-tools-menu > summary:hover { background: var(--surface-2); }
 
 .posting-actions :is(.job-bookmark-btn, .ww-bookmark-btn) {
   display: grid;
@@ -138,55 +134,6 @@
 .posting-actions :is(.job-bookmark-btn, .ww-bookmark-btn):hover { background: var(--surface-2); }
 
 .posting-actions .posting-menu { display: inline-flex; }
-
-/* Career tools menu */
-.job-tools-menu { position: relative; }
-
-.job-tools-menu > summary { gap: 7px; font-weight: 550; list-style: none; }
-
-.job-tools-menu > summary::-webkit-details-marker { display: none; }
-
-.job-tools-menu > summary::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  transform: translateY(-1px) rotate(45deg);
-}
-
-.job-tools-menu > div {
-  display: grid;
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + 3px);
-  left: 0;
-  min-width: 145px;
-  gap: 2px;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--surface);
-  box-shadow: var(--popover-shadow);
-}
-
-.job-tools-menu .btn-ai-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.15s;
-}
-
-.job-tools-menu .btn-ai-action:hover { background: var(--accent-soft); color: var(--accent); transform: translateY(-1px); }
 
 .posting-actions .posting-menu .lg-button[data-icon-only] {
   width: auto;
@@ -219,7 +166,7 @@
 .posting-actions .lg-menu__item:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 
 @container posting-reader (max-width: 410px) {
-  .posting-actions :is(.primary-button, .posting-apply-menu) + posting-menu .lg-menu-surface { left: -68px; }
+  .posting-actions :is(.primary-button, .posting-apply-menu) + .posting-menu .lg-menu-surface { left: -68px; }
 }
 
 .posting-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px 28px; margin: 27px 0 30px; padding: 19px 0; border-block: 1px solid var(--line); }
@@ -237,27 +184,3 @@
 .posting-skills { margin-top: 28px; }
 
 .posting-skills p { margin: 0; color: var(--muted); line-height: 1.65; }
-
-.posting-actions .posting-source-menu > summary {
-  color: var(--on-action);
-  background: var(--action);
-}
-
-.posting-actions .posting-source-menu > summary:hover { background: var(--action-hover); }
-
-.posting-source-menu a {
-  padding: 7px 9px;
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  border-radius: 6px;
-}
-
-.posting-source-menu a:hover { color: var(--accent); background: var(--accent-soft); }
-
-.posting-page .posting-actions .job-tools-menu > div {
-  border: 1px solid var(--glass-edge);
-  background-color: var(--glass);
-  box-shadow: var(--popover-shadow);
-}

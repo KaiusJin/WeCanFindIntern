@@ -39,7 +39,9 @@ def test_public_feed_indexes_recalls_and_deletes_without_losing_bookmark(
     row["sources"][0]["direct_url"] = "https://example.com/apply"
     run(apply(database, [row, feed_row(excluded_id)], 1, snapshot=True))
 
-    tracker = TrackerRepository(database.user, catalog_store=database.catalog)
+    from wecanfindintern.catalog.facade import CatalogFacade
+
+    tracker = TrackerRepository(database.user, public_job_lookup=CatalogFacade(database.catalog))
     bookmarked = run(tracker.bookmark_job(UUID(job_id)))
     indexer = RecommendationIndexer(database.catalog, embedder=LocalEmbedder(), page_size=1)
     assert run(indexer.enqueue_stale_public_documents()) == 2

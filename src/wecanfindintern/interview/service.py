@@ -31,17 +31,10 @@ from wecanfindintern.llm.gateway import (
     parse_json,
     resolve_api_key,
 )
-from wecanfindintern.profile.domain.projections import profile_resume_text
 
 INTERVIEWER_SYSTEM_PROMPT = (
     "You are a professional technical interviewer. Output valid JSON."
 )
-
-
-def build_resume_text(profile: Any) -> str:
-    """Compatibility wrapper around the shared profile context projection."""
-
-    return profile_resume_text(profile)
 
 
 def generate_interview_questions(

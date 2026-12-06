@@ -253,6 +253,3 @@ def build_extract_jobs_script(known_job_ids: Iterable[str]) -> str:
         separators=(",", ":"),
     )
     return _EXTRACT_JOBS_SCRIPT_TEMPLATE.replace("__KNOWN_JOB_IDS__", encoded_ids)
-
-
-EXTRACT_JOBS_SCRIPT = build_extract_jobs_script(())

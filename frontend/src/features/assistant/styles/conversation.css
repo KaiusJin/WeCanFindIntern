@@ -31,11 +31,6 @@
   max-width: 720px;
 }
 
-.agent-welcome h3 {
-  font-size: clamp(23px, 3vw, 32px);
-  margin: 4px 0 8px;
-}
-
 .agent-suggestion-list {
   margin-top: 18px;
 }
@@ -61,8 +56,6 @@
 .agent-composer .career-input {
   flex: 1;
   max-height: 150px;
-  padding-bottom: 10px;
-  padding-top: 10px;
   resize: none;
 }
 
@@ -116,7 +109,6 @@
 
 .agent-chat {
   border-radius: var(--radius) var(--radius) 0 0;
-  padding: 22px clamp(18px, 3vw, 46px);
 }
 
 .agent-bubble {
@@ -131,38 +123,23 @@
 }
 
 #tab-agent:not([hidden]) {
+  display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
-.agent-chat {
-  background: var(--surface-2);
-}
-
 .agent-composer .career-input {
-  color: var(--ink);
-  border-color: var(--line);
   font-family: inherit;
-  font-size: 15px;
   font-weight: 400;
   letter-spacing: normal;
-  line-height: 1.5;
-  min-height: 44px;
-  padding: 9px 12px;
 }
 
 .agent-composer .career-input::placeholder {
-  color: var(--muted);
   font: inherit;
   opacity: 1;
 }
-
-.agent-composer .career-input:focus {
-  border-color: var(--line-strong);
-  box-shadow: 0 0 0 3px rgba(129, 195, 215, 0.12);
-}
-
-#tab-agent:not([hidden]) { display: flex; height: 100%; min-height: 0; }
 
 #tab-agent .agent-workspace { flex: 1; min-height: 0; width: 100%; padding: 0 var(--page-gutter); }
 
@@ -175,8 +152,6 @@
   grid-template-columns: minmax(0, 1fr);
   column-gap: clamp(16px, 1.5vw, 22px);
 }
-
-.conversation-canvas:has(.assistant-job-reader:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(310px, 32vw, 480px); }
 
 #assistant-dialog-controls { display: contents; }
 
@@ -282,8 +257,6 @@
 .assistant-message-field { grid-column: 1 / -1; min-width: 0; }
 
 .assistant-message-field textarea { display: block; }
-
-.agent-composer-card > .field-error-message { grid-column: 1 / -1; }
 
 .assistant-job-reader .job-detail-content { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 

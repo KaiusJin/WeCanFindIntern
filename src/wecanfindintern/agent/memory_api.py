@@ -1,4 +1,4 @@
-"""Memory, preference, and embedding configuration endpoints for the AI Agent section."""
+"""Memory and embedding configuration endpoints for the AI Agent section."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from wecanfindintern.agent.dependencies import (
     activate_embedding_config,
     get_memory_manager,
 )
-from wecanfindintern.agent.memory.preferences import PREFERENCE_KEYS
 from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
 from wecanfindintern.recommendations.embeddings import EmbeddingConfig
 
@@ -84,37 +83,6 @@ async def agent_memory_status(
             for item in memories
         ],
     }
-
-
-@memory_router.get("/preferences")
-async def list_agent_preferences(request: Request) -> dict[str, str]:
-    return await get_memory_manager(request).get_preferences()
-
-
-@memory_router.put("/preferences/{key}")
-async def set_agent_preference(
-    key: str,
-    payload: dict[str, str],
-    request: Request,
-) -> dict[str, str]:
-    try:
-        value = await get_memory_manager(request).set_preference(
-            key, payload.get("value", "")
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    return {key: value}
-
-
-@memory_router.delete("/preferences/{key}")
-async def delete_agent_preference(
-    key: str,
-    request: Request,
-) -> dict[str, bool]:
-    if key not in PREFERENCE_KEYS:
-        raise HTTPException(status_code=422, detail=f"Unknown preference key: {key}")
-    deleted = await get_memory_manager(request).clear_preference(key)
-    return {"deleted": deleted}
 
 
 @memory_router.delete("/memories/{memory_id}")

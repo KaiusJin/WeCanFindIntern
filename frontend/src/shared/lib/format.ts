@@ -55,6 +55,50 @@ const SOURCE_NAMES: Record<string, string> = {
   applicantpro: "ApplicantPro", careerplug: "CareerPlug", hiringthing: "HiringThing", talentbrew: "TalentBrew",
 };
 
+const COUNTRY_DISPLAY = typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+  ? new Intl.DisplayNames(["en"], { type: "region" })
+  : null;
+
+const US_REGION_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts",
+  MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada",
+  NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota",
+  OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington",
+  WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+};
+
+const CA_REGION_NAMES: Record<string, string> = {
+  AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador",
+  NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island",
+  QC: "Quebec", SK: "Saskatchewan", YT: "Yukon",
+};
+
+export function countryLabel(value: string | null | undefined): string {
+  const code = String(value || "").trim().toUpperCase();
+  if (!code) return "";
+  if (code.length === 2 && COUNTRY_DISPLAY) {
+    try {
+      return COUNTRY_DISPLAY.of(code) || code;
+    } catch {
+      return code;
+    }
+  }
+  return code;
+}
+
+export function regionLabel(value: string | null | undefined): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const [regionPart, countryPart] = raw.split(",").map((part) => part.trim().toUpperCase());
+  if (countryPart === "US" && US_REGION_NAMES[regionPart]) return `${US_REGION_NAMES[regionPart]}, US`;
+  if (countryPart === "CA" && CA_REGION_NAMES[regionPart]) return `${CA_REGION_NAMES[regionPart]}, CA`;
+  if (countryPart) return `${regionPart}, ${countryPart}`;
+  return US_REGION_NAMES[regionPart] || CA_REGION_NAMES[regionPart] || raw;
+}
+
 export function sourceNames(sources: { source: string }[] | null | undefined): string {
   return [...new Set((sources || []).map((source) => SOURCE_NAMES[source.source] || label(source.source)))].join(" · ");
 }

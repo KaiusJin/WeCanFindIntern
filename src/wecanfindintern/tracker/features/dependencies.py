@@ -12,7 +12,7 @@ from wecanfindintern.tracker.repository import TrackerRepository
 def get_tracker_repository(request: Request) -> TrackerRepository:
     db = request.app.state.database
     lookup = getattr(request.app.state, "public_job_lookup", None)
-    return TrackerRepository(db.user, public_job_lookup=lookup, catalog_store=db.catalog)
+    return TrackerRepository(db.user, public_job_lookup=lookup)
 
 
 TrackerRepoDep = Annotated[TrackerRepository, Depends(get_tracker_repository)]

@@ -21,6 +21,36 @@ JSON_LIST_FIELDS = (
 )
 
 
+_OPENINGS_FIELD_NAMES = (
+    "job openings",
+    "number of positions",
+    "openings",
+    "positions available",
+)
+
+
+def _extract_overview_openings(raw_payload: Any) -> str | None:
+    if not raw_payload:
+        return None
+    payload = raw_payload
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(payload, Mapping):
+        return None
+    overview = payload.get("overviewFields")
+    if not isinstance(overview, Mapping):
+        return None
+    lowered = {str(k).strip().lower(): v for k, v in overview.items()}
+    for name in _OPENINGS_FIELD_NAMES:
+        value = optional_waterlooworks_text(lowered.get(name))
+        if value:
+            return value
+    return None
+
+
 def decode_waterlooworks_job(
     row: Mapping[str, Any], *, include_description: bool = True
 ) -> dict[str, Any]:
@@ -64,10 +94,17 @@ def decode_waterlooworks_job(
             except (TypeError, ValueError):
                 value = []
         item[key] = list(value or [])
+    if not optional_waterlooworks_text(item.get("application_openings")):
+        fallback_openings = _extract_overview_openings(item.get("raw_payload"))
+        if fallback_openings:
+            item["application_openings"] = fallback_openings
     for internal_key in (
         "raw_payload",
         "payload_hash",
         "pagination_rowid",
+        "_sort_deadline",
+        "_sort_salary",
+        "_sort_relevance",
         "salary_text",
         "updated_at",
     ):

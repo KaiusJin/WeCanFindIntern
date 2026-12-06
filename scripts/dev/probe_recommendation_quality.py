@@ -24,9 +24,11 @@ import asyncio
 import math
 import os
 import re
+import sqlite3
 import sys
 
 from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
+from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.db.pool import Database
 from wecanfindintern.platform.config import Settings
@@ -69,6 +71,15 @@ def check(condition: bool, message: str) -> None:
         failures.append(message)
 
 
+def _ollama_v1_base(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    trimmed = raw.strip().rstrip("/")
+    if not trimmed:
+        return None
+    return trimmed if trimmed.endswith("/v1") else f"{trimmed}/v1"
+
+
 def llm_config_from_env() -> LlmConfig | None:
     local_model = os.getenv("EVAL_LOCAL_LLM_MODEL", "").strip()
     if local_model:
@@ -77,7 +88,7 @@ def llm_config_from_env() -> LlmConfig | None:
             provider="Ollama",
             model_name=local_model,
             api_key="local",
-            api_base=f"{base.rstrip('/')}/v1" if base else None,
+            api_base=_ollama_v1_base(base),
         )
     key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     if not key:
@@ -101,13 +112,14 @@ async def main() -> None:
     database = Database(Settings.from_env())
     await database.open()
     try:
-        job_repo = JobReadRepository(database.pool)
-        profile_repo = ProfileRepository(database.pool)
-        recommendation_repo = RecommendationRepository(database.pool)
+        job_repo = JobReadRepository(database.catalog)
+        profile_repo = ProfileRepository(database.user)
+        recommendation_repo = RecommendationRepository(database.catalog)
+        public_job_lookup = CatalogFacade(database.catalog)
         profile = await profile_repo.get_profile()
         deps = AgentDeps(
             job_repo=job_repo,
-            tracker_repo=TrackerRepository(database.pool),
+            tracker_repo=TrackerRepository(database.user, public_job_lookup=public_job_lookup),
             profile_repo=profile_repo,
             waterlooworks=object(),
             recommendation_repo=recommendation_repo,
@@ -163,22 +175,23 @@ async def main() -> None:
             query_vec = await asyncio.to_thread(
                 gateway.embed_query, "frontend web developer internship react typescript"
             )
-            async with database.pool.connection() as connection:
-                relevant = await (
-                    await connection.execute(
-                        """SELECT LEFT(description,2000) AS d FROM jobs
-                        WHERE title ILIKE '%frontend%intern%'
-                          AND description IS NOT NULL AND length(description)>200 LIMIT 1"""
-                    )
+            def _read_probe_pair(
+                conn: sqlite3.Connection,
+            ) -> tuple[dict[str, str] | None, dict[str, str] | None]:
+                rel_row = conn.execute(
+                    """SELECT substr(description, 1, 2000) AS d FROM jobs
+                    WHERE lower(title) LIKE '%frontend%intern%'
+                      AND description IS NOT NULL AND length(description) > 200 LIMIT 1"""
                 ).fetchone()
-                unrelated = await (
-                    await connection.execute(
-                        """SELECT LEFT(description,2000) AS d FROM jobs
-                        WHERE (title ILIKE '%registered nurse%'
-                          OR title ILIKE '%civil engineer%')
-                          AND description IS NOT NULL AND length(description)>200 LIMIT 1"""
-                    )
+                unrel_row = conn.execute(
+                    """SELECT substr(description, 1, 2000) AS d FROM jobs
+                    WHERE (lower(title) LIKE '%registered nurse%'
+                      OR lower(title) LIKE '%civil engineer%')
+                      AND description IS NOT NULL AND length(description) > 200 LIMIT 1"""
                 ).fetchone()
+                return rel_row, unrel_row
+
+            relevant, unrelated = await database.catalog.read(_read_probe_pair)
             if relevant and unrelated:
                 sim_rel = cosine(
                     query_vec, await asyncio.to_thread(gateway.embed_query, relevant["d"])
@@ -229,7 +242,9 @@ async def main() -> None:
             base_ids = [item["job_id"] for item in base_result["data"]["recommendations"]]
             llm_deps = AgentDeps(
                 job_repo=job_repo,
-                tracker_repo=TrackerRepository(database.pool),
+                tracker_repo=TrackerRepository(
+                    database.user, public_job_lookup=public_job_lookup
+                ),
                 profile_repo=profile_repo,
                 waterlooworks=object(),
                 recommendation_repo=recommendation_repo,

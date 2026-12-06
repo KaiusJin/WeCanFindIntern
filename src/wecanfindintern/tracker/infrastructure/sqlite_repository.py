@@ -49,14 +49,12 @@ class TrackerRepository:
         store: SqliteStore,
         *,
         public_job_lookup: PublicJobLookupPort | None = None,
-        catalog_store: SqliteStore | None = None,
     ) -> None:
         self.store = store
         self.queries = TrackerQueryRepository(store)
         self.commands = TrackerCommandRepository(
             store,
             public_job_lookup=public_job_lookup,
-            catalog_store=catalog_store,
         )
 
     async def list_applications(

@@ -10,6 +10,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from wecanfindintern.db.helpers import (
+    build_fts5_query,
+    build_fuzzy_fts5_query,
+    paginate_semantic_rows,
+)
 from wecanfindintern.domain.classification import normalize_tag
 from wecanfindintern.domain.location import (
     CANADIAN_REGION_NAMES,
@@ -25,6 +30,10 @@ from wecanfindintern.waterlooworks.domain.boards import (
     infer_waterloo_opportunity_type,
 )
 from wecanfindintern.waterlooworks.domain.canonical_jobs import canonical_job_from_normalized
+from wecanfindintern.waterlooworks.domain.dates import (
+    parse_waterlooworks_date,
+    parse_waterlooworks_datetime,
+)
 from wecanfindintern.waterlooworks.domain.jobs import (
     normalize_waterlooworks_job,
     waterlooworks_salary,
@@ -151,19 +160,70 @@ def build_storage_record(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _encode_cursor(row_id: int) -> str:
-    payload = json.dumps({"row_id": row_id}, separators=(",", ":")).encode()
+_HOURLY_SALARY_EXPR = """COALESCE(
+    CASE lower(COALESCE(j.salary_interval, 'hourly'))
+        WHEN 'hourly' THEN CAST(COALESCE(j.salary_max, j.salary_min) AS REAL)
+        WHEN 'weekly' THEN CAST(COALESCE(j.salary_max, j.salary_min) AS REAL) / 40.0
+        WHEN 'monthly' THEN CAST(COALESCE(j.salary_max, j.salary_min) AS REAL) / 173.3333
+        WHEN 'yearly' THEN CAST(COALESCE(j.salary_max, j.salary_min) AS REAL) / 2080.0
+        ELSE CAST(COALESCE(j.salary_max, j.salary_min) AS REAL)
+    END,
+    -1.0
+)"""
+
+
+def _deadline_sort_key(value: str | None) -> str:
+    dt = parse_waterlooworks_datetime(value)
+    if dt is not None:
+        return dt.isoformat()
+    parsed_date = parse_waterlooworks_date(value)
+    if parsed_date is not None:
+        return f"{parsed_date.isoformat()}T23:59:59+00:00"
+    return "9999-12-31T23:59:59+00:00"
+
+
+_WW_FTS_RANK_EXPR = "(-bm25(waterlooworks_jobs_fts, 12.0, 10.0, 10.0, 5.0, 5.0, 1.5))"
+
+
+def _encode_cursor(
+    row_id: int,
+    *,
+    sort: str = "newest",
+    deadline: str | None = None,
+    salary: float | None = None,
+    relevance: float | None = None,
+) -> str:
+    cursor_data: dict[str, Any] = {"row_id": row_id}
+    if sort != "newest":
+        cursor_data["sort"] = sort
+    if deadline is not None:
+        cursor_data["deadline"] = deadline
+    if salary is not None:
+        cursor_data["salary"] = salary
+    if relevance is not None:
+        cursor_data["relevance"] = relevance
+    payload = json.dumps(cursor_data, separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
 
 
-def _decode_cursor(value: str) -> int:
+def _decode_cursor(value: str) -> tuple[int, str, str | None, float | None, float | None]:
     try:
         padding = "=" * (-len(value) % 4)
         payload = json.loads(base64.urlsafe_b64decode(value + padding))
         row_id = int(payload["row_id"])
         if row_id < 1:
             raise ValueError
-        return row_id
+        sort = str(payload.get("sort") or "newest")
+        deadline = payload.get("deadline")
+        salary = float(payload["salary"]) if payload.get("salary") is not None else None
+        relevance = float(payload["relevance"]) if payload.get("relevance") is not None else None
+        return (
+            row_id,
+            sort,
+            (str(deadline) if deadline is not None else None),
+            salary,
+            relevance,
+        )
     except (ValueError, TypeError, KeyError, json.JSONDecodeError, binascii.Error) as error:
         raise ValueError("Invalid WaterlooWorks pagination cursor") from error
 
@@ -254,6 +314,13 @@ class WaterlooWorksJobRepository:
             row = connection.execute("SELECT COUNT(*) count FROM waterlooworks_jobs").fetchone()
         return int(row["count"])
 
+    def count_jobs_by_board(self) -> dict[str, int]:
+        with open_waterlooworks_connection(self.path) as connection:
+            rows = connection.execute(
+                "SELECT board, COUNT(*) AS count FROM waterlooworks_job_boards GROUP BY board"
+            ).fetchall()
+        return {str(row["board"]): int(row["count"]) for row in rows}
+
     def known_job_ids(self) -> set[str]:
         """Return immutable WaterlooWorks Job IDs already stored locally."""
 
@@ -277,12 +344,44 @@ class WaterlooWorksJobRepository:
         work_modes: list[str] | None = None,
         opportunity_types: list[str] | None = None,
         posted_after: str | None = None,
+        sort: str = "newest",
+        semantic_ranks: dict[str, float] | None = None,
         limit: int = 50,
         cursor: str | None = None,
         include_description: bool = False,
     ) -> dict[str, Any]:
+        if sort not in {"newest", "relevance", "deadline_asc", "salary_desc"}:
+            raise ValueError(f"Unsupported WaterlooWorks sort: {sort}")
+        use_semantic = semantic_ranks is not None
+        if use_semantic and not semantic_ranks:
+            return {
+                "schema_version": "waterlooworks-job-page.v1",
+                "items": [],
+                "total_count": 0,
+                "last_updated_at": None,
+                "next_cursor": None,
+                "has_more": False,
+            }
+        fts_query = build_fts5_query(query) if (query and not use_semantic) else ""
+        if query and not use_semantic and not fts_query:
+            return {
+                "schema_version": "waterlooworks-job-page.v1",
+                "items": [],
+                "total_count": 0,
+                "last_updated_at": None,
+                "next_cursor": None,
+                "has_more": False,
+            }
+        use_fts = bool(fts_query)
         predicates: list[str] = []
         params: list[Any] = []
+        if use_fts:
+            predicates.append("waterlooworks_jobs_fts MATCH ?")
+            params.append(fts_query)
+        elif use_semantic and semantic_ranks:
+            placeholders = ",".join("?" for _ in semantic_ranks)
+            predicates.append(f"j.source_job_id IN ({placeholders})")
+            params.extend(semantic_ranks.keys())
         selected_boards = list(dict.fromkeys([*(boards or []), *([board] if board else [])]))
         if selected_boards:
             board_predicates: list[str] = []
@@ -301,13 +400,6 @@ class WaterlooWorksJobRepository:
                 )
                 params.extend(posting_boards)
             predicates.append(f"({' OR '.join(board_predicates)})")
-        if query:
-            predicates.append(
-                "(j.source_job_id LIKE ? OR j.title LIKE ? OR "
-                "j.organization LIKE ? OR j.description LIKE ?)"
-            )
-            term = f"%{query}%"
-            params.extend([term, term, term, term])
         if location:
             predicates.append(
                 "(lower(COALESCE(j.location_text, '')) LIKE ? OR "
@@ -377,23 +469,171 @@ class WaterlooWorksJobRepository:
                 )
                 params.extend([*normalized_types, *taxonomy_boards])
         where = f"WHERE {' AND '.join(predicates)}" if predicates else ""
+        if use_semantic and semantic_ranks is not None:
+            return self._list_semantic_jobs(
+                semantic_ranks=semantic_ranks,
+                where=where,
+                params=params,
+                sort=sort,
+                limit=limit,
+                cursor=cursor,
+                include_description=include_description,
+            )
+        from_clause = (
+            "FROM waterlooworks_jobs_fts "
+            "JOIN waterlooworks_jobs j ON j.rowid = waterlooworks_jobs_fts.rowid"
+            if use_fts
+            else "FROM waterlooworks_jobs j"
+        )
+        relevance_sort = bool(use_fts and sort == "relevance")
         with open_waterlooworks_connection(self.path) as connection:
-            summary = connection.execute(
-                f"""
+            if sort == "deadline_asc":
+                connection.create_function(
+                    "ww_deadline_key", 1, _deadline_sort_key, deterministic=True
+                )
+            summary_sql = f"""
                 SELECT COUNT(*) count, MAX(j.last_seen_at) last_updated_at
-                FROM waterlooworks_jobs j {where}
-                """,
-                params,
-            ).fetchone()
+                {from_clause} {where}
+                """
             select_predicates = list(predicates)
             select_params = list(params)
+            deadline_expr = (
+                "ww_deadline_key(COALESCE(a.application_deadline, j.application_deadline))"
+            )
             if cursor:
-                select_predicates.append("j.rowid < ?")
-                select_params.append(_decode_cursor(cursor))
+                (
+                    cursor_rowid,
+                    cursor_sort,
+                    cursor_deadline,
+                    cursor_salary,
+                    cursor_relevance,
+                ) = _decode_cursor(cursor)
+                effective_cursor_sort = "relevance" if relevance_sort else (
+                    "newest" if sort == "relevance" else sort
+                )
+                if cursor_sort != effective_cursor_sort:
+                    raise ValueError("WaterlooWorks pagination cursor does not match sort order")
+                if relevance_sort:
+                    if cursor_relevance is None:
+                        raise ValueError("Invalid WaterlooWorks relevance cursor")
+                    select_predicates.append(
+                        f"({_WW_FTS_RANK_EXPR} < ? OR "
+                        f"({_WW_FTS_RANK_EXPR} = ? AND j.rowid < ?))"
+                    )
+                    select_params.extend([cursor_relevance, cursor_relevance, cursor_rowid])
+                elif sort == "deadline_asc":
+                    if cursor_deadline is None:
+                        raise ValueError("Invalid WaterlooWorks deadline cursor")
+                    select_predicates.append(
+                        f"({deadline_expr} > ? OR ({deadline_expr} = ? AND j.rowid < ?))"
+                    )
+                    select_params.extend([cursor_deadline, cursor_deadline, cursor_rowid])
+                elif sort == "salary_desc":
+                    if cursor_salary is None:
+                        raise ValueError("Invalid WaterlooWorks salary cursor")
+                    select_predicates.append(
+                        f"({_HOURLY_SALARY_EXPR} < ? OR "
+                        f"({_HOURLY_SALARY_EXPR} = ? AND j.rowid < ?))"
+                    )
+                    select_params.extend([cursor_salary, cursor_salary, cursor_rowid])
+                else:
+                    select_predicates.append("j.rowid < ?")
+                    select_params.append(cursor_rowid)
             select_where = f"WHERE {' AND '.join(select_predicates)}" if select_predicates else ""
+            if relevance_sort:
+                sort_select = f", {_WW_FTS_RANK_EXPR} AS _sort_relevance"
+                order_by = "_sort_relevance DESC, j.rowid DESC"
+            elif sort == "deadline_asc":
+                sort_select = f", {deadline_expr} AS _sort_deadline"
+                order_by = "_sort_deadline ASC, j.rowid DESC"
+            elif sort == "salary_desc":
+                sort_select = f", {_HOURLY_SALARY_EXPR} AS _sort_salary"
+                order_by = "_sort_salary DESC, j.rowid DESC"
+            else:
+                sort_select = ""
+                order_by = "j.rowid DESC"
+            select_sql = f"""
+                SELECT j.*, j.rowid AS pagination_rowid{sort_select},
+                    a.app_status AS application_status,
+                    a.submitted_at AS application_submitted_at,
+                    a.term AS application_term,
+                    a.job_status AS application_job_status,
+                    a.openings AS application_openings,
+                    a.submitted_by AS application_submitted_by,
+                    a.application_deadline AS submitted_application_deadline,
+                    (SELECT json_group_array(board) FROM (
+                        SELECT board FROM waterlooworks_job_boards b
+                        WHERE b.source_job_id=j.source_job_id
+                        ORDER BY board
+                    )) boards
+                {from_clause}
+                LEFT JOIN waterlooworks_applications a USING (source_job_id)
+                {select_where}
+                ORDER BY {order_by}
+                LIMIT ?
+                """
+            summary = connection.execute(summary_sql, params).fetchone()
+            rows = connection.execute(select_sql, [*select_params, limit + 1]).fetchall()
+            if use_fts and query and int(summary["count"]) == 0:
+                fuzzy_query = build_fuzzy_fts5_query(
+                    connection, "waterlooworks_jobs_fts_vocab", query
+                )
+                if fuzzy_query and fuzzy_query != fts_query:
+                    fuzzy_params = [fuzzy_query, *params[1:]]
+                    fuzzy_select_params = [fuzzy_query, *select_params[1:]]
+                    summary = connection.execute(summary_sql, fuzzy_params).fetchone()
+                    rows = connection.execute(
+                        select_sql, [*fuzzy_select_params, limit + 1]
+                    ).fetchall()
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        items = [
+            decode_waterlooworks_job(
+                row,
+                include_description=include_description,
+            )
+            for row in page_rows
+        ]
+        next_cursor = None
+        if has_more and page_rows:
+            last = page_rows[-1]
+            cursor_sort_mode = (
+                "relevance"
+                if relevance_sort
+                else ("newest" if sort == "relevance" else sort)
+            )
+            next_cursor = _encode_cursor(
+                int(last["pagination_rowid"]),
+                sort=cursor_sort_mode,
+                deadline=(str(last["_sort_deadline"]) if sort == "deadline_asc" else None),
+                salary=(float(last["_sort_salary"]) if sort == "salary_desc" else None),
+                relevance=(float(last["_sort_relevance"]) if relevance_sort else None),
+            )
+        return {
+            "schema_version": "waterlooworks-job-page.v1",
+            "items": items,
+            "total_count": int(summary["count"]),
+            "last_updated_at": summary["last_updated_at"],
+            "next_cursor": next_cursor,
+            "has_more": has_more,
+        }
+
+    def _list_semantic_jobs(
+        self,
+        *,
+        semantic_ranks: dict[str, float],
+        where: str,
+        params: list[Any],
+        sort: str,
+        limit: int,
+        cursor: str | None,
+        include_description: bool,
+    ) -> dict[str, Any]:
+        with open_waterlooworks_connection(self.path) as connection:
             rows = connection.execute(
                 f"""
                 SELECT j.*, j.rowid AS pagination_rowid,
+                    {_HOURLY_SALARY_EXPR} AS _sort_salary,
                     a.app_status AS application_status,
                     a.submitted_at AS application_submitted_at,
                     a.term AS application_term,
@@ -408,31 +648,49 @@ class WaterlooWorksJobRepository:
                     )) boards
                 FROM waterlooworks_jobs j
                 LEFT JOIN waterlooworks_applications a USING (source_job_id)
-                {select_where}
-                ORDER BY j.rowid DESC
-                LIMIT ?
+                {where}
                 """,
-                [*select_params, limit + 1],
+                params,
             ).fetchall()
-        has_more = len(rows) > limit
-        page_rows = rows[:limit]
-        items = [
-            decode_waterlooworks_job(
-                row,
-                include_description=include_description,
+
+        last_updated_at = max((row["last_seen_at"] for row in rows), default=None)
+        if sort == "deadline_asc":
+            rows.sort(
+                key=lambda r: (
+                    _deadline_sort_key(
+                        r["submitted_application_deadline"] or r["application_deadline"]
+                    ),
+                    -semantic_ranks.get(str(r["source_job_id"]), 0.0),
+                )
             )
-            for row in page_rows
-        ]
-        next_cursor = (
-            _encode_cursor(int(page_rows[-1]["pagination_rowid"]))
-            if has_more and page_rows
-            else None
+        elif sort == "salary_desc":
+            rows.sort(
+                key=lambda r: (
+                    float(r["_sort_salary"]),
+                    semantic_ranks.get(str(r["source_job_id"]), 0.0),
+                ),
+                reverse=True,
+            )
+        else:
+            rows.sort(
+                key=lambda r: (
+                    semantic_ranks.get(str(r["source_job_id"]), 0.0),
+                    int(r["pagination_rowid"]),
+                ),
+                reverse=True,
+            )
+
+        page_rows, total_count, next_cursor, has_more = paginate_semantic_rows(
+            rows, cursor=cursor, limit=limit
         )
         return {
             "schema_version": "waterlooworks-job-page.v1",
-            "items": items,
-            "total_count": int(summary["count"]),
-            "last_updated_at": summary["last_updated_at"],
+            "items": [
+                decode_waterlooworks_job(row, include_description=include_description)
+                for row in page_rows
+            ],
+            "total_count": total_count,
+            "last_updated_at": last_updated_at,
             "next_cursor": next_cursor,
             "has_more": has_more,
         }
@@ -462,17 +720,6 @@ class WaterlooWorksJobRepository:
         if row is None:
             return None
         return decode_waterlooworks_job(row)
-
-    def count_source_ids(self, source_job_ids: list[str]) -> int:
-        if not source_job_ids:
-            return 0
-        placeholders = ",".join("?" for _ in source_job_ids)
-        with open_waterlooworks_connection(self.path) as connection:
-            return connection.execute(
-                f"SELECT COUNT(*) count FROM waterlooworks_jobs "
-                f"WHERE source_job_id IN ({placeholders})",
-                source_job_ids,
-            ).fetchone()["count"]
 
     def latest_job_update_at(self) -> str | None:
         """Return the most recent timestamp at which a stored job was seen."""

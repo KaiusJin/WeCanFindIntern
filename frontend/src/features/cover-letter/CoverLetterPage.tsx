@@ -79,7 +79,6 @@ export function CoverLetterPage() {
   const [companyInfo, setCompanyInfo] = useState("");
   const [letter, setLetter] = useState("");
   const [errors, setErrors] = useState<Partial<Record<ContactKey | "jd" | "letter", string>>>({});
-  const [briefOpen, setBriefOpen] = useState(true);
   const [draftShown, setDraftShown] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(PROGRESS[0]);
@@ -114,7 +113,6 @@ export function CoverLetterPage() {
     setJobText(job.jd);
     setRole((current) => ({ ...current, jobTitle: job.title || "", companyName: job.company || "", companyLocation: job.location || "" }));
     clearErrors("jd");
-    setBriefOpen(true);
     requestAnimationFrame(() => document.getElementById("cl-jd-text")?.focus());
   }, [incoming]);
 
@@ -174,7 +172,6 @@ export function CoverLetterPage() {
     if (!validate()) return;
     const config = requireAiConfig();
     if (!config) return;
-    setBriefOpen(false);
     setDraftShown(true);
     setGenerating(true);
     setResult(null);
@@ -203,7 +200,6 @@ export function CoverLetterPage() {
       }
       if (tab === "tab-cover-letter") requestAnimationFrame(() => document.getElementById("cl-editor-text")?.focus());
     } catch (error) {
-      setBriefOpen(true);
       setDraftShown(false);
       showErrorToast(error, { title: "Cover letter generation failed" });
     } finally {
@@ -246,7 +242,6 @@ export function CoverLetterPage() {
     setResult(null);
     setRole(emptyRole);
     setCompanyInfo("");
-    setBriefOpen(true);
     setDraftShown(false);
   }
 
@@ -259,12 +254,11 @@ export function CoverLetterPage() {
           <CareerAction action="generate-cl" disabled={generating} onClick={() => void generate()} />
         </div>
       </header>
-      <details id="cl-brief" className="letter-brief" open={briefOpen} onToggle={(event) => setBriefOpen(event.currentTarget.open)}>
-        <summary>
+      <section id="cl-brief" className="letter-brief">
+        <h2 className="letter-brief-heading">
           <Icon name="document" />
-          Letter brief
-          <Icon name="chevron-down" />
-        </summary>
+          <span>Letter brief</span>
+        </h2>
         <div className="letter-intake">
           <aside className="letter-source" aria-label="Candidate information">
             <CandidateSource prefix="cl" source={source} pdfOnly={
@@ -305,7 +299,7 @@ export function CoverLetterPage() {
             </details>
           </div>
         </div>
-      </details>
+      </section>
       <section id="cl-draft" className="letter-draft" aria-labelledby="cl-draft-title" hidden={!draftShown}>
         <div className="letter-draft-tools">
           <h2 id="cl-draft-title">Letter draft</h2>

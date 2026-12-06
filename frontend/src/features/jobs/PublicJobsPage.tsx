@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatRelativeTime } from "../../shared/lib/format";
-import { isAbort } from "../../shared/lib/http";
+import { errorMessage, isAbort } from "../../shared/lib/http";
 import { useActiveTab } from "../../shared/lib/navigation";
 import { useStore } from "../../shared/lib/store";
-import { JobBoard, PostingSearch, postingId, type EmptyState, type Posting } from "../../shared/posting";
+import { JobBoard, PostingSearch, postingId, type ActiveFilterChip, type EmptyState, type Posting } from "../../shared/posting";
+import { SelectMenu } from "../../shared/ui/SelectMenu";
 import { showToast } from "../../shared/ui/feedback";
 import { BookmarkButton, refreshBookmarks } from "../applications";
 import { loadFacets, loadJob, searchJobs } from "./api";
 import { PublicFilters } from "./components/PublicFilters";
 import { ViewControl } from "./components/ViewControl";
-import { emptyFilters, filterCount, filterParams, payErrors, type FacetKey, type Facets, type JobFilters } from "./model";
-import { regionRequest } from "./store";
+import {
+  PUBLIC_SORTS, emptyFilters, facetLabel, filterCount, filterParams, payErrors,
+  type FacetKey, type Facets, type JobFilters, type PublicSort,
+} from "./model";
+import { notifyPublicJobsUpdated, regionRequest } from "./store";
 import { useDesktopJobSync } from "./useDesktopJobSync";
 
 const PAGE_SIZE = "20";
@@ -98,7 +102,7 @@ export function PublicJobsPage() {
       setResultsLabel(`Show ${label}`);
       if (!append && !items.length) {
         setEmpty(filtered
-          ? { title: "No matching jobs", message: "Try a broader search term or remove a filter.", action: { label: "Clear search", run: () => reset() } }
+          ? { title: "No matching jobs", message: "Try a broader search term or remove a filter.", action: { label: "Clear search", run: () => clearSearch() } }
           : { title: "No public jobs yet", message: "New postings will appear here after the next job sync." });
       }
     } catch (error) {
@@ -108,7 +112,14 @@ export function PublicJobsPage() {
       } else {
         setTally("Unavailable");
         setResultsLabel("Show results");
-        setEmpty({ title: "Job feed unavailable", message: "The job service could not be reached. Try reloading the feed.", action: { label: "Retry", run: () => void load() } });
+        const isSemantic = latest.current.filters.semantic && Boolean(latest.current.filters.query.trim());
+        setEmpty(isSemantic
+          ? {
+            title: "Semantic search unavailable",
+            message: errorMessage(error, "Embeddings are not configured or still building."),
+            action: { label: "Use keyword search", run: () => update({ semantic: false }, 0) },
+          }
+          : { title: "Job feed unavailable", message: "The job service could not be reached. Try reloading the feed.", action: { label: "Retry", run: () => void load() } });
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -124,9 +135,9 @@ export function PublicJobsPage() {
     timer.current = setTimeout(() => void load(), delay);
   }, [load]);
 
-  const refreshFacets = useCallback(async () => {
+  const refreshFacets = useCallback(async (location?: { country?: string[]; region?: string[] }) => {
     try {
-      const loaded = await loadFacets();
+      const loaded = await loadFacets(location);
       setFacets(loaded);
       if (loaded.last_updated_at) setLastUpdated(loaded.last_updated_at);
     } catch {
@@ -141,29 +152,72 @@ export function PublicJobsPage() {
     return () => clearTimeout(timer.current);
   }, []);
 
-  // A region picked on the map replaces the location facets.
+  const countryKey = filters.facets.country.join("|");
+  const regionKey = filters.facets.region.join("|");
+  const mountedFacets = useRef(false);
+  useEffect(() => {
+    if (!mountedFacets.current) {
+      mountedFacets.current = true;
+      return;
+    }
+    void refreshFacets({ country: filters.facets.country, region: filters.facets.region });
+  }, [countryKey, regionKey, refreshFacets]);
+
+  // A region picked on the map replaces the location filters.
   const region = useStore(regionRequest);
   useEffect(() => {
     if (!region) return;
     setFilters((current) => ({
       ...current,
-      facets: { ...current.facets, country: [region.country], region: [`${region.region},${region.country}`] },
+      location: "",
+      facets: { ...current.facets, country: [region.country], region: [`${region.region},${region.country}`], city: [] },
     }));
     loadSoon();
   }, [region]);
 
   const sync = useDesktopJobSync({
-    onFinished: () => { void refreshFacets(); void load(); },
+    onFinished: () => {
+      notifyPublicJobsUpdated();
+      const current = latest.current.filters.facets;
+      void refreshFacets({ country: current.country, region: current.region });
+      void load();
+    },
     onFailed: (message) => showToast(message, { title: "Could not sync public jobs", variant: "error" }),
   });
+
+  function updateFacet(key: FacetKey, values: string[]) {
+    setFilters((current) => {
+      const nextFacets = { ...current.facets, [key]: values };
+      if (key === "country") {
+        if (values.length > 0) {
+          const allowed = new Set(values.map((item) => item.toUpperCase()));
+          nextFacets.region = current.facets.region.filter((item) => {
+            const countryPart = item.split(",")[1]?.trim().toUpperCase();
+            return !countryPart || allowed.has(countryPart);
+          });
+        }
+        nextFacets.city = [];
+      } else if (key === "region") {
+        nextFacets.city = [];
+      }
+      return { ...current, facets: nextFacets };
+    });
+    loadSoon(150);
+  }
 
   function update(patch: Partial<JobFilters>, delay?: number) {
     setFilters((current) => ({ ...current, ...patch }));
     if (delay !== undefined) loadSoon(delay);
   }
 
-  function reset() {
-    setFilters(emptyFilters());
+  function resetFilters() {
+    setFilters((current) => ({ ...emptyFilters(), query: current.query, sort: current.sort, semantic: current.semantic }));
+    setErrors({});
+    loadSoon();
+  }
+
+  function clearSearch() {
+    setFilters((current) => ({ ...emptyFilters(), sort: current.sort === "relevance" ? "newest" : current.sort, semantic: current.semantic }));
     setErrors({});
     loadSoon();
   }
@@ -177,12 +231,47 @@ export function PublicJobsPage() {
   const params = filterParams(filters);
   const count = filterCount(params);
   const filtered = count > 0 || params.has("query");
+  const activeFilters: ActiveFilterChip[] = [];
+  if (filters.location.trim()) {
+    activeFilters.push({ id: "location", label: `Location: ${filters.location.trim()}`, onRemove: () => update({ location: "" }, 0) });
+  }
+  for (const key of Object.keys(filters.facets) as FacetKey[]) {
+    for (const value of filters.facets[key]) {
+      activeFilters.push({
+        id: `${key}:${value}`,
+        label: facetLabel(key, value),
+        onRemove: () => updateFacet(key, filters.facets[key].filter((item) => item !== value)),
+      });
+    }
+  }
+  if (filters.hasSalary) {
+    activeFilters.push({ id: "has-salary", label: "With salary", onRemove: () => update({ hasSalary: false }, 0) });
+  }
+  if (filters.hourlyMin.trim() !== "" || filters.hourlyMax.trim() !== "") {
+    const minText = filters.hourlyMin.trim();
+    const maxText = filters.hourlyMax.trim();
+    const payText = minText && maxText ? `$${minText}–$${maxText}/hr` : minText ? `≥ $${minText}/hr` : `≤ $${maxText}/hr`;
+    activeFilters.push({
+      id: "hourly-pay",
+      label: payText,
+      onRemove: () => { setErrors({}); update({ hourlyMin: "", hourlyMax: "" }, 0); },
+    });
+  }
   return (
     <>
       <JobBoard kind="public" active={active} heading={<><h1>Public Jobs</h1><ViewControl view="list" /></>}
-        search={<PostingSearch query={filters.query} onQueryChange={(query) => update({ query })} filterLabel={count ? `Filters (${count})` : "Filters"}
+        search={<PostingSearch query={filters.query} onQueryChange={(query) => update({ query })}
+          semantic={filters.semantic} onSemanticChange={(semantic) => update({ semantic }, filters.query.trim() ? 0 : undefined)}
+          filterLabel={count ? `Filters (${count})` : "Filters"}
           onSubmit={() => { if (validPay(true)) void load(); }} />}
-        title={filtered ? "Search results" : "Latest jobs"} tally={tally} onReset={filtered ? reset : undefined}
+        activeFilters={activeFilters}
+        sortControl={<span className="posting-sort-menu">
+          <SelectMenu label="Sort jobs" align="end" width={168} choices={PUBLIC_SORTS}
+            value={filters.sort === "relevance" && !filters.query.trim() ? "newest" : filters.sort}
+            hideChoice={(choice) => choice.value === "relevance" && !filters.query.trim()}
+            onChange={(sort) => update({ sort: sort as PublicSort }, 0)} />
+        </span>}
+        title={filtered ? "Search results" : "Latest jobs"} tally={tally} onReset={filtered ? clearSearch : undefined}
         postings={postings} resultsVersion={resultsVersion} empty={empty} loadingMore={loadingMore}
         ended={!paging.hasMore && postings.length > 0 && tally !== "Searching…"}
         canLoadMore={paging.hasMore && Boolean(paging.cursor) && !loading.current} onLoadMore={() => void load({ append: true })}
@@ -199,11 +288,11 @@ export function PublicJobsPage() {
           </span>
         </>} />
       <PublicFilters filters={filters} facets={facets} payErrors={errors} group={group} onGroupChange={setGroup}
-        onFacet={(key: FacetKey, values) => update({ facets: { ...filters.facets, [key]: values } }, 150)}
+        onFacet={updateFacet}
         onLocation={(location) => update({ location }, 280)}
         onSalary={(hasSalary) => update({ hasSalary }, 150)}
         onPay={(hourlyMin, hourlyMax) => { update({ hourlyMin, hourlyMax }, 250); setErrors({}); }}
-        onReset={reset} onShowResults={showResults} resultsLabel={resultsLabel} />
+        onReset={resetFilters} onShowResults={showResults} resultsLabel={resultsLabel} />
     </>
   );
 }

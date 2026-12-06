@@ -149,7 +149,7 @@ html:has(dialog[open]), body:has(dialog[open]) {
   display: none !important;
 }
 
-.career-card, .agent-main, .agent-recommendation-card {
+.agent-recommendation-card {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
@@ -184,25 +184,10 @@ html:has(dialog[open]), body:has(dialog[open]) {
   background: transparent;
 }
 
-.career-input,
-.career-textarea,
-.file-dropzone {
-  border-color: var(--line);
-  border-radius: 8px;
-}
-
 .career-card, .agent-main {
   border-color: var(--line);
   border-radius: 11px;
   box-shadow: var(--shadow);
-}
-
-button:focus-visible,
-a:focus-visible,
-input[type="checkbox"]:focus-visible,
-input[type="radio"]:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 input[type="checkbox"],

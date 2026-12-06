@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from tests.integration.test_job_sync import apply, feed_row, reset_cursor, source
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.cache import invalidate_facets_cache
+from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.tracker.api import tracker_router
@@ -46,6 +47,7 @@ def api(database, run, monkeypatch):
     invalidate_facets_cache()
     app = FastAPI()
     app.state.database = database
+    app.state.public_job_lookup = CatalogFacade(database.catalog)
     app.include_router(jobs_router)
     app.include_router(tracker_router)
 

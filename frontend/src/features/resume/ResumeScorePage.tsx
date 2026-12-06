@@ -15,7 +15,6 @@ export function ResumeScorePage() {
   const tab = useActiveTab();
   const [resumeText, setResumeTextValue] = useState("");
   const [resumeError, setResumeError] = useState<string | null>(null);
-  const [sourceOpen, setSourceOpen] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ReadinessResult | null>(null);
   const uploaded = useRef<{ readiness: ReadinessResult; text: string } | null>(null);
@@ -25,7 +24,6 @@ export function ResumeScorePage() {
 
   function resetResult() {
     reportVersion.current += 1;
-    setSourceOpen(true);
     setLoading(false);
     setResult(null);
     commentary.invalidate();
@@ -33,7 +31,6 @@ export function ResumeScorePage() {
 
   function showResult(next: ReadinessResult) {
     setResult(next);
-    setSourceOpen(false);
     if (tab === "tab-ats-score") requestAnimationFrame(() => heading.current?.focus());
   }
 
@@ -95,7 +92,7 @@ export function ResumeScorePage() {
     .filter(Boolean).join(" · ") : "";
 
   return (
-    <DiagnosticSheet mode="score" sourceOpen={sourceOpen} setSourceOpen={setSourceOpen} pdf={pdf} onRemovePdf={reset}
+    <DiagnosticSheet mode="score" pdf={pdf} onRemovePdf={reset}
       resumeText={resumeText} setResumeText={setResumeText} resumeError={resumeError} loading={loading} onReset={reset} onRun={() => void run()}>
       <article id="ats-readiness-result" className="diagnostic-report" aria-labelledby="ats-score-report-heading" hidden={!result}>
         <h2 id="ats-score-report-heading" tabIndex={-1} ref={heading}>Readability report</h2>

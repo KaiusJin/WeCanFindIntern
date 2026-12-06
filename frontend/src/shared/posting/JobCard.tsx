@@ -1,14 +1,14 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { cardFields, type Posting } from "./model";
 
-export function JobCard({ posting, selected, paneId, bookmark, onOpen }: {
-  posting: Posting; selected: boolean; paneId: string; bookmark: ReactNode; onOpen: () => void;
+export const JobCard = memo(function JobCard({ posting, selected, paneId, bookmark, onOpen }: {
+  posting: Posting; selected: boolean; paneId: string; bookmark: ReactNode; onOpen: (id: string) => void;
 }) {
   const fields = cardFields(posting);
   const waterloo = posting.kind === "waterlooworks";
   return (
     <article className={`job-card posting-row${selected ? " selected" : ""}`} data-id={fields.id}
-      onClick={(event) => { if (!(event.target as HTMLElement).closest("button:not(.job-title-button), a")) onOpen(); }}>
+      onClick={(event) => { if (!(event.target as HTMLElement).closest("button:not(.job-title-button), a")) onOpen(fields.id); }}>
       <div className="posting-role">
         <h3><button className="job-title-button" type="button" aria-expanded={selected} aria-controls={paneId}>{posting.job.title}</button></h3>
         <p>{fields.company || "Company not specified"}</p>
@@ -28,4 +28,4 @@ export function JobCard({ posting, selected, paneId, bookmark, onOpen }: {
       {bookmark}
     </article>
   );
-}
+});

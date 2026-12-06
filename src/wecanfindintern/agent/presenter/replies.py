@@ -40,65 +40,6 @@ def _tool_feedback(name: str, result: dict[str, Any]) -> str:
     return feedback
 
 
-DENY_PATTERNS = re.compile(
-    r"^(no|nope|n|deny|reject|cancel|stop|dont|don't|not now|算了|不了|"
-    r"拒绝|取消|不要|不|否|停)\b.*$",
-    re.IGNORECASE,
-)
-
-GENERIC_RECOMMEND_INTENT = re.compile(
-    r"^(?:(?:帮我|请|给我)?(?:推荐|找)(?:一些|几个|一下|合适的|适合我的)?"
-    r"(?:waterlooworks|滑铁卢|公开)?(?:岗位|职位|工作)|"
-    r"(?:please )?(?:recommend|suggest)(?: some)?(?: waterlooworks| public)? "
-    r"(?:jobs?|roles?|positions?)(?: for me)?)$",
-    re.IGNORECASE,
-)
-
-PERSONALIZED_RECOMMEND_INTENT = re.compile(
-    r"(?:(?:哪个|哪些|什么).{0,16}(?:岗位|职位|工作).{0,16}(?:最)?适合我|"
-    r"(?:最)?适合我.{0,16}(?:岗位|职位|工作)|"
-    r"which .{0,24}(?:job|role|position).{0,24}(?:best|fit|suit).{0,16}(?:me|my)|"
-    r"best .{0,16}(?:job|role|position).{0,16}(?:for me|for my profile))",
-    re.IGNORECASE,
-)
-
-ADD_INTO_TRACKER_INTENT = re.compile(
-    r"(?is)(?:"
-    r"\b(?:add|save|bookmark)\b.{0,80}\b(?:interested|tracker)\b|"
-    r"\b(?:interested|tracker)\b.{0,40}\b(?:add|save|bookmark)\b|"
-    r"(?:加|添加|加入|放到|放入|收藏).{0,40}(?:interested|感兴趣|追踪)|"
-    r"(?:interested|感兴趣|追踪).{0,20}(?:加|添加|加入|放到|放入|收藏)"
-    r")"
-)
-
-DEICTIC_JOB_REFERENCE = re.compile(
-    r"(?i)(?:\b(?:this|that)\s+(?:job|role|position)\b|\bit\b|"
-    r"(?:这个|这份|该|那个|那份)(?:工作|岗位|职位)|(?:把|将)?它)"
-)
-
-COMPARE_JOBS_INTENT = re.compile(
-    r"(?is)(?:\bcompare\b.{0,60}\b(?:jobs?|roles?|positions?)\b|"
-    r"\bwhich\b.{0,40}\b(?:job|role|position)\b.{0,40}\b(?:better|best)\b|"
-    r"\bwhich\s+(?:one\s+)?(?:is\s+)?(?:better|best)\b|"
-    r"(?:比较|对比).{0,40}(?:工作|岗位|职位)|"
-    r"(?:哪个|哪份).{0,30}(?:工作|岗位|职位).{0,20}(?:更好|最好|更适合)|"
-    r"(?:哪个|哪份)(?:更好|最好|更适合我))"
-)
-
-ANALYSE_JOBS_INTENT = re.compile(
-    r"(?is)(?:\b(?:analyse|analyze|evaluate|assess|review)\b.{0,60}"
-    r"\b(?:jobs?|roles?|positions?|attachments?)\b|"
-    r"\b(?:jobs?|roles?|positions?)\b.{0,60}"
-    r"(?:fit|suitable|worth applying|strengths?|gaps?|risks?)\b|"
-    r"^\s*(?:analyse|analyze|evaluate|assess|review)"
-    r"(?:\s+(?:this|these|them|it|attached))?\s*[.!?]?\s*$|"
-    r"(?:分析|解析|评估|评价|解读|看看).{0,50}(?:工作|岗位|职位)|"
-    r"(?:工作|岗位|职位).{0,40}(?:适合我|值得申请|匹配度|优缺点|优势|缺口|风险)|"
-    r"^\s*(?:分析|解析|评估|评价|解读|看看)(?:一下|下|这些?|它们?)?\s*[。！？]?\s*$)"
-)
-
-
-
 def _response_language(text: str) -> str:
     return "zh" if re.search(r"[\u4e00-\u9fff]", text) else "en"
 
@@ -143,15 +84,9 @@ def _compose_prompts(
     context: dict[str, Any] | None,
     awaiting_approval: bool,
     working_context: WorkingContext | None = None,
-    streaming: bool = False,
 ) -> tuple[str, str]:
-    """Shared prompt pair for the JSON and streaming reply composers."""
+    """Build the system and user prompt pair for the streaming reply composer."""
 
-    output_rule = (
-        "Write the reply directly as plain text."
-        if streaming
-        else 'Output ONLY JSON: {"reply": string}.'
-    )
     system_prompt = (
         "You are the AI Agent inside WeCanFindIntern. Use tool results to answer the "
         "user in a friendly way. Be honest about limitations: if a job "
@@ -166,7 +101,8 @@ def _compose_prompts(
         "preferences actually supported by the tool evidence, recurring fit patterns, "
         "important gaps or unknowns, deadline or eligibility caveats, and practical next "
         "steps. Mention at most one specific role, only when it materially helps the "
-        "analysis. Never claim Profile fit when only search filters were used. " + output_rule
+        "analysis. Never claim Profile fit when only search filters were used. "
+        "Write the reply directly as plain text."
     )
     user_prompt = (
         f"Attached jobs context: {_context_text(context)}\n\n"

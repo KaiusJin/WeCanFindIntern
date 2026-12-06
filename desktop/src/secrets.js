@@ -1,4 +1,3 @@
-const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { safeStorage } = require("electron");
@@ -23,21 +22,6 @@ async function writeSecrets(filePath, payload) {
   await fs.chmod(filePath, 0o600);
 }
 
-async function getOrCreateSecret(userData, name) {
-  const filePath = path.join(userData, "secrets.json");
-  const payload = await readSecrets(filePath);
-  if (payload[name]) {
-    return safeStorage.decryptString(Buffer.from(payload[name], "base64"));
-  }
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error("Operating-system secure storage is unavailable.");
-  }
-  const value = crypto.randomBytes(36).toString("base64url");
-  payload[name] = safeStorage.encryptString(value).toString("base64");
-  await writeSecrets(filePath, payload);
-  return value;
-}
-
 async function getSecrets(userData, names) {
   const payload = await readSecrets(path.join(userData, "secrets.json"));
   return Object.fromEntries(names.map((name) => [
@@ -56,4 +40,4 @@ async function setSecrets(userData, values) {
   await writeSecrets(filePath, payload);
 }
 
-module.exports = { getOrCreateSecret, getSecrets, setSecrets };
+module.exports = { getSecrets, setSecrets };

@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
-import { navigate, useTabEnter } from "../../../shared/lib/navigation";
+import { useEffect, useRef, useState } from "react";
+import { navigate, useActiveTab, useTabEnter } from "../../../shared/lib/navigation";
+import { useStore } from "../../../shared/lib/store";
 import { showToast } from "../../../shared/ui/feedback";
 import { loadGeoDistribution, type GeoDistribution } from "../api";
 import { ViewControl } from "../components/ViewControl";
-import { requestRegion } from "../store";
+import { publicJobsFeedVersion, requestRegion } from "../store";
 import { renderMaps, type Region } from "./render";
 
 function showRegion(country: string, region: string) {
@@ -17,11 +18,13 @@ export function OpportunityMapPage() {
   const us = useRef<HTMLDivElement>(null);
   const ca = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
-  const loaded = useRef(false);
+  const loadedVersion = useRef(-1);
+  const feedVersion = useStore(publicJobsFeedVersion);
+  const active = useActiveTab() === "tab-heatmap";
 
-  async function load() {
-    if (loaded.current) return;
-    loaded.current = true;
+  async function load(version = feedVersion) {
+    if (loadedVersion.current === version) return;
+    loadedVersion.current = version;
     try {
       const distribution = await loadGeoDistribution();
       setData(distribution);
@@ -48,12 +51,15 @@ export function OpportunityMapPage() {
       }));
     } catch (error) {
       console.error("Opportunity map failed:", error);
-      loaded.current = false;
+      loadedVersion.current = -1;
       showToast("Could not load the opportunity map. Try reopening the map.", { variant: "error" });
     }
   }
 
-  useTabEnter("tab-heatmap", () => void load());
+  useTabEnter("tab-heatmap", () => void load(publicJobsFeedVersion.get()));
+  useEffect(() => {
+    if (active && loadedVersion.current !== feedVersion) void load(feedVersion);
+  }, [active, feedVersion]);
 
   const maxCount = data?.regions[0]?.count ?? 0;
   const top = data?.regions.slice(0, 12) ?? [];

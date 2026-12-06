@@ -18,7 +18,6 @@ export function JobMatchPage() {
   const [resumeText, setResumeTextValue] = useState("");
   const [jobText, setJobTextValue] = useState("");
   const [errors, setErrors] = useState<{ resume?: string | null; job?: string | null }>({});
-  const [sourceOpen, setSourceOpen] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const reportVersion = useRef(0);
@@ -27,7 +26,6 @@ export function JobMatchPage() {
 
   function resetResult() {
     reportVersion.current += 1;
-    setSourceOpen(true);
     setLoading(false);
     setResult(null);
     commentary.invalidate();
@@ -95,7 +93,6 @@ export function JobMatchPage() {
       if (version !== reportVersion.current) return;
       setLoading(false);
       setResult(next);
-      setSourceOpen(false);
       if (tab === "tab-ats-match") requestAnimationFrame(() => heading.current?.focus());
       await commentary.generate({ resume_text: resume, job_description: job, diagnostic: next });
     } catch (error) {
@@ -109,7 +106,7 @@ export function JobMatchPage() {
   const eligibility = result?.eligibility_flags || [];
 
   return (
-    <DiagnosticSheet mode="match" sourceOpen={sourceOpen} setSourceOpen={setSourceOpen} pdf={pdf} onRemovePdf={removePdf}
+    <DiagnosticSheet mode="match" pdf={pdf} onRemovePdf={removePdf}
       resumeText={resumeText} setResumeText={setResumeText} resumeError={errors.resume ?? null} loading={loading}
       onReset={reset} onRun={() => void run()}
       extraEditors={<>

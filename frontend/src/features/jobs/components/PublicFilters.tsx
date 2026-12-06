@@ -24,7 +24,14 @@ export function PublicFilters(props: Props) {
   const [openPicker, setOpenPicker] = useState<FacetKey | null>(null);
 
   function facet(key: FacetKey, label: string, placeholder: string, options: Facets[keyof Facets], inline = false) {
-    const list = Array.isArray(options) ? options : [];
+    let list = Array.isArray(options) ? options : [];
+    if (key === "region" && filters.facets.country.length > 0) {
+      const allowed = new Set(filters.facets.country.map((item) => item.toUpperCase()));
+      list = list.filter((option) => {
+        const countryPart = option.value.split(",")[1]?.trim().toUpperCase();
+        return !countryPart || allowed.has(countryPart);
+      });
+    }
     const locationFacet = key === "country" || key === "region";
     return (
       <MultiFilter id={key} label={label} placeholder={placeholder} inline={inline}

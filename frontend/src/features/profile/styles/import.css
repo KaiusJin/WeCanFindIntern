@@ -4,20 +4,6 @@
 
 .profile-code-input { font-family: var(--font-mono); font-size: 12px; margin-bottom: 10px; }
 
-.profile-autofill-dialog {
-  background: transparent;
-  border: 0;
-  margin: auto;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 0;
-  width: 100%;
-}
-
-.profile-autofill-dialog::backdrop {
-  background: rgba(22, 66, 91, 0.28);
-  backdrop-filter: blur(2px);
-}
-
 .profile-autofill-dialog-head {
   align-items: flex-start;
   display: flex;
@@ -30,28 +16,11 @@
   margin: 3px 0 0;
 }
 
-.profile-autofill-close {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  display: inline-flex;
-  font-size: 24px;
-  height: 32px;
-  justify-content: center;
-  padding: 0;
-  width: 32px;
-}
-
 .profile-autofill-panel {
   align-items: center;
   display: flex;
   gap: 12px;
   margin-top: 20px;
-}
-
-.profile-autofill-panel[hidden] {
-  display: none;
 }
 
 .profile-autofill-file-name {

@@ -424,28 +424,3 @@ class AgentMemoryStore:
             return {row["preference_key"]: row["preference_value"] for row in rows}
 
         return await self.store.read(_read)
-
-    async def upsert_user_preference(self, key: str, value: str) -> None:
-        now = utc_now_iso()
-
-        def _op(conn: sqlite3.Connection) -> None:
-            conn.execute(
-                """INSERT INTO agent_user_preferences (preference_key, preference_value, updated_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT (preference_key)
-                DO UPDATE SET preference_value = excluded.preference_value,
-                    updated_at = excluded.updated_at;""",
-                (key, value, now),
-            )
-
-        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def delete_user_preference(self, key: str) -> bool:
-        def _op(conn: sqlite3.Connection) -> bool:
-            cur = conn.execute(
-                "DELETE FROM agent_user_preferences WHERE preference_key = ?;",
-                (key,),
-            )
-            return (cur.rowcount or 0) > 0
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)

@@ -12,6 +12,7 @@ import { activeJobContext } from "./context";
 import { jobContext, postingId, type Posting } from "./model";
 
 export type EmptyState = { title: string; message: string; action?: { label: string; run: () => void } };
+export type ActiveFilterChip = { id: string; label: string; onRemove: () => void };
 
 type Props = {
   kind: Posting["kind"];
@@ -19,6 +20,8 @@ type Props = {
   active: boolean;
   heading: ReactNode;
   search: ReactNode;
+  activeFilters?: ActiveFilterChip[];
+  sortControl?: ReactNode;
   title: string;
   tally: string;
   onReset?: () => void;
@@ -139,6 +142,10 @@ export function JobBoard(props: Props) {
     emit("job:send-to", { target, job: jobContext(posting) });
   }
 
+  const handleCardOpen = useCallback((id: string) => {
+    void open(id);
+  }, [open]);
+
   const isOpen = selectedId !== null;
   const waterloo = kind === "waterlooworks";
   return (
@@ -150,19 +157,34 @@ export function JobBoard(props: Props) {
         <div ref={scrollRoot} id={waterloo ? "ww-jobs-scroll-content" : undefined} className="results-scroll-content"
           onScroll={(event) => setShowTop(event.currentTarget.scrollTop >= 500)}>
           {props.search}
+          {props.activeFilters && props.activeFilters.length > 0 && (
+            <div className="active-filter-chips" role="list" aria-label="Active filters">
+              {props.activeFilters.map((chip) => (
+                <span key={chip.id} className="active-filter-chip" role="listitem">
+                  <span>{chip.label}</span>
+                  <button type="button" className="active-filter-chip-remove" aria-label={`Remove ${chip.label} filter`} onClick={chip.onRemove}>
+                    <Icon name="close" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="results-toolbar">
-            <div>
+            <div className="results-toolbar-main">
               <h2 id={`${prefix}results-title`}>{props.title}</h2>
               <span id={waterloo ? "ww-jobs-total" : "result-status"} className="result-tally" role="status">{props.tally}</span>
+            </div>
+            <div className="results-toolbar-actions">
               <GlassButton id={`${prefix}reset-job-search`} className="discovery-reset" size="sm" variant="clear" type="button"
                 hidden={!props.onReset} onClick={props.onReset}>Clear search</GlassButton>
+              {props.sortControl}
             </div>
           </div>
           <div id={`${prefix}job-list`} className="job-list">
             {postings.map((posting) => {
               const id = postingId(posting);
               return <JobCard key={id} posting={posting} selected={id === selectedId} paneId={paneId} bookmark={props.bookmark(id)}
-                onOpen={() => void open(id)} />;
+                onOpen={handleCardOpen} />;
             })}
           </div>
           <div id={`${prefix}empty-state`} className="empty-state" hidden={!props.empty}>

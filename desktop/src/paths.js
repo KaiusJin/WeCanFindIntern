@@ -13,7 +13,6 @@ function desktopPaths(app) {
     resources,
     data,
     userDatabase: path.join(data, "user.sqlite3"),
-    catalogDatabase: path.join(data, "catalog.sqlite3"),
     runtime: path.join(userData, "runtime"),
     logs: path.join(userData, "logs"),
     backups: path.join(userData, "backups"),

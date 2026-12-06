@@ -1,1 +1,1 @@
-"""Public Job Catalog bounded context (browse, feed sync, hybrid recommendation)."""
+"""Public Job Catalog bounded context (browse and feed sync)."""

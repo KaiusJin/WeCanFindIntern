@@ -571,7 +571,6 @@ class AgentOrchestrator:
             context=context,
             awaiting_approval=awaiting_approval,
             working_context=working_context,
-            streaming=True,
         )
         chunks: list[str] = []
         try:

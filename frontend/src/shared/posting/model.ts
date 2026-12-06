@@ -33,6 +33,7 @@ export type WaterlooWorksJob = {
   opportunity_type?: string | null;
   job_category?: string | null;
   application_status?: string | null;
+  application_openings?: string | null;
   application_url?: string | null;
   source_url?: string | null;
   skill_tags?: string[] | null;
@@ -167,6 +168,7 @@ export function detailFields(posting: Posting) {
   ];
   if (posting.kind === "waterlooworks") {
     facts.push({ label: "Application deadline", value: fields.deadline }, { label: "Source board", value: fields.board });
+    if (posting.job.application_openings) facts.push({ label: "Openings", value: posting.job.application_openings });
     if (posting.job.application_status) facts.push({ label: "Application status", value: posting.job.application_status });
   } else {
     facts.push({ label: "Recruiting term", value: fields.term }, { label: "Listed on", value: sourceNames(posting.job.sources) });

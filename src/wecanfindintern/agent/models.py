@@ -211,11 +211,6 @@ class RemoveTrackerArgs(BaseModel):
     job_references: list[JobReference] = Field(default_factory=list, max_length=25)
 
 
-# Kept as an import-compatible name for callers that used the old Interested-only
-# tool contract. The Agent catalog exposes RemoveTrackerArgs instead.
-RemoveInterestedArgs = RemoveTrackerArgs
-
-
 class ProposeProfileUpdateArgs(BaseModel):
     request: str = Field(..., min_length=1, max_length=2000)
 

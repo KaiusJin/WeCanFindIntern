@@ -140,4 +140,3 @@ export function createAssistantController(options: Options) {
     },
   };
 }
-export type AssistantController = ReturnType<typeof createAssistantController>;

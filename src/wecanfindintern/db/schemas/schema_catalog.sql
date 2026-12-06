@@ -175,51 +175,58 @@ CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts USING fts5(
     company_name,
     location_text,
     skill_tags_text,
+    description,
     content='jobs',
     content_rowid='id',
-    tokenize="unicode61 tokenchars '+#.'"
+    tokenize="porter unicode61 tokenchars '+#.'"
 );
 
+CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts_vocab USING fts5vocab(jobs_fts, row);
+
 CREATE TRIGGER IF NOT EXISTS trg_jobs_fts_ai AFTER INSERT ON jobs BEGIN
-    INSERT INTO jobs_fts(rowid, title, company_name, location_text, skill_tags_text)
+    INSERT INTO jobs_fts(rowid, title, company_name, location_text, skill_tags_text, description)
     VALUES (
         new.id,
         COALESCE(new.title, ''),
         COALESCE(new.company_name, ''),
         COALESCE(new.location_text, ''),
-        COALESCE(new.skill_tags_text, '')
+        COALESCE(new.skill_tags_text, ''),
+        COALESCE(new.description, '')
     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_jobs_fts_ad AFTER DELETE ON jobs BEGIN
-    INSERT INTO jobs_fts(jobs_fts, rowid, title, company_name, location_text, skill_tags_text)
+    INSERT INTO jobs_fts(jobs_fts, rowid, title, company_name, location_text, skill_tags_text, description)
     VALUES (
         'delete',
         old.id,
         COALESCE(old.title, ''),
         COALESCE(old.company_name, ''),
         COALESCE(old.location_text, ''),
-        COALESCE(old.skill_tags_text, '')
+        COALESCE(old.skill_tags_text, ''),
+        COALESCE(old.description, '')
     );
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_jobs_fts_au AFTER UPDATE OF title, company_name, location_text, skill_tags_text ON jobs BEGIN
-    INSERT INTO jobs_fts(jobs_fts, rowid, title, company_name, location_text, skill_tags_text)
+CREATE TRIGGER IF NOT EXISTS trg_jobs_fts_au AFTER UPDATE OF title, company_name, location_text, skill_tags_text, description ON jobs BEGIN
+    INSERT INTO jobs_fts(jobs_fts, rowid, title, company_name, location_text, skill_tags_text, description)
     VALUES (
         'delete',
         old.id,
         COALESCE(old.title, ''),
         COALESCE(old.company_name, ''),
         COALESCE(old.location_text, ''),
-        COALESCE(old.skill_tags_text, '')
+        COALESCE(old.skill_tags_text, ''),
+        COALESCE(old.description, '')
     );
-    INSERT INTO jobs_fts(rowid, title, company_name, location_text, skill_tags_text)
+    INSERT INTO jobs_fts(rowid, title, company_name, location_text, skill_tags_text, description)
     VALUES (
         new.id,
         COALESCE(new.title, ''),
         COALESCE(new.company_name, ''),
         COALESCE(new.location_text, ''),
-        COALESCE(new.skill_tags_text, '')
+        COALESCE(new.skill_tags_text, ''),
+        COALESCE(new.description, '')
     );
 END;
 

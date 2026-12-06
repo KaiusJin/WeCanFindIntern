@@ -15,7 +15,6 @@
   border-radius: 24px;
   background: var(--surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent);
-  transition: transform 0.22s ease;
 }
 
 #tab-tracker .applications-detail-pane.open { display: flex; }
@@ -23,8 +22,6 @@
 .applications-detail-pane :is(.field-group, .tracker-link-row, .career-input) { min-width: 0; }
 
 .applications-detail-pane .tracker-link-field { grid-column: 1 / -1; }
-
-.tracker-detail-drawer .field-label { text-transform: none; letter-spacing: normal; }
 
 #tab-tracker .tracker-jd-copy { color: var(--ink); font-size: 13.5px; line-height: 1.65; overflow-wrap: anywhere; }
 
@@ -115,13 +112,13 @@
   letter-spacing: 0; text-transform: none;
 }
 
-:is(.record-body,.record-form-body) :is(.career-input,.career-select,.career-textarea) {
+:is(.record-body,.record-form-body) :is(.career-input,.career-textarea) {
   width: 100%; min-width: 0; margin: 0; border: 1px solid var(--line);
-  border-radius: 12px; color: var(--ink); background: var(--surface);
+  border-radius: 12px; color: var(--ink);
   font: inherit; font-size: 13px;
 }
 
-:is(.record-body,.record-form-body) :is(.career-input,.career-select) { height: 36px; min-height: 36px; padding: 4px 10px; }
+:is(.record-body,.record-form-body) .career-input { height: 36px; min-height: 36px; padding: 4px 10px; background: var(--surface); }
 
 :is(.record-body,.record-form-body) .career-textarea { padding: 9px 11px; min-height: 88px; resize: vertical; }
 
@@ -220,8 +217,6 @@
   .record-footer { padding-inline: 16px; }
 
   .record-field-grid { gap: 12px; }
-
-  .record-progress { padding: 12px; margin-bottom: 15px; }
 }
 
 @media (max-height: 760px) {

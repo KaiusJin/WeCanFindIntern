@@ -35,21 +35,23 @@ export function MultiFilter({ id, label, placeholder, inline = false, options, s
           <Icon name="chevron-down" />
         </GlassButton>
       )}
-      <div id={`${id}-options`} className={inline ? "facet-options" : "multi-filter-menu"} hidden={!inline && !open}>
-        <div className="multi-filter-options">
-          {options.length ? options.map((option, index) => {
-            const display = getLabel(option.value);
-            return (
-              <label key={option.value} className="multi-filter-option" htmlFor={`${id}-option-${index}`}>
-                <input id={`${id}-option-${index}`} type="checkbox" value={option.value} checked={chosen.has(option.value)}
-                  onChange={(event) => onChange(event.currentTarget.checked ? [...selected, option.value] : selected.filter((value) => value !== option.value))} />
-                <span>{display}</span>
-                <small>{option.count == null ? "" : Number(option.count).toLocaleString()}</small>
-              </label>
-            );
-          }) : <p className="multi-filter-empty">No options available</p>}
+      {(inline || open) && (
+        <div id={`${id}-options`} className={inline ? "facet-options" : "multi-filter-menu"}>
+          <div className="multi-filter-options">
+            {options.length ? options.map((option, index) => {
+              const display = getLabel(option.value);
+              return (
+                <label key={option.value} className="multi-filter-option" htmlFor={`${id}-option-${index}`}>
+                  <input id={`${id}-option-${index}`} type="checkbox" value={option.value} checked={chosen.has(option.value)}
+                    onChange={(event) => onChange(event.currentTarget.checked ? [...selected, option.value] : selected.filter((value) => value !== option.value))} />
+                  <span>{display}</span>
+                  <small>{option.count == null ? "" : Number(option.count).toLocaleString()}</small>
+                </label>
+              );
+            }) : <p className="multi-filter-empty">No options available</p>}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

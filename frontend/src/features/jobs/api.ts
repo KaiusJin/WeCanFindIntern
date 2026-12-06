@@ -15,7 +15,13 @@ export function searchJobs(params: URLSearchParams, signal: AbortSignal): Promis
   return getJson(`/api/v1/jobs?${params}`, { signal, failure: "Search failed" });
 }
 
-export const loadFacets = () => getJson<Facets>("/api/v1/jobs/facets");
+export function loadFacets(location?: { country?: string[]; region?: string[] }): Promise<Facets> {
+  const params = new URLSearchParams();
+  location?.country?.forEach((value) => params.append("country", value));
+  location?.region?.forEach((value) => params.append("region", value));
+  const query = params.toString();
+  return getJson<Facets>(query ? `/api/v1/jobs/facets?${query}` : "/api/v1/jobs/facets");
+}
 
 export const loadJob = (id: string, signal: AbortSignal) =>
   getJson<PublicJob>(`/api/v1/jobs/${encodeURIComponent(id)}`, { signal, failure: "Could not load job details" });

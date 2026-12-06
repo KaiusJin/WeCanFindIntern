@@ -29,8 +29,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -57,7 +55,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: |
+            desktop/package-lock.json
+            frontend/package-lock.json
 
       - name: Verify release tag matches the app version
         if: startsWith(github.ref, 'refs/tags/')
@@ -83,9 +83,10 @@ jobs:
         with:
           path: desktop/resources/backend/${{ matrix.target }}
           key: >-
-            backend-runtime-v1-${{ matrix.target }}-${{
-            hashFiles('src/**/*.py', 'scripts/**/*.py', 'desktop/build/*.py',
-            'desktop/build/backend.spec', 'requirements*.txt', 'pyproject.toml') }}
+            backend-runtime-v2-${{ matrix.target }}-${{
+            hashFiles('src/**/*.py', 'src/wecanfindintern/db/schemas/*.sql',
+            'desktop/build/*.py', 'desktop/build/backend.spec',
+            'requirements*.txt', 'pyproject.toml') }}
 
       - name: Install Python dependencies
         if: steps.backend-runtime.outputs.cache-hit != 'true'

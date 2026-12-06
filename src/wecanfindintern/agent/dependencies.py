@@ -15,7 +15,7 @@ from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.llm.providers import SUPPORTED_LLM_PROVIDERS
 from wecanfindintern.profile.repository import ProfileRepository
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig, EmbeddingGateway
+from wecanfindintern.recommendations.embeddings import EmbeddingConfig
 from wecanfindintern.recommendations.repository import RecommendationRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 
@@ -56,18 +56,7 @@ def activate_embedding_config(
     indexer = getattr(request.app.state, "recommendation_indexer", None)
     if indexer is None:
         return False
-    updater = getattr(indexer, "update_embedding_config", None)
-    if callable(updater):
-        return bool(updater(config))
-    # Compatibility fallback for lightweight test doubles without update_embedding_config.
-    current = indexer.embedder.config if indexer.embedder is not None else None
-    if current == config:
-        return False
-    indexer.embedder = EmbeddingGateway(config) if config is not None else None
-    wake = getattr(request.app.state, "recommendation_index_wake", None)
-    if wake is not None:
-        wake.set()
-    return True
+    return bool(indexer.update_embedding_config(config))
 
 
 def build_agent_deps(

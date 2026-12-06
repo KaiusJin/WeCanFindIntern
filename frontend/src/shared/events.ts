@@ -24,10 +24,6 @@ export interface AppEvents {
   "job:send-to": { target: CareerTarget; job: JobContext };
   /** The saved profile changed. */
   "profile:changed": void;
-  /** AI settings changed. */
-  "settings:changed": void;
-  /** Public jobs were refreshed by the background sync. */
-  "jobs:synced": void;
 }
 
 type Listener<K extends keyof AppEvents> = (payload: AppEvents[K]) => void;

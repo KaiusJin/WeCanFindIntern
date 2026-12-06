@@ -6,11 +6,9 @@ import { loadSettings } from "./features/settings";
 import { desktopBridge } from "./shared/lib/desktop";
 import { confirmDecision, showToast } from "./shared/ui/feedback";
 
-// Rest glass at its cheapest when the system asks for less transparency.
-const lessTransparency = matchMedia("(prefers-reduced-transparency: reduce)");
-const syncGlassQuality = () => setGlassQuality(lessTransparency.matches ? "low" : "auto");
-syncGlassQuality();
-lessTransparency.addEventListener("change", syncGlassQuality);
+// Keep resting glass at blur + rim only; inner scroll containers do not trigger window-scroll
+// refraction throttling, so full SVG feDisplacementMap refraction drops frames on Electron.
+setGlassQuality("low");
 
 const desktop = desktopBridge();
 desktop?.onOperationError?.((title, message) => showToast(message, { title, variant: "error" }));

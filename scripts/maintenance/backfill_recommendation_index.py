@@ -14,10 +14,8 @@ from wecanfindintern.recommendations.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
-from wecanfindintern.recommendations.indexer import (
-    RecommendationIndexer,
-    load_waterloo_jobs_from_sqlite,
-)
+from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
 
 
 async def run(*, limit: int | None, lexical_only: bool) -> None:
@@ -33,14 +31,14 @@ async def run(*, limit: int | None, lexical_only: bool) -> None:
         # Keep document refresh independent from embedding calls. Passing an
         # embedder into the document pass makes every changed job issue its own
         # HTTP request; the second pass can send bounded batches instead.
-        document_indexer = RecommendationIndexer(database.pool)
+        document_indexer = RecommendationIndexer(database.catalog)
         public_report = await document_indexer.index_public_jobs(limit=limit)
-        waterloo_items = await asyncio.to_thread(load_waterloo_jobs_from_sqlite, limit)
+        waterloo_items = await asyncio.to_thread(load_waterloo_jobs_readonly, limit)
         waterloo_report = await document_indexer.index_waterloo_jobs(waterloo_items)
         embedding_report = None
         if config is not None:
             embedding_indexer = RecommendationIndexer(
-                database.pool,
+                database.catalog,
                 embedder=EmbeddingGateway(config),
             )
             embedding_report = await embedding_indexer.embed_missing_primary_chunks(

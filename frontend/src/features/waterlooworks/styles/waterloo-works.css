@@ -35,10 +35,6 @@
   overflow: hidden;
 }
 
-#ww-job-filters-sheet .career-input {
-  min-height: 42px;
-}
-
 .ww-sync-dialog {
   max-width: 620px;
 }
@@ -62,11 +58,6 @@
   display: flex;
   gap: 10px;
   justify-content: space-between;
-}
-
-.ww-sync-choice-heading input {
-  flex: 0 0 auto;
-  margin-top: 3px;
 }
 
 .ww-sync-choice-heading span,

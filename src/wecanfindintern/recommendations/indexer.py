@@ -7,7 +7,6 @@ import hashlib
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from wecanfindintern.db.helpers import dumps_json, loads_json, utc_now_iso
@@ -23,17 +22,8 @@ from wecanfindintern.recommendations.vector_cache import (
     encode_vector_blob,
     vector_matrix_cache,
 )
-from wecanfindintern.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
 
 DOCUMENT_BATCH_SIZE = 50
-
-
-def load_waterloo_jobs_from_sqlite(
-    limit: int | None = None, *, path: Path | None = None
-) -> list[dict[str, Any]]:
-    """Read WaterlooWorks jobs from the local collection sqlite (read-only)."""
-
-    return load_waterloo_jobs_readonly(limit=limit, path=path)
 
 
 @dataclass(slots=True)

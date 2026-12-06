@@ -1,4 +1,4 @@
-"""API routes for Mock Interview Coach: practice sessions, TTS, and analysis."""
+"""API routes for Mock Interview Coach: practice sessions and analysis."""
 
 from __future__ import annotations
 
@@ -6,11 +6,10 @@ import asyncio
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from wecanfindintern.interview.models import (
     InterviewAnalyzeResponse,
-    InterviewQuestionsResponse,
     InterviewSessionCreateRequest,
     InterviewSessionDetail,
     InterviewSessionSummary,
@@ -18,10 +17,8 @@ from wecanfindintern.interview.models import (
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.interview.service import (
     analyze_interview_performance,
-    generate_interview_questions,
     stream_interview_questions,
 )
-from wecanfindintern.interview.tts import TTSError, generate_tts_audio
 from wecanfindintern.platform.sse import async_event_sse
 
 interview_router = APIRouter(prefix="/api/v1/interview", tags=["Mock Interview Coach"])
@@ -29,38 +26,6 @@ interview_router = APIRouter(prefix="/api/v1/interview", tags=["Mock Interview C
 
 def _repo(request: Request) -> InterviewRepository:
     return InterviewRepository(request.app.state.database.user)
-
-
-@interview_router.post("/sessions", status_code=201)
-async def create_interview_session(payload: InterviewSessionCreateRequest, request: Request):
-    """Generate a question set and persist it as a practice session."""
-    questions_response = await asyncio.to_thread(
-        generate_interview_questions,
-        job_description=payload.job_description,
-        resume_text=payload.resume_text,
-        provider=payload.provider,
-        model_name=payload.model_name,
-        api_key=payload.api_key,
-        api_base=payload.api_base,
-    )
-    if not questions_response.ok:
-        status_code = 422 if "required" in (questions_response.error or "") else 502
-        raise HTTPException(status_code=status_code, detail=questions_response.error)
-    session = await _repo(request).create_session(
-        job_description=payload.job_description,
-        provider=payload.provider,
-        model_name=payload.model_name or "",
-        questions=[
-            question.model_dump(mode="json")
-            for question in questions_response.questions
-        ],
-    )
-    return {
-        "ok": True,
-        "session_id": str(session["id"]),
-        "questions": questions_response.questions,
-        "usage": questions_response.usage,
-    }
 
 
 @interview_router.get("/sessions", response_model=list[InterviewSessionSummary])
@@ -138,31 +103,6 @@ async def create_interview_session_stream(
     )
 
 
-@interview_router.post("/questions", response_model=InterviewQuestionsResponse)
-def get_questions(payload: InterviewSessionCreateRequest):
-    """Generate 7 tailored technical interview questions without a session."""
-    return generate_interview_questions(
-        job_description=payload.job_description,
-        resume_text=payload.resume_text,
-        provider=payload.provider,
-        model_name=payload.model_name,
-        api_key=payload.api_key,
-        api_base=payload.api_base,
-    )
-
-
-@interview_router.post("/tts")
-def stream_tts(text: str = Form(...)):
-    """Generate question audio with the configured TTS backend."""
-    try:
-        audio = generate_tts_audio(text)
-    except TTSError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    if not audio.data:
-        raise HTTPException(status_code=400, detail="Empty text or failed TTS generation.")
-    return Response(content=audio.data, media_type=audio.media_type)
-
-
 @interview_router.post("/analyze", response_model=InterviewAnalyzeResponse)
 async def analyze_answer(
     request: Request,
@@ -177,7 +117,6 @@ async def analyze_answer(
     session_id: Annotated[UUID | None, Form()] = None,
     question_index: Annotated[int | None, Form()] = None,
     evaluation_criteria: Annotated[str, Form()] = "",
-    question_criteria: Annotated[str, Form()] = "",
 ):
     """Analyze a mock interview answer; persists the report when a practice
     session and question index are supplied."""
@@ -212,7 +151,7 @@ async def analyze_answer(
         answer_text=answer_text,
         audio_bytes=audio_bytes,
         audio_mime=audio_mime,
-        evaluation_criteria=evaluation_criteria or question_criteria,
+        evaluation_criteria=evaluation_criteria,
         provider=provider,
         model_name=model_name,
         api_key=api_key,

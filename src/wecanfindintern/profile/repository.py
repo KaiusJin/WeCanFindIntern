@@ -262,34 +262,6 @@ class ProfileRepository:
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def list_resumes(self) -> list[ResumeDocumentSummary]:
-        def _read(conn: sqlite3.Connection) -> list[ResumeDocumentSummary]:
-            profile = conn.execute(
-                "SELECT id FROM user_profiles WHERE profile_key = 'default';"
-            ).fetchone()
-            if profile is None:
-                return []
-            rows = conn.execute(
-                """SELECT public_id AS id, filename, source_type, media_type, size_bytes,
-                          sha256, parser_version, status, created_at, confirmed_at
-                FROM resume_documents
-                WHERE profile_id = ?
-                ORDER BY created_at DESC;""",
-                (profile["id"],),
-            ).fetchall()
-            return [
-                ResumeDocumentSummary.model_validate(
-                    {
-                        **row,
-                        "created_at": parse_dt(row["created_at"]),
-                        "confirmed_at": parse_dt(row["confirmed_at"]),
-                    }
-                )
-                for row in rows
-            ]
-
-        return await self.store.read(_read)
-
     async def update_import_draft(
         self, import_id: UUID, payload: ProfilePayload
     ) -> ProfilePayload | None:
@@ -332,15 +304,5 @@ class ProfileRepository:
             )
             row = self._ensure_profile_row(conn)
             return self._build_profile(conn, row)
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def delete_resume(self, resume_id: UUID) -> bool:
-        def _op(conn: sqlite3.Connection) -> bool:
-            row = conn.execute(
-                "DELETE FROM resume_documents WHERE public_id = ? RETURNING id;",
-                (str(resume_id),),
-            ).fetchone()
-            return row is not None
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)

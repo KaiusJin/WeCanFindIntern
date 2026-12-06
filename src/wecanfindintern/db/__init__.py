@@ -1,4 +1,4 @@
-"""PostgreSQL access layer."""
+"""Dual-SQLite database access layer."""
 
 from .pool import Database
 

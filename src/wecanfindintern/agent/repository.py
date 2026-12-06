@@ -90,17 +90,6 @@ class AgentRepository:
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def list_sessions(self, *, limit: int = 20) -> list[AgentSession]:
-        def _read(conn: sqlite3.Connection) -> list[AgentSession]:
-            rows = conn.execute(
-                """SELECT public_id AS id, title, created_at, updated_at
-                FROM agent_sessions ORDER BY updated_at DESC, id DESC LIMIT ?;""",
-                (limit,),
-            ).fetchall()
-            return [_session_from_row(row) for row in rows]
-
-        return await self.store.read(_read)
-
     async def list_sessions_with_meta(self, *, limit: int = 30) -> list[dict[str, Any]]:
         def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             rows = conn.execute(

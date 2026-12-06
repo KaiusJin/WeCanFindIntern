@@ -4,7 +4,6 @@
   const system = matchMedia("(prefers-color-scheme: dark)");
   const modes = ["system", "light", "dark"];
   const desktop = window.weCanFindInternDesktop;
-  if (desktop?.windowStyle?.nativeBackdrop) document.documentElement.classList.add("native-backdrop");
   const titleBar = desktop?.windowStyle?.titleBar;
   if (titleBar === "inset" || titleBar === "overlay") document.documentElement.classList.add(titleBar + "-titlebar");
   let mode = desktop?.windowStyle?.theme || "system";

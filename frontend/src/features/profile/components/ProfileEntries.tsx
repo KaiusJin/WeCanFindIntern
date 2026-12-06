@@ -29,7 +29,7 @@ function EntryField({ name, label, type, value, error, onChange, onCommit }: Fie
       </div>
     );
   }
-  if (type === "textarea" || type === "lines") {
+  if (type === "textarea") {
     return (
       <label className="profile-native-field profile-item-wide">
         <span>{label}</span>

@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from wecanfindintern.domain.classification import OpportunityType
 from wecanfindintern.domain.location import clean_location_display
@@ -47,6 +47,7 @@ def _to_api_job(item: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/jobs", response_model=WaterlooWorksJobPage)
 async def list_jobs(
+    request: Request,
     service: ServiceDep,
     board: BoardFilter = None,
     query: str | None = Query(default=None, max_length=200),
@@ -60,10 +61,24 @@ async def list_jobs(
     work_mode: WorkModeFilter = None,
     opportunity_type: OpportunityTypeFilter = None,
     posted_after: date | None = None,
+    sort: Literal["newest", "relevance", "deadline_asc", "salary_desc"] = Query(default="newest"),
+    semantic: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None, max_length=256),
 ) -> WaterlooWorksJobPage:
     try:
+        semantic_ranks: dict[str, float] | None = None
+        if semantic and query and query.strip():
+            semantic_service = getattr(request.app.state, "semantic_search", None)
+            if semantic_service is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Semantic search is not available in this runtime.",
+                )
+            try:
+                semantic_ranks = await semantic_service.search(query, source="waterloo_work")
+            except RuntimeError as error:
+                raise HTTPException(status_code=503, detail=str(error)) from error
         payload = await service.list_jobs(
             boards=board,
             query=query,
@@ -79,6 +94,8 @@ async def list_jobs(
                 [value.value for value in opportunity_type] if opportunity_type else None
             ),
             posted_after=posted_after.isoformat() if posted_after else None,
+            sort=sort,
+            semantic_ranks=semantic_ranks,
             limit=limit,
             cursor=cursor,
             include_description=False,

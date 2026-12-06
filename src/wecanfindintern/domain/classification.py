@@ -70,7 +70,7 @@ def classify_job(
 
     opportunity = classify_opportunity(title_text, combined, employment)
     schedules = classify_schedules(title_text, combined, employment)
-    category = classify_category(title_text, combined)
+    category = classify_category(title_text)
     # Role specialization is title-derived. Technologies merely mentioned in a JD
     # belong in skill_tags and must not silently redefine the role itself.
     subcategories = matching_labels(title_text, SUBCATEGORY_RULES)
@@ -142,7 +142,7 @@ def classify_schedules(title: str, combined: str, employment: set[str]) -> list[
     return schedules or [ScheduleType.UNKNOWN]
 
 
-def classify_category(title: str, combined: str) -> JobCategory:
+def classify_category(title: str) -> JobCategory:
     for category, patterns in CATEGORY_RULES:
         if contains_any(title, patterns):
             return category

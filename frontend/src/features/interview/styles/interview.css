@@ -120,7 +120,7 @@
   margin-top: 24px;
 }
 
-.career-workspace :is(h2, #interview-setup > summary) {
+.career-workspace h2 {
   font-size: 18px;
   font-weight: 650;
   line-height: 1.35;
@@ -131,10 +131,7 @@
 
 #interview-setup { position: relative; }
 
-#interview-setup > summary,
 .cl-additional-section > summary { cursor: pointer; }
-
-#interview-setup[open] > summary { margin: 0 62px 20px 0; }
 
 .interview-stepper { gap: 6px; overflow: visible; flex-wrap: wrap; }
 
@@ -147,7 +144,7 @@
   background: var(--surface-2);
 }
 
-.interview-stepper .step-badge.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.interview-stepper .step-badge.active { border-color: var(--accent); }
 
 .interview-stepper .step-badge.done { border-color: var(--line); color: var(--accent); }
 
@@ -158,18 +155,6 @@
 .question-prompt-box h3 { font: 600 clamp(18px, 1.8vw, 24px)/1.4 var(--font-sans); letter-spacing: -.025em; }
 
 .answer-actions, .answer-block-head, .recording-inline { flex-wrap: wrap; }
-
-#tab-interview .career-workspace:has(#interview-active-card:not([hidden])) {
-  display: block;
-  overflow-y: auto;
-}
-
-#tab-interview .career-workspace:has(#interview-active-card:not([hidden])) > * {
-  max-width: 820px;
-  max-height: none;
-  margin: 0 auto 14px;
-  overflow: visible;
-}
 
 @media (max-width: 640px) {
   :is(.letter-heading, .practice-heading),
@@ -209,8 +194,6 @@
 .studio-session:has(#interview-empty[hidden]) { display: block; max-width: 765px; margin-inline: auto; }
 
 .studio-desk { min-width: 0; }
-
-#interview-setup.studio-setup[open] > summary { margin: 0 0 16px; }
 
 .practice-start-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
 

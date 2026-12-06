@@ -32,7 +32,9 @@
 
 /* Table */
 .applications-list-pane .tracker-table-wrap {
-  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -82,7 +84,7 @@
 #tab-tracker :is(.tracker-row-check,#tracker-select-page) { accent-color: var(--accent); cursor: pointer; }
 
 /* Rows */
-.tracker-row { cursor: pointer; transition: background 0.12s; }
+.tracker-row { cursor: pointer; content-visibility: auto; contain-intrinsic-size: 0 58px; transition: background 0.12s; }
 
 #tab-tracker .tracker-row:hover { background: var(--surface-2); }
 
@@ -111,7 +113,6 @@
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
-  text-overflow: ellipsis;
 }
 
 #tab-tracker .tracker-role-cell strong {
@@ -132,7 +133,6 @@
   min-height: 28px;
   border: 1px solid color-mix(in srgb,var(--line) 75%,transparent);
   border-radius: 10px;
-  background-color: color-mix(in srgb, var(--surface) 82%,transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb,var(--glass-edge) 60%,transparent);
   color: var(--ink);
 }
@@ -152,6 +152,7 @@
   min-width: 0;
   max-width: 125px;
   padding: 3px 6px;
+  background-color: color-mix(in srgb, var(--surface) 82%,transparent);
   font-size: 11px;
 }
 
@@ -184,11 +185,15 @@
 /* Pagination and empty state */
 .tracker-pagination {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 3px 0;
+  margin-top: auto;
+  padding: 11px 4px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
   color: var(--muted);
   font-size: 11px;
 }
@@ -201,9 +206,21 @@
 
 .tracker-view-status { color: var(--muted); font-size: 11px; margin: 0 0 9px; }
 
-#tracker-empty { padding: 32px 14px; }
+#tracker-empty:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 16px;
+}
 
-.tracker-empty-icon { color: var(--muted); }
+#tracker-empty h3 { margin: 10px 0 4px; }
+
+#tracker-empty p { margin: 0; }
+
+.tracker-empty-icon { display: block; color: var(--muted); }
 
 @container application-list (max-width: 700px) {
   #tab-tracker .tracker-table, #tab-tracker .tracker-table :is(thead, tbody) { display: block; }
