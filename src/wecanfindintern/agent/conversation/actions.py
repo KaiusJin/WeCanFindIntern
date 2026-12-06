@@ -212,6 +212,23 @@ async def _get_profile(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
 # Registry
 # ---------------------------------------------------------------------------
 
+class UpdateWikiArgs(BaseModel):
+    mode: str = Field(default="incremental")
+    user_text: str = Field(default="")
+
+
+async def _update_wiki(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
+    mode = "full" if args.get("mode") == "full" else "incremental"
+    user_text = str(args.get("user_text") or inp.user_message)
+    outcome = await inp.driver.start(
+        inp.ctx,
+        "wiki_build",
+        {"mode": mode, "user_text": user_text},
+        inp.sink,
+    )
+    return ActionOutcome(summary=f"wiki_build ({mode}): {outcome.status}", workflow=outcome)
+
+
 _BASE_ACTIONS: list[ActionSpec] = [
     ActionSpec(
         "search_jobs",
@@ -280,6 +297,13 @@ _BASE_ACTIONS: list[ActionSpec] = [
         _interview_questions,
     ),
     ActionSpec("get_profile", "Read the user's resume Profile.", None, _get_profile),
+    ActionSpec(
+        "update_wiki",
+        "Update the user's personal Knowledge Wiki from their self-description, background, "
+        "projects, skills, or goals (incremental or full rebuild).",
+        UpdateWikiArgs,
+        _update_wiki,
+    ),
 ]
 
 _EXTRA_ACTIONS: list[ActionSpec] = []

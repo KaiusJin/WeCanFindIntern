@@ -7,6 +7,7 @@ import { AssistantPage } from "../features/assistant";
 import { CoverLetterPage } from "../features/cover-letter";
 import { InterviewPage } from "../features/interview";
 import { OpportunityMapPage, PublicJobsPage } from "../features/jobs";
+import { KnowledgePage } from "../features/knowledge";
 import { WaterlooWorksPage } from "../features/waterlooworks";
 import { ProfilePage } from "../features/profile";
 import { JobMatchPage, ResumeScorePage } from "../features/resume";
@@ -24,6 +25,7 @@ export const tabPages: TabPage[] = [
   { tab: "tab-cover-letter", Page: CoverLetterPage },
   { tab: "tab-interview", className: "practice-room", Page: InterviewPage },
   { tab: "tab-tracker", Page: ApplicationsPage },
+  { tab: "tab-knowledge", Page: KnowledgePage },
   { tab: "tab-profile", Page: ProfilePage },
   { tab: "tab-settings", Page: SettingsPage },
 ];

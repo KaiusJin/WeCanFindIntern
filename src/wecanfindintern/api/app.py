@@ -32,6 +32,8 @@ from wecanfindintern.db.pool import Database
 from wecanfindintern.feedback.api import feedback_router
 from wecanfindintern.feedback.public import FeedbackFacade
 from wecanfindintern.interview.api import interview_router
+from wecanfindintern.knowledge.api import knowledge_router
+from wecanfindintern.knowledge.public import KnowledgeFacade
 from wecanfindintern.llm import cache as llm_cache
 from wecanfindintern.llm.api import llm_router
 from wecanfindintern.llm.embeddings import (
@@ -139,7 +141,12 @@ def create_app(
 
         app.state.database = database
         app.state.public_job_lookup = CatalogFacade(database.catalog)
-        app.state.agent_memory = AgentMemoryManager(AgentMemoryStore(database.user))
+        knowledge = KnowledgeFacade(database.user)
+        app.state.knowledge = knowledge
+        app.state.agent_memory = AgentMemoryManager(
+            AgentMemoryStore(database.user),
+            knowledge_sink=knowledge.extract_pending_from_messages,
+        )
         os.environ.setdefault("LANGSMITH_TRACING", "false")
         agent_repo = AgentRepository(database.user)
         await agent_repo.fail_running_turns("Interrupted by an app restart.")
@@ -162,6 +169,7 @@ def create_app(
         app.state.feedback = feedback
         app.state.agent_services = {
             "feedback": feedback,
+            "knowledge": knowledge,
             "preferences": feedback.legacy_preferences_dict,
         }
         event_bus.subscribe("tracker.application_created", feedback.handle_tracker_event)
@@ -288,6 +296,7 @@ def create_app(
     app.include_router(waterlooworks_router)
     app.include_router(agent_router)
     app.include_router(feedback_router)
+    app.include_router(knowledge_router)
     app.include_router(llm_router)
 
     @app.get("/health")

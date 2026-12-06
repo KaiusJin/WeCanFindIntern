@@ -31,7 +31,7 @@ from wecanfindintern.agent.runtime.llm import structured
 logger = logging.getLogger(__name__)
 
 MAX_ROUNDS = 3
-WORKFLOW_ACTIONS = frozenset({"remove_from_tracker", "update_profile"})
+WORKFLOW_ACTIONS = frozenset({"remove_from_tracker", "update_profile", "update_wiki"})
 
 
 async def _memory_text(ctx: RunContext) -> str:

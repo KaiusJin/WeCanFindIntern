@@ -68,6 +68,12 @@ def clean_tables(database):
 
     def _clean_user(conn):
         for table in (
+            "knowledge_chunks",
+            "knowledge_page_versions",
+            "knowledge_pages",
+            "knowledge_skills",
+            "knowledge_claims",
+            "knowledge_meta",
             "interaction_events",
             "recommendation_requests",
             "career_preferences",

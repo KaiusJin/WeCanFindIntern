@@ -335,6 +335,81 @@ CREATE TABLE IF NOT EXISTS feedback_models (
     embedding_version TEXT NOT NULL DEFAULT ''
 );
 
+-- Knowledge Wiki (Agent v2 §3)
+CREATE TABLE IF NOT EXISTS knowledge_claims (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (
+        kind IN (
+            'identity', 'education', 'experience', 'project', 'skill',
+            'achievement', 'interest', 'goal', 'constraint', 'work_style'
+        )
+    ),
+    subject_key TEXT NOT NULL,
+    statement TEXT NOT NULL,
+    attributes TEXT NOT NULL DEFAULT '{}',
+    evidence TEXT NOT NULL DEFAULT '',
+    source_type TEXT NOT NULL CHECK (
+        source_type IN (
+            'profile', 'resume', 'user_statement', 'interview',
+            'plan_task', 'user_edit', 'inference'
+        )
+    ),
+    source_ref TEXT,
+    confidence REAL NOT NULL DEFAULT 0.8,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (
+        status IN ('active', 'pending', 'superseded', 'rejected')
+    ),
+    superseded_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_pages (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body_md TEXT NOT NULL DEFAULT '',
+    claim_ids TEXT NOT NULL DEFAULT '[]',
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_page_versions (
+    page_id TEXT NOT NULL REFERENCES knowledge_pages(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    body_md TEXT NOT NULL,
+    claim_ids TEXT NOT NULL DEFAULT '[]',
+    change_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (page_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_skills (
+    skill_key TEXT PRIMARY KEY,
+    display TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 0 AND level <= 4),
+    evidence_count INTEGER NOT NULL DEFAULT 1,
+    last_used TEXT,
+    claim_ids TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+    page_id TEXT NOT NULL REFERENCES knowledge_pages(id) ON DELETE CASCADE,
+    chunk_index INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    embedding BLOB,
+    embedding_version TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (page_id, chunk_index)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_profile_awards_order ON profile_awards(profile_id, position);
 CREATE INDEX IF NOT EXISTS idx_profile_certifications_order ON profile_certifications(profile_id, position);
@@ -368,3 +443,6 @@ CREATE INDEX IF NOT EXISTS idx_interview_sessions_created ON interview_sessions(
 CREATE INDEX IF NOT EXISTS idx_interaction_events_occurred ON interaction_events(occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_interaction_events_type ON interaction_events(event_type, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_interaction_events_job ON interaction_events(job_source, job_id);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_claims_status ON knowledge_claims(status, kind);
+CREATE INDEX IF NOT EXISTS idx_knowledge_claims_subject ON knowledge_claims(subject_key);

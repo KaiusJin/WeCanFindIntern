@@ -17,6 +17,7 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   { group: "AI Assistant", icon: "sparkles", items: [["tab-agent", "AI Assistant", "sparkles"]] },
+  { group: "Knowledge Wiki", icon: "layers", items: [["tab-knowledge", "Knowledge Wiki", "layers"]] },
   { group: "Profile", icon: "profile", items: [["tab-profile", "Profile", "profile"]] },
   { group: "Settings", icon: "settings", items: [["tab-settings", "Settings", "settings"]] },
 ];
@@ -31,6 +32,7 @@ export const tabHashes: Record<TabId, string> = {
   "tab-cover-letter": "cover-letter",
   "tab-interview": "interview-coach",
   "tab-agent": "assistant",
+  "tab-knowledge": "knowledge",
   "tab-profile": "profile",
   "tab-settings": "settings",
 };
