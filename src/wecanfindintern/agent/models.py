@@ -28,31 +28,37 @@ class AgentMessage(BaseModel):
     session_id: UUID
     role: AgentRole
     content: str
+    turn_id: UUID | None = None
+    cards: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
 
 
-class AgentToolCall(BaseModel):
+TurnKind = Literal["message", "resume", "start"]
+TurnStatus = Literal["running", "completed", "failed", "cancelled"]
+WorkflowStatus = Literal["running", "waiting", "completed", "failed", "cancelled"]
+
+
+class AgentTurn(BaseModel):
     id: UUID
     session_id: UUID
-    message_id: UUID | None = None
-    tool_name: str
-    arguments: dict[str, Any] = Field(default_factory=dict)
-    status: Literal["succeeded", "failed", "awaiting_approval"] = "succeeded"
+    kind: TurnKind
+    status: TurnStatus
+    error: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class AgentWorkflow(BaseModel):
+    id: UUID
+    session_id: UUID
+    name: str
+    title: str = ""
+    status: WorkflowStatus
+    waiting: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
     created_at: datetime
     updated_at: datetime
-
-
-class AgentApproval(BaseModel):
-    id: UUID
-    session_id: UUID
-    tool_name: str
-    arguments: dict[str, Any] = Field(default_factory=dict)
-    preview: dict[str, Any] = Field(default_factory=dict)
-    status: Literal["pending", "approved", "denied"] = "pending"
-    created_at: datetime
-    decided_at: datetime | None = None
 
 
 class AgentSessionResponse(BaseModel):
@@ -76,18 +82,45 @@ class AgentContext(BaseModel):
     jobs: list[AgentJobContext] = Field(..., min_length=1, max_length=5)
 
 
-class AgentMessageRequest(BaseModel):
-    content: str = Field(..., min_length=1, max_length=4000)
+class AgentModelConfig(BaseModel):
+    """Model settings sent with every request; keys are never stored."""
+
     provider: ProviderName | None = None
     model_name: str | None = None
     api_key: str | None = None
     api_base: str | None = None
+    deep_provider: ProviderName | None = None
+    deep_model_name: str | None = None
+    deep_api_key: str | None = None
+    deep_api_base: str | None = None
     embedding_provider: Literal["OpenAI", "Gemini", "Ollama"] | None = None
     embedding_model: str | None = None
     embedding_dimensions: int | None = Field(default=None, ge=1, le=4096)
     embedding_api_key: str | None = None
     embedding_api_base: str | None = None
+
+
+class AgentMessageRequest(AgentModelConfig):
+    content: str = Field(..., min_length=1, max_length=4000)
     context: AgentContext | None = None
+
+
+class AgentResumeRequest(AgentModelConfig):
+    interrupt_id: str = Field(..., min_length=1, max_length=200)
+    value: dict[str, Any] = Field(default_factory=dict)
+    language: Literal["en", "zh"] = "en"
+
+
+class AgentWorkflowStartRequest(AgentModelConfig):
+    session_id: UUID | None = None
+    input: dict[str, Any] = Field(default_factory=dict)
+    language: Literal["en", "zh"] = "en"
+
+
+class AgentTurnStarted(BaseModel):
+    turn_id: UUID
+    session_id: UUID
+    workflow_id: UUID | None = None
 
 
 class AgentEmbeddingConfigRequest(BaseModel):
@@ -96,26 +129,6 @@ class AgentEmbeddingConfigRequest(BaseModel):
     dimensions: int = Field(default=768, ge=1, le=4096)
     api_key: str | None = None
     api_base: str | None = Field(default=None, max_length=500)
-
-
-class AgentDecisionRequest(BaseModel):
-    approved: bool
-
-
-class AgentTurnResult(BaseModel):
-    """Everything a single user turn produced, for the UI to render."""
-
-    message: AgentMessage
-    tool_calls: list[AgentToolCall] = Field(default_factory=list)
-    pending_approval: AgentApproval | None = None
-    session: AgentSession
-
-
-class AgentApprovalDecisionResult(BaseModel):
-    message: AgentMessage
-    tool_calls: list[AgentToolCall] = Field(default_factory=list)
-    approval: AgentApproval
-    session: AgentSession
 
 
 class JobReference(BaseModel):

@@ -1,4 +1,4 @@
-"""SQLite persistence for AI Agent sessions, messages, tool calls and approvals."""
+"""SQLite persistence for Agent sessions, messages, turns, turn events and workflows."""
 
 from __future__ import annotations
 
@@ -7,11 +7,14 @@ from typing import Any
 from uuid import UUID
 
 from wecanfindintern.agent.models import (
-    AgentApproval,
     AgentMessage,
     AgentRole,
     AgentSession,
-    AgentToolCall,
+    AgentTurn,
+    AgentWorkflow,
+    TurnKind,
+    TurnStatus,
+    WorkflowStatus,
 )
 from wecanfindintern.db.helpers import dumps_json, loads_json, new_uuid, parse_dt, utc_now_iso
 from wecanfindintern.db.sqlite import WRITE_PRIORITY_USER, SqliteStore
@@ -35,20 +38,36 @@ def _message_from_row(row: dict[str, Any]) -> AgentMessage:
             "session_id": row["session_id"],
             "role": row["role"],
             "content": row["content"],
+            "turn_id": row.get("turn_id"),
+            "cards": loads_json(row.get("cards"), []),
             "created_at": parse_dt(row["created_at"]),
         }
     )
 
 
-def _tool_call_from_row(row: dict[str, Any]) -> AgentToolCall:
-    return AgentToolCall.model_validate(
+def _turn_from_row(row: dict[str, Any]) -> AgentTurn:
+    return AgentTurn.model_validate(
         {
             "id": row["id"],
             "session_id": row["session_id"],
-            "message_id": row["message_id"],
-            "tool_name": row["tool_name"],
-            "arguments": loads_json(row["arguments"], {}),
+            "kind": row["kind"],
             "status": row["status"],
+            "error": row["error"],
+            "created_at": parse_dt(row["created_at"]),
+            "finished_at": parse_dt(row["finished_at"]),
+        }
+    )
+
+
+def _workflow_from_row(row: dict[str, Any]) -> AgentWorkflow:
+    return AgentWorkflow.model_validate(
+        {
+            "id": row["id"],
+            "session_id": row["session_id"],
+            "name": row["name"],
+            "title": row["title"],
+            "status": row["status"],
+            "waiting": loads_json(row["waiting"], None),
             "result": loads_json(row["result"], None),
             "error": row["error"],
             "created_at": parse_dt(row["created_at"]),
@@ -57,19 +76,19 @@ def _tool_call_from_row(row: dict[str, Any]) -> AgentToolCall:
     )
 
 
-def _approval_from_row(row: dict[str, Any]) -> AgentApproval:
-    return AgentApproval.model_validate(
-        {
-            "id": row["id"],
-            "session_id": row["session_id"],
-            "tool_name": row["tool_name"],
-            "arguments": loads_json(row["arguments"], {}),
-            "preview": loads_json(row["preview"], {}),
-            "status": row["status"],
-            "created_at": parse_dt(row["created_at"]),
-            "decided_at": parse_dt(row["decided_at"]),
-        }
-    )
+_TURN_COLUMNS = """t.public_id AS id, s.public_id AS session_id, t.kind, t.status, t.error,
+    t.created_at, t.finished_at"""
+_WORKFLOW_COLUMNS = """w.public_id AS id, s.public_id AS session_id, w.name, w.title, w.status,
+    w.waiting, w.result, w.error, w.created_at, w.updated_at"""
+
+
+def _session_internal_id(conn: sqlite3.Connection, session_id: UUID) -> int:
+    row = conn.execute(
+        "SELECT id FROM agent_sessions WHERE public_id = ?;", (str(session_id),)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"Agent session not found: {session_id}")
+    return int(row["id"])
 
 
 class AgentRepository:
@@ -163,6 +182,8 @@ class AgentRepository:
         content: str,
         *,
         token_count: int = 0,
+        turn_id: UUID | None = None,
+        cards: list[dict[str, Any]] | None = None,
     ) -> AgentMessage:
         now = utc_now_iso()
 
@@ -175,11 +196,20 @@ class AgentRepository:
                 raise ValueError(f"Agent session not found: {session_id}")
             row = conn.execute(
                 """INSERT INTO agent_messages (
-                    public_id, session_id, role, content, created_at, token_count
+                    public_id, session_id, role, content, turn_id, cards, created_at, token_count
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
-                RETURNING public_id AS id, role, content, created_at;""",
-                (new_uuid(), session["id"], role, content, now, token_count),
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING public_id AS id, role, content, turn_id, cards, created_at;""",
+                (
+                    new_uuid(),
+                    session["id"],
+                    role,
+                    content,
+                    str(turn_id) if turn_id else None,
+                    dumps_json(cards or []),
+                    now,
+                    token_count,
+                ),
             ).fetchone()
             return _message_from_row({**row, "session_id": session["public_id"]})
 
@@ -190,10 +220,11 @@ class AgentRepository:
     ) -> list[AgentMessage]:
         def _read(conn: sqlite3.Connection) -> list[AgentMessage]:
             rows = conn.execute(
-                """SELECT id, session_id, role, content, created_at
+                """SELECT id, session_id, role, content, turn_id, cards, created_at
                 FROM (
                     SELECT m.public_id AS id, s.public_id AS session_id,
-                        m.role, m.content, m.created_at, m.id AS internal_id
+                        m.role, m.content, m.turn_id, m.cards, m.created_at,
+                        m.id AS internal_id
                     FROM agent_messages m
                     JOIN agent_sessions s ON s.id = m.session_id
                     WHERE s.public_id = ?
@@ -207,227 +238,220 @@ class AgentRepository:
 
         return await self.store.read(_read)
 
-    async def add_tool_call(
-        self,
-        *,
-        session_id: UUID,
-        message_id: UUID | None,
-        tool_name: str,
-        arguments: dict[str, Any],
-        status: str = "succeeded",
-        result: dict[str, Any] | None = None,
-        error: str | None = None,
-    ) -> AgentToolCall:
+    # -- turns ---------------------------------------------------------------
+
+    async def create_turn(self, session_id: UUID, kind: TurnKind) -> AgentTurn:
         now = utc_now_iso()
 
-        def _op(conn: sqlite3.Connection) -> AgentToolCall:
-            session = conn.execute(
-                "SELECT id, public_id FROM agent_sessions WHERE public_id = ?;",
-                (str(session_id),),
-            ).fetchone()
-            if session is None:
-                raise ValueError(f"Agent session not found: {session_id}")
-            msg_internal_id = None
-            msg_public_id = None
-            if message_id is not None:
-                msg = conn.execute(
-                    "SELECT id, public_id FROM agent_messages "
-                    "WHERE public_id = ? AND session_id = ?;",
-                    (str(message_id), session["id"]),
-                ).fetchone()
-                if msg is not None:
-                    msg_internal_id = msg["id"]
-                    msg_public_id = msg["public_id"]
+        def _op(conn: sqlite3.Connection) -> AgentTurn:
+            internal = _session_internal_id(conn, session_id)
+            public_id = new_uuid()
+            conn.execute(
+                """INSERT INTO agent_turns (public_id, session_id, kind, status, created_at)
+                VALUES (?, ?, ?, 'running', ?);""",
+                (public_id, internal, kind, now),
+            )
             row = conn.execute(
-                """INSERT INTO agent_tool_calls (
-                    public_id, session_id, message_id, tool_name, arguments,
-                    status, result, error, created_at, updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING public_id AS id, tool_name, arguments, status,
-                          result, error, created_at, updated_at;""",
-                (
-                    new_uuid(),
-                    session["id"],
-                    msg_internal_id,
-                    tool_name,
-                    dumps_json(arguments),
-                    status,
-                    dumps_json(result) if result is not None else None,
-                    error,
-                    now,
-                    now,
-                ),
+                f"""SELECT {_TURN_COLUMNS} FROM agent_turns t
+                JOIN agent_sessions s ON s.id = t.session_id WHERE t.public_id = ?;""",
+                (public_id,),
             ).fetchone()
-            return _tool_call_from_row(
-                {**row, "session_id": session["public_id"], "message_id": msg_public_id}
+            return _turn_from_row(row)
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
+
+    async def finish_turn(
+        self, turn_id: UUID, status: TurnStatus, *, error: str | None = None
+    ) -> None:
+        def _op(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """UPDATE agent_turns SET status = ?, error = ?, finished_at = ?
+                WHERE public_id = ?;""",
+                (status, error, utc_now_iso(), str(turn_id)),
             )
 
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
+        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def list_tool_calls(
-        self, session_id: UUID, *, limit: int = 100
-    ) -> list[AgentToolCall]:
-        def _read(conn: sqlite3.Connection) -> list[AgentToolCall]:
-            rows = conn.execute(
-                """SELECT id, session_id, message_id, tool_name, arguments,
-                    status, result, error, created_at, updated_at
-                FROM (
-                    SELECT t.public_id AS id, s.public_id AS session_id,
-                        m.public_id AS message_id, t.tool_name,
-                        t.arguments, t.status, t.result, t.error,
-                        t.created_at, t.updated_at, t.id AS internal_id
-                    FROM agent_tool_calls t
-                    JOIN agent_sessions s ON s.id = t.session_id
-                    LEFT JOIN agent_messages m ON m.id = t.message_id
-                    WHERE s.public_id = ?
-                    ORDER BY t.created_at DESC, t.id DESC
-                    LIMIT ?
-                ) AS recent_tool_calls
-                ORDER BY created_at ASC, internal_id ASC;""",
-                (str(session_id), limit),
-            ).fetchall()
-            return [_tool_call_from_row(row) for row in rows]
+    async def get_turn(self, turn_id: UUID) -> AgentTurn | None:
+        def _read(conn: sqlite3.Connection) -> AgentTurn | None:
+            row = conn.execute(
+                f"""SELECT {_TURN_COLUMNS} FROM agent_turns t
+                JOIN agent_sessions s ON s.id = t.session_id WHERE t.public_id = ?;""",
+                (str(turn_id),),
+            ).fetchone()
+            return _turn_from_row(row) if row else None
 
         return await self.store.read(_read)
 
-    async def create_approval(
-        self,
-        *,
-        session_id: UUID,
-        tool_name: str,
-        arguments: dict[str, Any],
-        preview: dict[str, Any],
-    ) -> AgentApproval:
-        now = utc_now_iso()
-
-        def _op(conn: sqlite3.Connection) -> AgentApproval:
-            session = conn.execute(
-                "SELECT id, public_id FROM agent_sessions WHERE public_id = ?;",
+    async def running_turn(self, session_id: UUID) -> AgentTurn | None:
+        def _read(conn: sqlite3.Connection) -> AgentTurn | None:
+            row = conn.execute(
+                f"""SELECT {_TURN_COLUMNS} FROM agent_turns t
+                JOIN agent_sessions s ON s.id = t.session_id
+                WHERE s.public_id = ? AND t.status = 'running'
+                ORDER BY t.id DESC LIMIT 1;""",
                 (str(session_id),),
             ).fetchone()
-            if session is None:
-                raise ValueError(f"Agent session not found: {session_id}")
-            row = conn.execute(
-                """INSERT INTO agent_approvals (
-                    public_id, session_id, tool_name, arguments, preview, created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?)
-                RETURNING public_id AS id, tool_name, arguments, preview,
-                          status, created_at, decided_at;""",
-                (
-                    new_uuid(),
-                    session["id"],
-                    tool_name,
-                    dumps_json(arguments),
-                    dumps_json(preview),
-                    now,
-                ),
-            ).fetchone()
-            return _approval_from_row({**row, "session_id": session["public_id"]})
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def list_pending_approvals(self, session_id: UUID) -> list[AgentApproval]:
-        def _read(conn: sqlite3.Connection) -> list[AgentApproval]:
-            rows = conn.execute(
-                """SELECT a.public_id AS id, s.public_id AS session_id, a.tool_name,
-                    a.arguments, a.preview, a.status, a.created_at, a.decided_at
-                FROM agent_approvals a
-                JOIN agent_sessions s ON s.id = a.session_id
-                WHERE s.public_id = ? AND a.status = 'pending'
-                ORDER BY a.created_at ASC, a.id ASC;""",
-                (str(session_id),),
-            ).fetchall()
-            return [_approval_from_row(row) for row in rows]
+            return _turn_from_row(row) if row else None
 
         return await self.store.read(_read)
 
-    async def get_approval(self, public_id: UUID) -> AgentApproval | None:
-        def _read(conn: sqlite3.Connection) -> AgentApproval | None:
-            row = conn.execute(
-                """SELECT a.public_id AS id, s.public_id AS session_id, a.tool_name,
-                    a.arguments, a.preview, a.status, a.created_at, a.decided_at
-                FROM agent_approvals a
-                JOIN agent_sessions s ON s.id = a.session_id
-                WHERE a.public_id = ?;""",
-                (str(public_id),),
-            ).fetchone()
-            return _approval_from_row(row) if row else None
+    async def fail_running_turns(self, error: str) -> int:
+        """Mark turns left running by a previous process as failed."""
 
-        return await self.store.read(_read)
-
-    async def decide_approval(
-        self, public_id: UUID, status: str
-    ) -> AgentApproval | None:
-        if status not in {"approved", "denied"}:
-            raise ValueError(f"Invalid approval status: {status}")
-
-        def _op(conn: sqlite3.Connection) -> AgentApproval | None:
-            row = conn.execute(
-                """UPDATE agent_approvals SET status = ?, decided_at = ?
-                WHERE public_id = ? AND status = 'pending'
-                RETURNING public_id AS id, session_id, tool_name, arguments, preview,
-                          status, created_at, decided_at;""",
-                (status, utc_now_iso(), str(public_id)),
-            ).fetchone()
-            if row is None:
-                return None
-            session = conn.execute(
-                "SELECT public_id FROM agent_sessions WHERE id = ?;", (row["session_id"],)
-            ).fetchone()
-            return _approval_from_row({**row, "session_id": session["public_id"]})
+        def _op(conn: sqlite3.Connection) -> int:
+            cursor = conn.execute(
+                """UPDATE agent_turns SET status = 'failed', error = ?, finished_at = ?
+                WHERE status = 'running';""",
+                (error, utc_now_iso()),
+            )
+            return cursor.rowcount
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def append_audit(
-        self,
-        *,
-        session_id: UUID | None = None,
-        user_intent: str | None = None,
-        tool_name: str | None = None,
-        arguments_summary: str | None = None,
-        approval_status: str | None = None,
-        result_summary: str | None = None,
-        error: str | None = None,
+    async def append_turn_event(
+        self, turn_id: UUID, seq: int, event_type: str, payload: dict[str, Any]
     ) -> None:
+        def _op(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """INSERT INTO agent_turn_events (turn_id, seq, type, payload, created_at)
+                SELECT id, ?, ?, ?, ? FROM agent_turns WHERE public_id = ?;""",
+                (seq, event_type, dumps_json(payload), utc_now_iso(), str(turn_id)),
+            )
+
+        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
+
+    async def list_turn_events(
+        self, turn_id: UUID, *, after: int = 0
+    ) -> list[dict[str, Any]]:
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            rows = conn.execute(
+                """SELECT e.seq, e.type, e.payload FROM agent_turn_events e
+                JOIN agent_turns t ON t.id = e.turn_id
+                WHERE t.public_id = ? AND e.seq > ? ORDER BY e.seq;""",
+                (str(turn_id), after),
+            ).fetchall()
+            return [
+                {"seq": row["seq"], "type": row["type"], **loads_json(row["payload"], {})}
+                for row in rows
+            ]
+
+        return await self.store.read(_read)
+
+    # -- workflows -----------------------------------------------------------
+
+    async def create_workflow(
+        self, session_id: UUID, name: str, *, title: str = ""
+    ) -> AgentWorkflow:
         now = utc_now_iso()
 
-        def _op(conn: sqlite3.Connection) -> None:
-            if session_id is None:
-                conn.execute(
-                    """INSERT INTO agent_audit_log (
-                        session_id, user_intent, tool_name, arguments_summary,
-                        approval_status, result_summary, error, created_at
-                    ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?);""",
-                    (
-                        user_intent,
-                        tool_name,
-                        arguments_summary,
-                        approval_status,
-                        result_summary,
-                        error,
-                        now,
-                    ),
-                )
-                return
+        def _op(conn: sqlite3.Connection) -> AgentWorkflow:
+            internal = _session_internal_id(conn, session_id)
+            public_id = new_uuid()
             conn.execute(
-                """INSERT INTO agent_audit_log (
-                    session_id, user_intent, tool_name, arguments_summary,
-                    approval_status, result_summary, error, created_at
-                )
-                SELECT id, ?, ?, ?, ?, ?, ?, ?
-                FROM agent_sessions WHERE public_id = ?;""",
+                """INSERT INTO agent_workflows (
+                    public_id, session_id, name, title, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'running', ?, ?);""",
+                (public_id, internal, name, title, now, now),
+            )
+            row = conn.execute(
+                f"""SELECT {_WORKFLOW_COLUMNS} FROM agent_workflows w
+                JOIN agent_sessions s ON s.id = w.session_id WHERE w.public_id = ?;""",
+                (public_id,),
+            ).fetchone()
+            return _workflow_from_row(row)
+
+        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
+
+    async def update_workflow(
+        self,
+        workflow_id: UUID,
+        *,
+        status: WorkflowStatus,
+        waiting: dict[str, Any] | None = None,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+        title: str | None = None,
+    ) -> None:
+        def _op(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """UPDATE agent_workflows
+                SET status = ?, waiting = ?, result = COALESCE(?, result), error = ?,
+                    title = COALESCE(?, title), updated_at = ?
+                WHERE public_id = ?;""",
                 (
-                    user_intent,
-                    tool_name,
-                    arguments_summary,
-                    approval_status,
-                    result_summary,
+                    status,
+                    dumps_json(waiting) if waiting is not None else None,
+                    dumps_json(result) if result is not None else None,
                     error,
-                    now,
-                    str(session_id),
+                    title,
+                    utc_now_iso(),
+                    str(workflow_id),
                 ),
             )
 
         await self.store.write(_op, priority=WRITE_PRIORITY_USER)
+
+    async def get_workflow(self, workflow_id: UUID) -> AgentWorkflow | None:
+        def _read(conn: sqlite3.Connection) -> AgentWorkflow | None:
+            row = conn.execute(
+                f"""SELECT {_WORKFLOW_COLUMNS} FROM agent_workflows w
+                JOIN agent_sessions s ON s.id = w.session_id WHERE w.public_id = ?;""",
+                (str(workflow_id),),
+            ).fetchone()
+            return _workflow_from_row(row) if row else None
+
+        return await self.store.read(_read)
+
+    async def list_workflows(
+        self, session_id: UUID, *, active_only: bool = False
+    ) -> list[AgentWorkflow]:
+        def _read(conn: sqlite3.Connection) -> list[AgentWorkflow]:
+            where = "AND w.status IN ('running', 'waiting')" if active_only else ""
+            rows = conn.execute(
+                f"""SELECT {_WORKFLOW_COLUMNS} FROM agent_workflows w
+                JOIN agent_sessions s ON s.id = w.session_id
+                WHERE s.public_id = ? {where}
+                ORDER BY w.updated_at DESC, w.id DESC LIMIT 50;""",
+                (str(session_id),),
+            ).fetchall()
+            return [_workflow_from_row(row) for row in rows]
+
+        return await self.store.read(_read)
+
+    async def waiting_workflow(self, session_id: UUID) -> AgentWorkflow | None:
+        """The most recent workflow in this session waiting for the user, if any."""
+
+        def _read(conn: sqlite3.Connection) -> AgentWorkflow | None:
+            row = conn.execute(
+                f"""SELECT {_WORKFLOW_COLUMNS} FROM agent_workflows w
+                JOIN agent_sessions s ON s.id = w.session_id
+                WHERE s.public_id = ? AND w.status = 'waiting'
+                ORDER BY w.updated_at DESC, w.id DESC LIMIT 1;""",
+                (str(session_id),),
+            ).fetchone()
+            return _workflow_from_row(row) if row else None
+
+        return await self.store.read(_read)
+
+    async def list_session_workflow_ids(self, session_id: UUID) -> list[str]:
+        def _read(conn: sqlite3.Connection) -> list[str]:
+            rows = conn.execute(
+                """SELECT w.public_id FROM agent_workflows w
+                JOIN agent_sessions s ON s.id = w.session_id WHERE s.public_id = ?;""",
+                (str(session_id),),
+            ).fetchall()
+            return [row["public_id"] for row in rows]
+
+        return await self.store.read(_read)
+
+    async def finished_workflow_ids(self, *, older_than_iso: str) -> list[str]:
+        def _read(conn: sqlite3.Connection) -> list[str]:
+            rows = conn.execute(
+                """SELECT public_id FROM agent_workflows
+                WHERE status IN ('completed', 'failed', 'cancelled') AND updated_at < ?;""",
+                (older_than_iso,),
+            ).fetchall()
+            return [row["public_id"] for row in rows]
+
+        return await self.store.read(_read)

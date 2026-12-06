@@ -15,6 +15,7 @@ from wecanfindintern.llm.gateway import (
     json_response_format,
     resolve_api_key,
 )
+from wecanfindintern.llm.providers import requires_model_name
 
 
 def generate_cover_letter(
@@ -43,7 +44,7 @@ def generate_cover_letter(
         return CoverLetterResponse(ok=False, error="Resume text cannot be empty.")
     if not job_description.strip():
         return CoverLetterResponse(ok=False, error="Job description cannot be empty.")
-    if not model_name or not model_name.strip():
+    if (not model_name or not model_name.strip()) and requires_model_name(provider):
         return CoverLetterResponse(
             ok=False,
             error="No AI model selected. Please select a model in Settings.",

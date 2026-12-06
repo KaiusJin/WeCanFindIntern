@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,22 +16,32 @@ from pydantic import BaseModel
 from wecanfindintern.agent.api import agent_router
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.store import AgentMemoryStore
+from wecanfindintern.agent.repository import AgentRepository
+from wecanfindintern.agent.runtime.checkpoint import CheckpointStore
+from wecanfindintern.agent.runtime.driver import WorkflowDriver
+from wecanfindintern.agent.runtime.manager import TurnManager
+from wecanfindintern.agent.workflows import workflow_registry
 from wecanfindintern.api.middleware import apply_frontend_and_security_headers
 from wecanfindintern.ats.api import ats_router
 from wecanfindintern.ats.resumes_api import resumes_router
 from wecanfindintern.catalog.api import jobs_router
 from wecanfindintern.catalog.facade import CatalogFacade
+from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
+from wecanfindintern.feedback.api import feedback_router
+from wecanfindintern.feedback.public import FeedbackFacade
 from wecanfindintern.interview.api import interview_router
 from wecanfindintern.llm import cache as llm_cache
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.platform.scheduler import ScheduledTaskStatus, TaskScheduler
-from wecanfindintern.profile.api import profile_router
-from wecanfindintern.recommendations.embeddings import (
+from wecanfindintern.llm.api import llm_router
+from wecanfindintern.llm.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
+from wecanfindintern.platform.config import Settings
+from wecanfindintern.platform.events import event_bus
+from wecanfindintern.platform.scheduler import ScheduledTaskStatus, TaskScheduler
+from wecanfindintern.profile.api import profile_router
 from wecanfindintern.recommendations.indexer import RecommendationIndexer
 from wecanfindintern.recommendations.semantic_search import SemanticSearchService
 from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
@@ -129,7 +140,33 @@ def create_app(
         app.state.database = database
         app.state.public_job_lookup = CatalogFacade(database.catalog)
         app.state.agent_memory = AgentMemoryManager(AgentMemoryStore(database.user))
+        os.environ.setdefault("LANGSMITH_TRACING", "false")
+        agent_repo = AgentRepository(database.user)
+        await agent_repo.fail_running_turns("Interrupted by an app restart.")
+        checkpoints = CheckpointStore(settings.checkpoint_db_path)
+        await checkpoints.open()
+        app.state.agent_checkpoints = checkpoints
+        app.state.agent_turns = TurnManager(agent_repo)
+        app.state.agent_workflows = WorkflowDriver(workflow_registry(), checkpoints)
         app.state.waterlooworks = create_waterlooworks_service()
+
+        job_reader = JobReadRepository(database.catalog)
+
+        async def _load_job_for_feedback(source: str, job_id: str) -> dict[str, Any] | None:
+            if source == "waterloo_work":
+                return await app.state.waterlooworks.get_job(job_id)
+            detail = await job_reader.get_job_detail(job_id)
+            return detail.model_dump() if detail is not None else None
+
+        feedback = FeedbackFacade(database.user, job_loader=_load_job_for_feedback)
+        app.state.feedback = feedback
+        app.state.agent_services = {
+            "feedback": feedback,
+            "preferences": feedback.legacy_preferences_dict,
+        }
+        event_bus.subscribe("tracker.application_created", feedback.handle_tracker_event)
+        event_bus.subscribe("tracker.application_deleted", feedback.handle_tracker_event)
+        event_bus.subscribe("tracker.stage_changed", feedback.handle_tracker_event)
         embedding_config = EmbeddingConfig.from_env()
         embedder = (
             EmbeddingGateway(embedding_config) if embedding_config is not None else None
@@ -207,12 +244,28 @@ def create_app(
             initial_delay_seconds=600.0,
         )
 
+        async def _workflow_cleanup() -> dict[str, Any]:
+            cutoff = (datetime.now(UTC) - timedelta(days=7)).isoformat()
+            thread_ids = await agent_repo.finished_workflow_ids(older_than_iso=cutoff)
+            await checkpoints.delete_threads(thread_ids)
+            return {"deleted_threads": len(thread_ids)}
+
+        scheduler.register(
+            "agent_workflow_cleanup",
+            _workflow_cleanup,
+            interval_seconds=6 * 3600.0,
+            initial_delay_seconds=120.0,
+        )
+
         scheduler.start()
         try:
             yield
         finally:
+            event_bus.clear()
             await scheduler.stop()
+            await app.state.agent_turns.shutdown()
             await app.state.agent_memory.shutdown()
+            await checkpoints.close()
             await app.state.waterlooworks.close()
             llm_cache.configure(None)
             vector_matrix_cache.invalidate()
@@ -234,6 +287,8 @@ def create_app(
     app.include_router(resumes_router)
     app.include_router(waterlooworks_router)
     app.include_router(agent_router)
+    app.include_router(feedback_router)
+    app.include_router(llm_router)
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, str]:

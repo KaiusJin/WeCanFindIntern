@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 
 from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
+from wecanfindintern.llm.config import LlmTiers
 from wecanfindintern.llm.gateway import LLMError
 from wecanfindintern.profile.models import (
     EducationEntry,
@@ -158,7 +159,7 @@ def make_deps(*, job_repo, profile=None, tracker=None, ww=None, llm_config=None)
         tracker_repo=tracker or FakeTrackerRepo(),
         profile_repo=profile or FakeProfileRepo(make_profile("python")),
         waterlooworks=ww or FakeWaterlooWorks([]),
-        llm_config=llm_config,
+        llm=LlmTiers.single(llm_config) if llm_config else None,
     )
 
 

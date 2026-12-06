@@ -10,7 +10,7 @@ from tests.integration.conftest import seed_job
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.db.helpers import utc_now_iso
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig
+from wecanfindintern.llm.embeddings import EmbeddingConfig
 from wecanfindintern.recommendations.repository import RecommendationRepository
 from wecanfindintern.tracker.repository import TrackerRepository
 

@@ -8,7 +8,7 @@ from wecanfindintern.agent.contracts import AgentDeps, ToolError
 from wecanfindintern.agent.memory.config import settings
 from wecanfindintern.agent.memory.models import MemoryMessage
 from wecanfindintern.agent.memory.tokens import estimate_tokens
-from wecanfindintern.llm.gateway import complete_json
+from wecanfindintern.llm.gateway import complete_json, json_response_format
 
 SUMMARY_KEYS = {
     "topicsCovered",
@@ -185,6 +185,8 @@ def build_rolling_summary(
             provider=deps.llm_config.provider,
             model_name=deps.llm_config.model_name,
             api_key=deps.llm_config.api_key,
+            api_base=deps.llm_config.api_base,
+            response_format=json_response_format(deps.llm_config.provider),
             system_prompt=(
                 "You produce structured conversation summaries. Output ONLY JSON "
                 "matching the requested schema. Never invent message ids or facts."

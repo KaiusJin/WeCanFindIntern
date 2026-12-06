@@ -13,6 +13,7 @@ from typing import Any
 
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.normalization import normalize_company, normalize_title
+from wecanfindintern.domain.skills import SKILL_ALIASES
 
 # Component caps keep one long skill list or description from dominating the
 # ranking. The score is relative fit evidence, never an admission probability.
@@ -36,33 +37,6 @@ WEIGHT_DEADLINE_SOON = 3
 FRESH_WINDOW_DAYS = 7
 FRESH_RECENT_DAYS = 30
 DEADLINE_URGENT_DAYS = 14
-
-# Small curated alias table (lowercase, normalize_for_matching form). Used in
-# both directions so either side of a pair matches the other.
-SKILL_ALIASES: dict[str, tuple[str, ...]] = {
-    "js": ("javascript",),
-    "javascript": ("js",),
-    "ts": ("typescript",),
-    "typescript": ("ts",),
-    "py": ("python",),
-    "ml": ("machine learning",),
-    "machine learning": ("ml",),
-    "nlp": ("natural language processing",),
-    "ai": ("artificial intelligence",),
-    "golang": ("go",),
-    "go": ("golang",),
-    "react.js": ("react",),
-    "reactjs": ("react",),
-    "node": ("node.js", "nodejs"),
-    "node.js": ("node", "nodejs"),
-    "nodejs": ("node", "node.js"),
-    "postgres": ("postgresql",),
-    "postgresql": ("postgres",),
-    "k8s": ("kubernetes",),
-    "kubernetes": ("k8s",),
-    "aws": ("amazon web services",),
-    "llm": ("large language models",),
-}
 
 ROLE_ALIASES: dict[str, tuple[str, ...]] = {
     "software engineer": ("software developer",),

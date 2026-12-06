@@ -25,10 +25,8 @@ async def tool_recommend_jobs(args: dict[str, Any], deps: AgentDeps, phase: str)
     parsed = RecommendJobsArgs.model_validate(args)
 
     async def load_preferences() -> dict[str, str]:
-        if deps.memory is None:
-            return {}
         try:
-            return await deps.memory.get_preferences()
+            return dict(await deps.load_preferences())
         except Exception:  # pragma: no cover - preferences are advisory
             return {}
 

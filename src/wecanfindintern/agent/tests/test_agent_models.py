@@ -1,4 +1,4 @@
-"""Unit tests for AI Agent contracts and decision detection."""
+"""Unit tests for AI Agent contracts and fast routing rules."""
 
 from __future__ import annotations
 
@@ -7,14 +7,13 @@ from uuid import uuid4
 
 import pytest
 
+from wecanfindintern.agent.conversation.router import fast_route
 from wecanfindintern.agent.models import (
     AddIntoTrackerArgs,
-    AgentApproval,
     AgentContext,
     AgentJobContext,
     AgentMessage,
     AgentSession,
-    AgentToolCall,
     AnalyseJobArgs,
     CompareJobsArgs,
     JobReference,
@@ -23,7 +22,6 @@ from wecanfindintern.agent.models import (
     SearchJobsArgs,
     UpdateTrackerStageArgs,
 )
-from wecanfindintern.agent.orchestrator import _detect_decision
 from wecanfindintern.tracker.models import ApplicationStage
 
 
@@ -43,30 +41,6 @@ def test_agent_session_and_message_models():
     )
     assert session.title == "Hello"
     assert message.role == "user"
-
-
-def test_agent_tool_call_and_approval_models():
-    now = datetime.now(UTC)
-    tool = AgentToolCall(
-        id=uuid4(),
-        session_id=uuid4(),
-        tool_name="search_jobs",
-        arguments={"query": "python"},
-        status="succeeded",
-        result={"ok": True},
-        created_at=now,
-        updated_at=now,
-    )
-    assert tool.status == "succeeded"
-    approval = AgentApproval(
-        id=uuid4(),
-        session_id=uuid4(),
-        tool_name="add_into_tracker",
-        arguments={"jobs": []},
-        preview={"count": 0},
-        created_at=now,
-    )
-    assert approval.status == "pending"
 
 
 def test_job_reference_display():
@@ -143,12 +117,25 @@ def test_recommend_jobs_uses_low_latency_ranking_by_default():
     assert RecommendJobsArgs().use_llm_rerank is False
 
 
-def test_decision_detection_keywords():
-    assert _detect_decision("yes") is True
-    assert _detect_decision("确认") is True
-    assert _detect_decision("go ahead") is True
-    assert _detect_decision("no") is False
-    assert _detect_decision("取消") is False
-    assert _detect_decision("show me my interested jobs") is None
-    assert _detect_decision("yes, add them all") is True
-    assert _detect_decision("not now") is False
+def test_fast_route_answers_waiting_approval():
+    waiting = {"kind": "approval", "interrupt_id": "i1", "payload": {}}
+    assert fast_route("yes", [], waiting).workflow_action == "answer"
+    assert fast_route("确认", [], waiting).workflow_action == "answer"
+    assert fast_route("go ahead", [], waiting).workflow_action == "answer"
+    assert fast_route("no", [], waiting).workflow_action == "cancel"
+    assert fast_route("取消", [], waiting).workflow_action == "cancel"
+    assert fast_route("not now", [], waiting).workflow_action == "cancel"
+    assert fast_route("show me my interested jobs", [], waiting) is None
+
+
+def test_fast_route_uses_attached_jobs():
+    attached = [{"id": "a", "source": "public"}, {"id": "b", "source": "waterloo_work"}]
+    compare = fast_route("compare these jobs", attached, None)
+    assert compare.steps[0].action == "compare_jobs"
+    assert compare.steps[0].arguments["jobs"][1] == {"source": "waterloo_work", "job_id": "b"}
+    analyse = fast_route("分析一下这些岗位", attached, None)
+    assert [step.action for step in analyse.steps] == ["analyse_job", "analyse_job"]
+    add = fast_route("add them to my tracker as interested", attached, None)
+    assert add.steps[0].action == "add_to_tracker"
+    assert fast_route("hello", attached, None) is None
+    assert fast_route("compare", [], None) is None

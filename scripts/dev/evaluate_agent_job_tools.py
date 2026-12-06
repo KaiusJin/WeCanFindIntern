@@ -22,14 +22,14 @@ from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.db.helpers import loads_json
 from wecanfindintern.db.pool import Database
+from wecanfindintern.llm.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
 from wecanfindintern.platform.config import Settings
 from wecanfindintern.profile.repository import ProfileRepository
 from wecanfindintern.recommendations.cache import recommendation_cache
 from wecanfindintern.recommendations.documents import build_profile_query
-from wecanfindintern.recommendations.embeddings import (
-    EmbeddingConfig,
-    EmbeddingGateway,
-)
 from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,

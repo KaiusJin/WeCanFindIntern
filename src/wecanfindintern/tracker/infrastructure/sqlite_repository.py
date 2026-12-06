@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from wecanfindintern.db.sqlite import SqliteStore
+from wecanfindintern.platform.events import event_bus
 from wecanfindintern.tracker.domain.rules import PublicJobLookupPort
 from wecanfindintern.tracker.infrastructure.command_repository import (
     TrackerCommandRepository,
@@ -106,14 +107,43 @@ class TrackerRepository:
     async def get_stats(self) -> TrackerStatsResponse:
         return await self.queries.get_stats()
 
+    @staticmethod
+    def _event_payload(app: TrackedApplication, *, origin: str = "user") -> dict[str, Any]:
+        return {
+            "application_id": str(app.id),
+            "job_id": str(app.job_id) if app.job_id else None,
+            "external_job_id": app.external_job_id,
+            "source_type": app.source.value if hasattr(app.source, "value") else str(app.source),
+            "stage": app.stage.value if hasattr(app.stage, "value") else str(app.stage),
+            "title": app.title,
+            "company_name": app.company_name,
+            "location_text": app.location_text,
+            "work_mode": app.work_mode,
+            "origin": origin,
+        }
+
     async def create_application(self, req: TrackerCreateRequest) -> TrackedApplication:
-        return await self.commands.create_application(req)
+        created = await self.commands.create_application(req)
+        event_bus.publish_nowait("tracker.application_created", self._event_payload(created))
+        return created
 
     async def bookmark_job(self, job_id: UUID) -> TrackedApplication | None:
-        return await self.commands.bookmark_job(job_id)
+        created = await self.commands.bookmark_job(job_id)
+        if created is not None:
+            event_bus.publish_nowait("tracker.application_created", self._event_payload(created))
+        return created
 
     async def unbookmark_job(self, job_id: UUID) -> tuple[bool, str | None]:
-        return await self.commands.unbookmark_job(job_id)
+        existing = await self.queries.get_application_for_public_job(job_id)
+        removed, reason = await self.commands.unbookmark_job(job_id)
+        if removed:
+            payload = (
+                self._event_payload(existing)
+                if existing is not None
+                else {"job_id": str(job_id), "source_type": "public", "origin": "user"}
+            )
+            event_bus.publish_nowait("tracker.application_deleted", payload)
+        return removed, reason
 
     async def bookmark_waterlooworks_job(
         self,
@@ -128,7 +158,7 @@ class TrackerRepository:
         application_deadline: date | None = None,
         salary_text: str | None = None,
     ) -> TrackedApplication | None:
-        return await self.commands.bookmark_waterlooworks_job(
+        created = await self.commands.bookmark_waterlooworks_job(
             source_job_id=source_job_id,
             company_name=company_name,
             title=title,
@@ -139,11 +169,29 @@ class TrackerRepository:
             application_deadline=application_deadline,
             salary_text=salary_text,
         )
+        if created is not None:
+            event_bus.publish_nowait("tracker.application_created", self._event_payload(created))
+        return created
 
     async def unbookmark_waterlooworks_job(
         self, source_job_id: str
     ) -> tuple[bool, str | None]:
-        return await self.commands.unbookmark_waterlooworks_job(source_job_id)
+        existing = await self.queries.get_application_for_external_job(
+            "waterlooworks", source_job_id
+        )
+        removed, reason = await self.commands.unbookmark_waterlooworks_job(source_job_id)
+        if removed:
+            payload = (
+                self._event_payload(existing)
+                if existing is not None
+                else {
+                    "external_job_id": source_job_id,
+                    "source_type": "waterlooworks",
+                    "origin": "user",
+                }
+            )
+            event_bus.publish_nowait("tracker.application_deleted", payload)
+        return removed, reason
 
     async def sync_waterlooworks_application(
         self,
@@ -161,7 +209,8 @@ class TrackerRepository:
         application_deadline: date | None = None,
         salary_text: str | None = None,
     ) -> TrackedApplication:
-        return await self.commands.sync_waterlooworks_application(
+        before = await self.queries.get_application_for_external_job("waterlooworks", source_job_id)
+        synced = await self.commands.sync_waterlooworks_application(
             source_job_id=source_job_id,
             company_name=company_name,
             title=title,
@@ -175,11 +224,24 @@ class TrackerRepository:
             application_deadline=application_deadline,
             salary_text=salary_text,
         )
+        if before is None:
+            event_bus.publish_nowait(
+                "tracker.application_created", self._event_payload(synced, origin="sync")
+            )
+        elif before.stage != synced.stage:
+            event_bus.publish_nowait(
+                "tracker.stage_changed", self._event_payload(synced, origin="sync")
+            )
+        return synced
 
     async def update_application(
         self, public_id: UUID, req: TrackerUpdateRequest
     ) -> TrackedApplication | None:
-        return await self.commands.update_application(public_id, req)
+        before = await self.queries.get_application(public_id)
+        updated = await self.commands.update_application(public_id, req)
+        if updated is not None and before is not None and before.stage != updated.stage:
+            event_bus.publish_nowait("tracker.stage_changed", self._event_payload(updated))
+        return updated
 
     async def bulk_update(
         self,
@@ -193,7 +255,11 @@ class TrackerRepository:
         return await self.commands.bulk_delete(ids)
 
     async def delete_application(self, public_id: UUID) -> bool:
-        return await self.commands.delete_application(public_id)
+        existing = await self.queries.get_application(public_id)
+        deleted = await self.commands.delete_application(public_id)
+        if deleted and existing is not None:
+            event_bus.publish_nowait("tracker.application_deleted", self._event_payload(existing))
+        return deleted
 
     async def list_events(self, public_id: UUID) -> list[TrackerEvent]:
         return await self.commands.list_events(public_id)

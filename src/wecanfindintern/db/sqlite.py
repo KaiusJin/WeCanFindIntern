@@ -108,7 +108,12 @@ class SqliteStore:
         self._closed = True
         self._open_lock = threading.Lock()
 
-    def open_sync(self, *, schema_sql: str | None = None) -> None:
+    def open_sync(
+        self,
+        *,
+        schema_sql: str | None = None,
+        migrate: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> None:
         with self._open_lock:
             if not self._closed:
                 return
@@ -128,6 +133,8 @@ class SqliteStore:
                     cache_size_kb=self._cache_size_kb,
                     mmap_size_bytes=self._mmap_size_bytes,
                 )
+                if migrate is not None:
+                    migrate(bootstrap)
                 if schema_sql:
                     bootstrap.executescript(schema_sql)
             finally:
@@ -166,8 +173,13 @@ class SqliteStore:
             self._writer_thread.start()
             ready.wait(timeout=10.0)
 
-    async def open(self, *, schema_sql: str | None = None) -> None:
-        await asyncio.to_thread(self.open_sync, schema_sql=schema_sql)
+    async def open(
+        self,
+        *,
+        schema_sql: str | None = None,
+        migrate: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> None:
+        await asyncio.to_thread(self.open_sync, schema_sql=schema_sql, migrate=migrate)
 
     def _writer_loop(self, ready: threading.Event) -> None:
         conn = sqlite3.connect(

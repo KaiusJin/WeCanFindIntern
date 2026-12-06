@@ -1,4 +1,4 @@
-"""REST endpoints for AI Agent sessions, messages, streaming, and approvals."""
+"""REST + SSE endpoints for the AI Agent: sessions, turns, workflows."""
 
 from __future__ import annotations
 
@@ -8,156 +8,253 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 
-from wecanfindintern.agent.contracts import ToolError
+from wecanfindintern.agent.conversation.turn import handle_message, handle_resume, handle_start
 from wecanfindintern.agent.dependencies import (
     AgentRepoDep,
-    execution_deps,
+    activate_embedding_config,
+    build_agent_deps,
     get_agent_repo,
-    public_agent_error,
-    resolve_message_deps,
-)
-from wecanfindintern.agent.memory_api import (
-    configure_agent_embedding,
-    memory_router,
+    get_turn_manager,
+    get_workflow_driver,
 )
 from wecanfindintern.agent.models import (
-    AgentApproval,
-    AgentApprovalDecisionResult,
-    AgentDecisionRequest,
+    AgentEmbeddingConfigRequest,
     AgentMessage,
     AgentMessageRequest,
+    AgentResumeRequest,
     AgentSessionResponse,
-    AgentToolCall,
+    AgentTurn,
+    AgentTurnStarted,
+    AgentWorkflow,
+    AgentWorkflowStartRequest,
 )
-from wecanfindintern.agent.orchestrator import AgentOrchestrator
+from wecanfindintern.agent.runtime.context import RunContext
+from wecanfindintern.agent.runtime.manager import TurnBusyError
+from wecanfindintern.llm.embeddings import EmbeddingConfig
 from wecanfindintern.platform.sse import async_event_sse
 
-__all__ = [
-    "agent_router",
-    "configure_agent_embedding",
-    "delete_agent_session",
-    "get_agent_repo",
-]
+__all__ = ["agent_router", "configure_agent_embedding", "get_agent_repo"]
 
 agent_router = APIRouter(prefix="/api/v1/agent", tags=["AI Agent"])
-agent_router.include_router(memory_router)
 logger = logging.getLogger(__name__)
 
 
+async def _session_or_404(repo, session_id: UUID):
+    session = await repo.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Agent session not found")
+    return session
+
+
+async def _workflow_or_404(repo, workflow_id: UUID) -> AgentWorkflow:
+    workflow = await repo.get_workflow(workflow_id)
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return workflow
+
+
+def _busy(error: TurnBusyError) -> HTTPException:
+    return HTTPException(status_code=409, detail=str(error))
+
+
+# --------------------------------------------------------------------------- sessions
+
+
 @agent_router.post("/sessions", response_model=AgentSessionResponse, status_code=201)
-async def create_agent_session(
-    repo: AgentRepoDep,
-) -> AgentSessionResponse:
-    session = await repo.create_session()
-    return AgentSessionResponse(session=session)
+async def create_agent_session(repo: AgentRepoDep) -> AgentSessionResponse:
+    return AgentSessionResponse(session=await repo.create_session())
 
 
 @agent_router.get("/sessions")
-async def list_agent_sessions(
-    repo: AgentRepoDep,
-) -> list[dict[str, Any]]:
+async def list_agent_sessions(repo: AgentRepoDep) -> list[dict[str, Any]]:
     return await repo.list_sessions_with_meta()
 
 
 @agent_router.delete("/sessions/{session_id}")
 async def delete_agent_session(
-    session_id: UUID,
-    repo: AgentRepoDep,
+    session_id: UUID, repo: AgentRepoDep, request: Request
 ) -> dict[str, bool]:
-    deleted = await repo.delete_session(session_id)
-    if not deleted:
+    thread_ids = await repo.list_session_workflow_ids(session_id)
+    if not await repo.delete_session(session_id):
         raise HTTPException(status_code=404, detail="Agent session not found")
+    await get_workflow_driver(request).checkpoints.delete_threads(thread_ids)
     return {"deleted": True}
 
 
 @agent_router.get("/sessions/{session_id}/messages", response_model=list[AgentMessage])
-async def list_agent_messages(
-    session_id: UUID, repo: AgentRepoDep
-) -> list[AgentMessage]:
-    if await repo.get_session(session_id) is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
+async def list_agent_messages(session_id: UUID, repo: AgentRepoDep) -> list[AgentMessage]:
+    await _session_or_404(repo, session_id)
     return await repo.list_messages(session_id)
 
 
-@agent_router.get(
-    "/sessions/{session_id}/tool-calls", response_model=list[AgentToolCall]
+@agent_router.get("/sessions/{session_id}/workflows", response_model=list[AgentWorkflow])
+async def list_session_workflows(
+    session_id: UUID, repo: AgentRepoDep, active: bool = False
+) -> list[AgentWorkflow]:
+    await _session_or_404(repo, session_id)
+    return await repo.list_workflows(session_id, active_only=active)
+
+
+@agent_router.get("/sessions/{session_id}/turn", response_model=AgentTurn | None)
+async def running_session_turn(session_id: UUID, repo: AgentRepoDep) -> AgentTurn | None:
+    """The turn still running in this session, so a reopened page can reattach."""
+
+    await _session_or_404(repo, session_id)
+    return await repo.running_turn(session_id)
+
+
+@agent_router.post(
+    "/sessions/{session_id}/messages", response_model=AgentTurnStarted, status_code=202
 )
-async def list_agent_tool_calls(
-    session_id: UUID, repo: AgentRepoDep
-) -> list[AgentToolCall]:
-    """Return structured results so historical conversations can restore job cards."""
-
-    if await repo.get_session(session_id) is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    return await repo.list_tool_calls(session_id)
-
-
-@agent_router.post("/sessions/{session_id}/messages/stream")
-async def send_agent_message_stream(
+async def send_agent_message(
     session_id: UUID,
     payload: AgentMessageRequest,
     repo: AgentRepoDep,
     request: Request,
-):
-    """SSE variant of the message endpoint: tool, approval, text and done
-    events are pushed as they happen instead of after the whole turn."""
-
-    session = await repo.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    orchestrator = AgentOrchestrator(repo, resolve_message_deps(request, payload))
-
-    def map_stream_error(error: Exception) -> dict[str, Any]:
-        if isinstance(error, ToolError):
-            status, detail = public_agent_error(error)
-            return {"type": "error", "status": status, "detail": detail}
-        logger.exception("Unhandled AI Agent streaming failure", exc_info=error)
-        return {
-            "type": "error",
-            "status": 502,
-            "detail": "The AI Agent could not complete this request. Please try again.",
-        }
-
-    return async_event_sse(
-        orchestrator.process_message_stream(
-            session_id,
-            payload.content,
-            context=(
-                payload.context.model_dump(exclude_none=True)
-                if payload.context
-                else None
-            ),
-        ),
-        on_error=map_stream_error,
+) -> AgentTurnStarted:
+    await _session_or_404(repo, session_id)
+    deps = build_agent_deps(request, payload)
+    driver = get_workflow_driver(request)
+    attached = (
+        [job.model_dump(exclude_none=True) for job in payload.context.jobs]
+        if payload.context
+        else []
     )
+    ctx = RunContext(deps=deps, repo=repo, session_id=session_id)
+
+    async def work(sink) -> None:
+        await handle_message(ctx, sink, driver, content=payload.content, attached=attached)
+
+    try:
+        turn = await get_turn_manager(request).start(session_id, "message", work)
+    except TurnBusyError as error:
+        raise _busy(error) from error
+    return AgentTurnStarted(turn_id=turn.id, session_id=session_id)
 
 
-@agent_router.get(
-    "/sessions/{session_id}/approvals", response_model=list[AgentApproval]
-)
-async def list_agent_approvals(
-    session_id: UUID, repo: AgentRepoDep
-) -> list[AgentApproval]:
-    if await repo.get_session(session_id) is None:
-        raise HTTPException(status_code=404, detail="Agent session not found")
-    return await repo.list_pending_approvals(session_id)
+# --------------------------------------------------------------------------- turns
+
+
+@agent_router.get("/turns/{turn_id}/events")
+async def stream_turn_events(turn_id: UUID, repo: AgentRepoDep, request: Request, after: int = 0):
+    if await repo.get_turn(turn_id) is None:
+        raise HTTPException(status_code=404, detail="Turn not found")
+    return async_event_sse(get_turn_manager(request).events(turn_id, after=after))
+
+
+@agent_router.post("/turns/{turn_id}/cancel")
+async def cancel_turn(turn_id: UUID, request: Request) -> dict[str, bool]:
+    return {"cancelled": await get_turn_manager(request).cancel(turn_id)}
+
+
+# --------------------------------------------------------------------------- workflows
 
 
 @agent_router.post(
-    "/approvals/{approval_id}/decision",
-    response_model=AgentApprovalDecisionResult,
+    "/workflows/{workflow_id}/resume", response_model=AgentTurnStarted, status_code=202
 )
-async def decide_agent_approval(
-    approval_id: UUID,
-    payload: AgentDecisionRequest,
+async def resume_workflow(
+    workflow_id: UUID,
+    payload: AgentResumeRequest,
     repo: AgentRepoDep,
     request: Request,
-) -> AgentApprovalDecisionResult:
-    approval = await repo.get_approval(approval_id)
-    if approval is None:
-        raise HTTPException(status_code=404, detail="Approval not found")
-    orchestrator = AgentOrchestrator(repo, execution_deps(request))
+) -> AgentTurnStarted:
+    workflow = await _workflow_or_404(repo, workflow_id)
+    if workflow.status != "waiting" or not workflow.waiting:
+        raise HTTPException(status_code=409, detail="This workflow is not waiting for input.")
+    if workflow.waiting.get("interrupt_id") != payload.interrupt_id:
+        raise HTTPException(status_code=409, detail="That question was already answered.")
+    deps = build_agent_deps(request, payload, llm_required=False)
+    driver = get_workflow_driver(request)
+    ctx = RunContext(deps=deps, repo=repo, session_id=workflow.session_id)
+
+    async def work(sink) -> None:
+        await handle_resume(
+            ctx,
+            sink,
+            driver,
+            workflow=workflow,
+            interrupt_id=payload.interrupt_id,
+            value=payload.value,
+            language=payload.language,
+        )
+
     try:
-        return await orchestrator.decide_approval(approval_id, payload.approved)
-    except ToolError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        turn = await get_turn_manager(request).start(workflow.session_id, "resume", work)
+    except TurnBusyError as error:
+        raise _busy(error) from error
+    return AgentTurnStarted(
+        turn_id=turn.id, session_id=workflow.session_id, workflow_id=workflow.id
+    )
+
+
+@agent_router.post("/workflows/{workflow_id}/cancel", response_model=AgentWorkflow)
+async def cancel_workflow(
+    workflow_id: UUID, repo: AgentRepoDep, request: Request
+) -> AgentWorkflow:
+    workflow = await _workflow_or_404(repo, workflow_id)
+    if workflow.status in {"completed", "failed", "cancelled"}:
+        return workflow
+    deps = build_agent_deps(request)
+    ctx = RunContext(deps=deps, repo=repo, session_id=workflow.session_id)
+    await get_workflow_driver(request).cancel(ctx, workflow, None)
+    return await _workflow_or_404(repo, workflow_id)
+
+
+@agent_router.post("/workflows/start/{name}", response_model=AgentTurnStarted, status_code=202)
+async def start_workflow(
+    name: str,
+    payload: AgentWorkflowStartRequest,
+    repo: AgentRepoDep,
+    request: Request,
+) -> AgentTurnStarted:
+    driver = get_workflow_driver(request)
+    if name not in driver.registry:
+        raise HTTPException(status_code=404, detail="Unknown workflow")
+    if payload.session_id is not None:
+        await _session_or_404(repo, payload.session_id)
+        session_id = payload.session_id
+    else:
+        session_id = (await repo.create_session(title=driver.spec(name).title(payload.language))).id
+    deps = build_agent_deps(request, payload)
+    ctx = RunContext(deps=deps, repo=repo, session_id=session_id)
+
+    async def work(sink) -> None:
+        await handle_start(
+            ctx, sink, driver, name=name, inputs=payload.input, language=payload.language
+        )
+
+    try:
+        turn = await get_turn_manager(request).start(session_id, "start", work)
+    except TurnBusyError as error:
+        raise _busy(error) from error
+    return AgentTurnStarted(turn_id=turn.id, session_id=session_id)
+
+
+# --------------------------------------------------------------------------- embeddings
+
+
+@agent_router.put("/embedding-config")
+async def configure_agent_embedding(
+    payload: AgentEmbeddingConfigRequest, request: Request
+) -> dict[str, Any]:
+    """Keep corpus indexing aligned with the embedding profile saved in the UI."""
+
+    try:
+        config = EmbeddingConfig.from_values(
+            provider=payload.provider,
+            model=payload.model,
+            dimensions=payload.dimensions,
+            api_key=payload.api_key,
+            api_base=payload.api_base,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    changed = activate_embedding_config(request, config)
+    return {
+        "configured": True,
+        "changed": changed,
+        "provider": config.provider,
+        "model": config.model,
+        "dimensions": config.dimensions,
+    }

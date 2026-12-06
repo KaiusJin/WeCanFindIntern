@@ -13,24 +13,11 @@ from wecanfindintern.agent.api import (
     configure_agent_embedding,
     delete_agent_session,
 )
-from wecanfindintern.agent.dependencies import public_agent_error
 from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
-from wecanfindintern.agent.tools import ToolError
 from wecanfindintern.api.app import app
 from wecanfindintern.catalog.api import _repository, jobs_router
 from wecanfindintern.catalog.models import JobPage
 from wecanfindintern.tracker.api import build_tracker_csv, export_tracker_csv
-
-
-def test_agent_llm_errors_hide_internal_details():
-    status, detail = public_agent_error(
-        ToolError("llm_failed", "Agent planner returned a non-object response.")
-    )
-
-    assert status == 502
-    assert detail == "The AI model could not complete this request. Please try again."
-    assert "planner" not in detail.lower()
-    assert "non-object" not in detail.lower()
 
 
 def test_agent_embedding_config_updates_and_wakes_resident_indexer():
@@ -79,15 +66,33 @@ def test_agent_session_delete_route():
         def __init__(self, deleted):
             self.deleted = deleted
 
+        async def list_session_workflow_ids(self, _session_id):
+            return ["thread-1"]
+
         async def delete_session(self, _session_id):
             return self.deleted
 
-    assert asyncio.run(delete_agent_session(uuid4(), repo=FakeAgentRepo(True))) == {"deleted": True}
+    class FakeCheckpoints:
+        deleted: list[str] = []
+
+        async def delete_threads(self, ids):
+            self.deleted.extend(ids)
+
+    checkpoints = FakeCheckpoints()
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(agent_workflows=SimpleNamespace(checkpoints=checkpoints))
+        )
+    )
+    assert asyncio.run(
+        delete_agent_session(uuid4(), repo=FakeAgentRepo(True), request=request)
+    ) == {"deleted": True}
+    assert checkpoints.deleted == ["thread-1"]
 
     from fastapi import HTTPException
 
     try:
-        asyncio.run(delete_agent_session(uuid4(), repo=FakeAgentRepo(False)))
+        asyncio.run(delete_agent_session(uuid4(), repo=FakeAgentRepo(False), request=request))
     except HTTPException as exc:
         assert exc.status_code == 404
     else:
@@ -123,9 +128,12 @@ def test_openapi_contract_covers_frontend_endpoints():
     assert "post" in paths["/api/v1/agent/sessions"]
     assert "put" in paths["/api/v1/agent/embedding-config"]
     assert "delete" in paths["/api/v1/agent/sessions/{session_id}"]
-    assert "post" in paths["/api/v1/agent/sessions/{session_id}/messages/stream"]
-    assert "get" in paths["/api/v1/agent/sessions/{session_id}/tool-calls"]
-    assert "post" in paths["/api/v1/agent/approvals/{approval_id}/decision"]
+    assert "post" in paths["/api/v1/agent/sessions/{session_id}/messages"]
+    assert "get" in paths["/api/v1/agent/turns/{turn_id}/events"]
+    assert "post" in paths["/api/v1/agent/workflows/{workflow_id}/resume"]
+    assert "post" in paths["/api/v1/agent/workflows/{workflow_id}/cancel"]
+    assert "post" in paths["/api/v1/agent/workflows/start/{name}"]
+    assert "get" in paths["/api/v1/agent/sessions/{session_id}/workflows"]
     assert "post" in paths["/api/v1/cover-letter/generate/stream"]
 
     analyze = paths["/api/v1/interview/analyze"]["post"]["requestBody"]["content"][

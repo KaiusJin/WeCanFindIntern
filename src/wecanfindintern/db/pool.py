@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from wecanfindintern.db.migrations import migrate_user_store
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.platform.config import Settings
 
@@ -35,7 +36,9 @@ class Database:
         return (schema_dir / filename).read_text(encoding="utf-8")
 
     async def open(self) -> None:
-        await self.user.open(schema_sql=self._schema_sql("schema_user.sql"))
+        await self.user.open(
+            schema_sql=self._schema_sql("schema_user.sql"), migrate=migrate_user_store
+        )
         await self.catalog.open(schema_sql=self._schema_sql("schema_catalog.sql"))
 
     async def close(self) -> None:

@@ -186,46 +186,10 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     session_id INTEGER NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
+    turn_id TEXT,
+    cards TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     token_count INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS agent_tool_calls (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    public_id TEXT NOT NULL UNIQUE,
-    session_id INTEGER NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    message_id INTEGER REFERENCES agent_messages(id) ON DELETE CASCADE,
-    tool_name TEXT NOT NULL,
-    arguments TEXT NOT NULL DEFAULT '{}',
-    status TEXT NOT NULL DEFAULT 'succeeded' CHECK (status IN ('succeeded', 'failed', 'awaiting_approval')),
-    result TEXT,
-    error TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS agent_approvals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    public_id TEXT NOT NULL UNIQUE,
-    session_id INTEGER NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    tool_name TEXT NOT NULL,
-    arguments TEXT NOT NULL DEFAULT '{}',
-    preview TEXT NOT NULL DEFAULT '{}',
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'denied')),
-    created_at TEXT NOT NULL,
-    decided_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS agent_audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id INTEGER REFERENCES agent_sessions(id) ON DELETE SET NULL,
-    user_intent TEXT,
-    tool_name TEXT,
-    arguments_summary TEXT,
-    approval_status TEXT,
-    result_summary TEXT,
-    error TEXT,
-    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS agent_conversation_summaries (
@@ -243,31 +207,40 @@ CREATE TABLE IF NOT EXISTS agent_conversation_summaries (
     UNIQUE (session_id, version)
 );
 
-CREATE TABLE IF NOT EXISTS agent_memories (
+-- One execution started by a message, a resume, or a page button; owns an event log.
+CREATE TABLE IF NOT EXISTS agent_turns (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     public_id TEXT NOT NULL UNIQUE,
-    session_id INTEGER REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    memory_type TEXT NOT NULL CHECK (memory_type IN (
-        'USER_PREFERENCE', 'CAREER_CONTEXT', 'JOB_TARGET', 'EXPLICIT_FACT',
-        'SKILL_PROFILE', 'EDUCATION_PROFILE', 'WORK_EXPERIENCE', 'APPLICATION_PLAN'
-    )),
-    content TEXT NOT NULL,
-    content_hash TEXT NOT NULL,
-    confidence REAL NOT NULL DEFAULT 1.0,
-    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUPERSEDED', 'EXPIRED')),
-    source_message_id TEXT,
-    superseded_by TEXT,
-    access_count INTEGER NOT NULL DEFAULT 0,
-    last_accessed_at TEXT,
-    expires_at TEXT,
+    session_id INTEGER NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('message', 'resume', 'start')),
+    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'completed', 'failed', 'cancelled')),
+    error TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    finished_at TEXT
 );
 
-CREATE TABLE IF NOT EXISTS agent_user_preferences (
+CREATE TABLE IF NOT EXISTS agent_turn_events (
+    turn_id INTEGER NOT NULL REFERENCES agent_turns(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (turn_id, seq)
+);
+
+-- A long-lived LangGraph thread (public_id is the thread id); its graph state
+-- lives in checkpoints.sqlite3, this row is the queryable index.
+CREATE TABLE IF NOT EXISTS agent_workflows (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    preference_key TEXT NOT NULL UNIQUE,
-    preference_value TEXT NOT NULL,
+    public_id TEXT NOT NULL UNIQUE,
+    session_id INTEGER NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'waiting', 'completed', 'failed', 'cancelled')),
+    waiting TEXT,
+    result TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 
@@ -303,6 +276,65 @@ CREATE TABLE IF NOT EXISTS interview_answers (
     UNIQUE (session_id, question_index)
 );
 
+-- Feedback learning & explicit preferences (Agent v2 §5)
+CREATE TABLE IF NOT EXISTS recommendation_requests (
+    id TEXT PRIMARY KEY,
+    surface TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT '{}',
+    ranker_version TEXT NOT NULL DEFAULT '',
+    model_version INTEGER,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS interaction_events (
+    id TEXT PRIMARY KEY,
+    occurred_at TEXT NOT NULL,
+    event_type TEXT NOT NULL CHECK (
+        event_type IN (
+            'impression', 'open', 'dwell', 'save', 'unsave', 'dismiss',
+            'apply', 'interview', 'offer', 'reject', 'more_like', 'less_like'
+        )
+    ),
+    job_source TEXT NOT NULL DEFAULT 'public',
+    job_id TEXT NOT NULL,
+    surface TEXT NOT NULL CHECK (
+        surface IN ('jobs_board', 'waterlooworks_board', 'assistant', 'plan', 'tracker')
+    ),
+    request_id TEXT,
+    rank INTEGER,
+    dwell_ms INTEGER,
+    reason TEXT,
+    reason_text TEXT,
+    features TEXT NOT NULL DEFAULT '{}',
+    origin TEXT NOT NULL DEFAULT 'user' CHECK (origin IN ('user', 'sync'))
+);
+
+CREATE TABLE IF NOT EXISTS career_preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT 'null',
+    hard INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS feedback_overrides (
+    feature TEXT NOT NULL,
+    value TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('pin', 'ban', 'reset')),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (feature, value)
+);
+
+CREATE TABLE IF NOT EXISTS feedback_models (
+    version INTEGER PRIMARY KEY AUTOINCREMENT,
+    computed_at TEXT NOT NULL,
+    event_count INTEGER NOT NULL DEFAULT 0,
+    affinities TEXT NOT NULL DEFAULT '{}',
+    competitiveness TEXT NOT NULL DEFAULT '{}',
+    taste_pos BLOB,
+    taste_neg BLOB,
+    embedding_version TEXT NOT NULL DEFAULT ''
+);
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_profile_awards_order ON profile_awards(profile_id, position);
 CREATE INDEX IF NOT EXISTS idx_profile_certifications_order ON profile_certifications(profile_id, position);
@@ -325,12 +357,14 @@ CREATE INDEX IF NOT EXISTS idx_tracker_updated_at ON application_tracker(updated
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tracker_external_source ON application_tracker(source_type, external_job_id) WHERE external_job_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tracker_platform_job ON application_tracker(job_id) WHERE job_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_agent_approvals_session_pending ON agent_approvals(session_id, status) WHERE status = 'pending';
-CREATE INDEX IF NOT EXISTS idx_agent_memories_status ON agent_memories(status, updated_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_memories_active_hash ON agent_memories(content_hash) WHERE status = 'ACTIVE';
 CREATE INDEX IF NOT EXISTS idx_agent_messages_session ON agent_messages(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_agent_messages_session_token ON agent_messages(session_id, created_at, id);
-CREATE INDEX IF NOT EXISTS idx_agent_tool_calls_session ON agent_tool_calls(session_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_turns_session ON agent_turns(session_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_workflows_session ON agent_workflows(session_id, status, updated_at);
 
 CREATE INDEX IF NOT EXISTS idx_interview_answers_session ON interview_answers(session_id, question_index);
 CREATE INDEX IF NOT EXISTS idx_interview_sessions_created ON interview_sessions(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_interaction_events_occurred ON interaction_events(occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_interaction_events_type ON interaction_events(event_type, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_interaction_events_job ON interaction_events(job_source, job_id);

@@ -7,8 +7,8 @@ import pytest
 from tests.integration.test_job_sync import apply, feed_row, query_catalog, reset_cursor
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.db.helpers import loads_json
+from wecanfindintern.llm.embeddings import EmbeddingConfig
 from wecanfindintern.recommendations.documents import DOCUMENT_VERSION
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig
 from wecanfindintern.recommendations.indexer import RecommendationIndexer
 from wecanfindintern.recommendations.repository import (
     RecommendationFilters,

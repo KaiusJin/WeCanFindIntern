@@ -19,6 +19,21 @@ class LlmConfig:
     timeout_seconds: float = 15.0
 
 
+@dataclass(frozen=True, slots=True)
+class LlmTiers:
+    """Two model tiers: ``fast`` routes and extracts, ``deep`` drafts and plans."""
+
+    fast: LlmConfig
+    deep: LlmConfig
+
+    @classmethod
+    def single(cls, config: LlmConfig) -> LlmTiers:
+        return cls(fast=config, deep=config)
+
+    def pick(self, tier: str) -> LlmConfig:
+        return self.deep if tier == "deep" else self.fast
+
+
 class LlmRequestMixin(BaseModel):
     """Shared LLM provider fields for HTTP request DTOs."""
 

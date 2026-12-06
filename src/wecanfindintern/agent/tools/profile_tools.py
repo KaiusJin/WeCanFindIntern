@@ -136,7 +136,7 @@ async def tool_propose_profile_update(
 
     parsed = ProposeProfileUpdateArgs.model_validate(args)
     profile = await deps.profile_repo.get_profile()
-    from wecanfindintern.llm.gateway import complete_json
+    from wecanfindintern.llm.gateway import complete_json, json_response_format
 
     if deps.llm_config is None:
         raise ToolError("llm_config_missing", "AI model configuration is required.")
@@ -146,6 +146,8 @@ async def tool_propose_profile_update(
             provider=deps.llm_config.provider,
             model_name=deps.llm_config.model_name,
             api_key=deps.llm_config.api_key,
+            api_base=deps.llm_config.api_base,
+            response_format=json_response_format(deps.llm_config.provider),
             system_prompt=(
                 "You draft structured Profile changes for a job-seeker workspace. "
                 'Output JSON only: {"changes": [{"section", "field", "old_value", '

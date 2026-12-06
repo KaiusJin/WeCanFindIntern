@@ -22,11 +22,11 @@ from wecanfindintern.catalog.models import JobListFilters
 from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
 from wecanfindintern.interview.repository import InterviewRepository
 from wecanfindintern.llm import cache as llm_cache
+from wecanfindintern.llm.embeddings import EmbeddingConfig
 from wecanfindintern.platform.config import Settings
 from wecanfindintern.platform.scheduler import TaskScheduler
 from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry
 from wecanfindintern.profile.repository import ProfileRepository
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig
 from wecanfindintern.recommendations.indexer import RecommendationIndexer
 from wecanfindintern.recommendations.repository import (
     RecommendationFilters,

@@ -13,6 +13,10 @@ from wecanfindintern.catalog.models import JobDetail, JobListFilters, JobListIte
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
 from wecanfindintern.llm.config import LlmConfig
+from wecanfindintern.llm.embeddings import (
+    EmbeddingConfig,
+    EmbeddingGateway,
+)
 from wecanfindintern.profile.domain.projections import (
     extract_profile_skills,
     format_education_stage,
@@ -30,10 +34,6 @@ from wecanfindintern.recommendations import (
 )
 from wecanfindintern.recommendations.cache import build_cache_key
 from wecanfindintern.recommendations.documents import build_profile_query
-from wecanfindintern.recommendations.embeddings import (
-    EmbeddingConfig,
-    EmbeddingGateway,
-)
 from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,

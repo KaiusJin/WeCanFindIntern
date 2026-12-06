@@ -8,7 +8,7 @@ from collections import OrderedDict
 from typing import Literal
 
 from wecanfindintern.db.sqlite import SqliteStore
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig, EmbeddingGateway
+from wecanfindintern.llm.embeddings import EmbeddingConfig, EmbeddingGateway
 from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 
 SemanticSource = Literal["public", "waterloo_work"]

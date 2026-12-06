@@ -6,21 +6,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
-MEMORY_TYPES = {
-    "USER_PREFERENCE",
-    "CAREER_CONTEXT",
-    "JOB_TARGET",
-    "EXPLICIT_FACT",
-    "SKILL_PROFILE",
-    "EDUCATION_PROFILE",
-    "WORK_EXPERIENCE",
-    "APPLICATION_PLAN",
-}
-
-MEMORY_STATUS_ACTIVE = "ACTIVE"
-MEMORY_STATUS_SUPERSEDED = "SUPERSEDED"
-MEMORY_STATUS_EXPIRED = "EXPIRED"
-
 
 @dataclass(frozen=True)
 class MemoryMessage:
@@ -57,38 +42,6 @@ class ConversationSummary:
 
 
 @dataclass(frozen=True)
-class MemoryRecord:
-    id: UUID
-    memory_type: str
-    content: str
-    content_hash: str
-    confidence: float
-    status: str = MEMORY_STATUS_ACTIVE
-    session_id: UUID | None = None
-    source_message_id: UUID | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
-    expires_at: datetime | None = None
-    access_count: int = 0
-    last_accessed_at: datetime | None = None
-
-
-@dataclass(frozen=True)
-class MemoryCandidate:
-    memory_type: str
-    content: str
-    confidence: float
-    source_message_id: UUID | None
-    ttl_days: int | None = None
-
-
-@dataclass(frozen=True)
-class RecalledMemory:
-    record: MemoryRecord
-    score: float
-
-
-@dataclass(frozen=True)
 class WindowSelection:
     window: list[MemoryMessage]
     token_count: int
@@ -103,11 +56,8 @@ class WorkingContext:
     session_id: UUID
     summary_text: str | None
     window: list[MemoryMessage]
-    recalled_memories: list[RecalledMemory]
-    preferences: dict[str, str] = field(default_factory=dict)
     window_token_count: int = 0
     summary_token_count: int = 0
-    memory_token_count: int = 0
     diagnostics: dict = field(default_factory=dict)
 
 
@@ -117,9 +67,4 @@ class MaintenanceReport:
     summarized: bool
     summary_version: int | None
     evicted_message_count: int
-    extraction_ran: bool
-    candidates_extracted: int
-    memories_added: int
-    memories_updated: int
-    memories_skipped: int
     errors: list[str] = field(default_factory=list)

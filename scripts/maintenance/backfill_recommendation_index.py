@@ -9,11 +9,11 @@ import json
 from dataclasses import asdict
 
 from wecanfindintern.db.pool import Database
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.recommendations.embeddings import (
+from wecanfindintern.llm.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
+from wecanfindintern.platform.config import Settings
 from wecanfindintern.recommendations.indexer import RecommendationIndexer
 from wecanfindintern.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
 

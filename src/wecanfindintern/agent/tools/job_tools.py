@@ -164,10 +164,8 @@ async def tool_analyse_job(args: dict[str, Any], deps: AgentDeps, phase: str) ->
     parsed = AnalyseJobArgs.model_validate(args)
 
     async def load_preferences() -> dict[str, str]:
-        if deps.memory is None:
-            return {}
         try:
-            return dict(await deps.memory.get_preferences())
+            return dict(await deps.load_preferences())
         except Exception:  # pragma: no cover - preferences are advisory
             return {}
 
@@ -260,10 +258,8 @@ async def tool_compare_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) -
         )
 
     async def load_preferences() -> dict[str, str]:
-        if deps.memory is None:
-            return {}
         try:
-            return dict(await deps.memory.get_preferences())
+            return dict(await deps.load_preferences())
         except Exception:  # pragma: no cover - preferences are advisory
             return {}
 

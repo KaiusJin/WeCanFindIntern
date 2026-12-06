@@ -1,37 +1,23 @@
-"""SQLite persistence for agent memory (summaries, long-term memories, preferences)."""
+"""SQLite persistence for agent conversation memory (window and rolling summary)."""
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
-from hashlib import sha256
 from uuid import UUID
 
 from wecanfindintern.agent.memory.models import (
-    MEMORY_STATUS_ACTIVE,
-    MEMORY_STATUS_EXPIRED,
-    MEMORY_STATUS_SUPERSEDED,
     ConversationSummary,
     MemoryMessage,
-    MemoryRecord,
     SessionMemoryState,
 )
 from wecanfindintern.db.helpers import (
     dumps_json,
-    format_dt,
-    in_clause,
     loads_json,
-    new_uuid,
     parse_dt,
     parse_uuid,
     utc_now_iso,
 )
 from wecanfindintern.db.sqlite import WRITE_PRIORITY_USER, SqliteStore
-
-
-def memory_content_hash(content: str) -> str:
-    normalized = " ".join(content.strip().lower().split())
-    return sha256(normalized.encode("utf-8")).hexdigest()
 
 
 class AgentMemoryStore:
@@ -240,187 +226,3 @@ class AgentMemoryStore:
             )
 
         await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    # ------------------------------------------------------------------
-    # Long-term memories
-    # ------------------------------------------------------------------
-
-    async def insert_memory(
-        self,
-        *,
-        session_id: UUID | None,
-        memory_type: str,
-        content: str,
-        confidence: float,
-        source_message_id: UUID | None,
-        expires_at: datetime | None,
-    ) -> UUID | None:
-        """Insert one memory; returns None when an identical active one exists."""
-
-        content_hash = memory_content_hash(content)
-        now = utc_now_iso()
-
-        def _op(conn: sqlite3.Connection) -> UUID | None:
-            internal_session_id = None
-            if session_id is not None:
-                srow = conn.execute(
-                    "SELECT id FROM agent_sessions WHERE public_id = ?;",
-                    (str(session_id),),
-                ).fetchone()
-                if srow is None:
-                    return None
-                internal_session_id = srow["id"]
-            row = conn.execute(
-                """INSERT INTO agent_memories (
-                    public_id, session_id, memory_type, content, content_hash,
-                    confidence, source_message_id, expires_at, created_at, updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (content_hash) WHERE status = 'ACTIVE' DO NOTHING
-                RETURNING public_id;""",
-                (
-                    new_uuid(),
-                    internal_session_id,
-                    memory_type,
-                    content,
-                    content_hash,
-                    float(confidence),
-                    str(source_message_id) if source_message_id is not None else None,
-                    format_dt(expires_at),
-                    now,
-                    now,
-                ),
-            ).fetchone()
-            return parse_uuid(row["public_id"]) if row else None
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def supersede_memory(
-        self, old_memory_id: UUID, new_memory_id: UUID
-    ) -> None:
-        now = utc_now_iso()
-
-        def _op(conn: sqlite3.Connection) -> None:
-            conn.execute(
-                """UPDATE agent_memories
-                SET status = ?, superseded_by = ?, updated_at = ?
-                WHERE public_id = ? AND status = ?;""",
-                (
-                    MEMORY_STATUS_SUPERSEDED,
-                    str(new_memory_id),
-                    now,
-                    str(old_memory_id),
-                    MEMORY_STATUS_ACTIVE,
-                ),
-            )
-
-        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def load_active_memories(self, limit: int) -> list[MemoryRecord]:
-        now = utc_now_iso()
-
-        def _read(conn: sqlite3.Connection) -> list[dict]:
-            return conn.execute(
-                """SELECT m.public_id AS id, s.public_id AS session_id,
-                    m.memory_type, m.content,
-                    m.content_hash, m.confidence, m.status,
-                    m.source_message_id, m.access_count, m.last_accessed_at, m.expires_at,
-                    m.created_at, m.updated_at
-                FROM agent_memories m
-                LEFT JOIN agent_sessions s ON s.id = m.session_id
-                WHERE m.status = ? AND (m.expires_at IS NULL OR m.expires_at > ?)
-                ORDER BY m.updated_at DESC
-                LIMIT ?;""",
-                (MEMORY_STATUS_ACTIVE, now, limit),
-            ).fetchall()
-
-        rows = await self.store.read(_read)
-        return [
-            MemoryRecord(
-                id=parse_uuid(row["id"]),
-                session_id=parse_uuid(row["session_id"]),
-                memory_type=row["memory_type"],
-                content=row["content"],
-                content_hash=row["content_hash"],
-                confidence=float(row["confidence"]),
-                status=row["status"],
-                source_message_id=parse_uuid(row["source_message_id"]),
-                access_count=row["access_count"] or 0,
-                last_accessed_at=parse_dt(row["last_accessed_at"]),
-                expires_at=parse_dt(row["expires_at"]),
-                created_at=parse_dt(row["created_at"]),
-                updated_at=parse_dt(row["updated_at"]),
-            )
-            for row in rows
-        ]
-
-    async def touch_memory_access(self, memory_ids: list[UUID]) -> None:
-        if not memory_ids:
-            return
-        now = utc_now_iso()
-        clause, params = in_clause([str(mid) for mid in memory_ids])
-
-        def _op(conn: sqlite3.Connection) -> None:
-            conn.execute(
-                f"""UPDATE agent_memories
-                SET access_count = access_count + 1, last_accessed_at = ?
-                WHERE public_id IN {clause};""",
-                [now, *params],
-            )
-
-        await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def count_active_memories(self) -> int:
-        def _read(conn: sqlite3.Connection) -> int:
-            row = conn.execute(
-                "SELECT count(*) AS total FROM agent_memories WHERE status = ?;",
-                (MEMORY_STATUS_ACTIVE,),
-            ).fetchone()
-            return int(row["total"]) if row else 0
-
-        return await self.store.read(_read)
-
-    async def expire_lowest_value_memories(self, excess: int) -> int:
-        if excess <= 0:
-            return 0
-        now = utc_now_iso()
-
-        def _op(conn: sqlite3.Connection) -> int:
-            cur = conn.execute(
-                """UPDATE agent_memories
-                SET status = ?, updated_at = ?
-                WHERE public_id IN (
-                    SELECT public_id FROM agent_memories
-                    WHERE status = ?
-                    ORDER BY confidence ASC,
-                        COALESCE(last_accessed_at, created_at) ASC
-                    LIMIT ?
-                );""",
-                (MEMORY_STATUS_EXPIRED, now, MEMORY_STATUS_ACTIVE, excess),
-            )
-            return cur.rowcount or 0
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    async def delete_memory(self, memory_id: UUID) -> bool:
-        def _op(conn: sqlite3.Connection) -> bool:
-            cur = conn.execute(
-                "DELETE FROM agent_memories WHERE public_id = ?;",
-                (str(memory_id),),
-            )
-            return (cur.rowcount or 0) > 0
-
-        return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
-
-    # ------------------------------------------------------------------
-    # Explicit preferences
-    # ------------------------------------------------------------------
-
-    async def load_user_preferences(self) -> dict[str, str]:
-        def _read(conn: sqlite3.Connection) -> dict[str, str]:
-            rows = conn.execute(
-                "SELECT preference_key, preference_value FROM agent_user_preferences;"
-            ).fetchall()
-            return {row["preference_key"]: row["preference_value"] for row in rows}
-
-        return await self.store.read(_read)

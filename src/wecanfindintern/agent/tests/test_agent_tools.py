@@ -255,7 +255,7 @@ def _deps(*, job_repo=None, tracker=None, profile=None, ww=None):
         tracker_repo=tracker or FakeTrackerRepo(),
         profile_repo=profile or FakeProfileRepo(),
         waterlooworks=ww or FakeWaterlooWorks(),
-        llm_config=None,
+        llm=None,
     )
 
 

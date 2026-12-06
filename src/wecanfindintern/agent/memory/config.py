@@ -24,18 +24,8 @@ class MemorySettings:
     summary_retain_tokens: int = _int("AGENT_MEMORY_SUMMARY_RETAIN_TOKENS", 5000)
     summary_max_tokens: int = _int("AGENT_MEMORY_SUMMARY_MAX_TOKENS", 2000)
 
-    extraction_min_new_tokens: int = _int("AGENT_MEMORY_EXTRACTION_MIN_NEW_TOKENS", 200)
+    extraction_min_new_tokens: int = _int("AGENT_MEMORY_EXTRACTION_MIN_NEW_TOKENS", 120)
     extraction_max_messages: int = _int("AGENT_MEMORY_EXTRACTION_MAX_MESSAGES", 80)
-    extraction_min_confidence: float = _float("AGENT_MEMORY_EXTRACTION_MIN_CONFIDENCE", 0.5)
-
-    recall_limit: int = _int("AGENT_MEMORY_RECALL_LIMIT", 20)
-    recall_max_tokens: int = _int("AGENT_MEMORY_RECALL_MAX_TOKENS", 3000)
-    recall_fallback_limit: int = _int("AGENT_MEMORY_RECALL_FALLBACK_LIMIT", 10)
-    recall_recency_half_life_days: float = _float(
-        "AGENT_MEMORY_RECALL_RECENCY_HALF_LIFE_DAYS", 14.0
-    )
-
-    max_active_memories: int = _int("AGENT_MEMORY_MAX_ACTIVE_MEMORIES", 2000)
     maintenance_inline: bool = (
         os.getenv("AGENT_MEMORY_MAINTENANCE_INLINE", "0").strip().lower()
         in {"1", "true", "yes", "on"}

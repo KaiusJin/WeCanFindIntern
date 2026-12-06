@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from wecanfindintern.agent.catalog import TOOL_CATALOG
 from wecanfindintern.agent.contracts import AgentDeps, LlmConfig, ToolError
 from wecanfindintern.agent.tools.interview_tools import tool_generate_interview_questions
 from wecanfindintern.agent.tools.job_tools import (
@@ -44,13 +43,6 @@ TOOL_HANDLERS: dict[str, Any] = {
 }
 
 
-def is_write_tool(name: str) -> bool:
-    for spec in TOOL_CATALOG:
-        if spec["name"] == name:
-            return bool(spec["mutates"])
-    return False
-
-
 async def run_tool(
     name: str,
     arguments: dict[str, Any],
@@ -86,7 +78,6 @@ __all__ = [
     "LlmConfig",
     "TOOL_HANDLERS",
     "ToolError",
-    "is_write_tool",
     "profile_summary",
     "run_tool",
     "summarize_for_llm",

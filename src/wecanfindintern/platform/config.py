@@ -41,3 +41,12 @@ class Settings:
             ),
             schema_dir=_DEFAULT_SCHEMA_DIR,
         )
+
+    @property
+    def checkpoint_db_path(self) -> Path:
+        """LangGraph workflow checkpoints, kept beside the user database."""
+
+        explicit = os.getenv("WCFI_CHECKPOINT_DB_PATH")
+        if explicit:
+            return Path(explicit).expanduser().resolve()
+        return self.user_db_path.parent / "checkpoints.sqlite3"

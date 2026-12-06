@@ -11,13 +11,13 @@ from typing import Any
 
 from wecanfindintern.db.helpers import dumps_json, loads_json, utc_now_iso
 from wecanfindintern.db.sqlite import WRITE_PRIORITY_BACKGROUND, SqliteStore
+from wecanfindintern.llm.embeddings import EmbeddingConfig, EmbeddingGateway
 from wecanfindintern.recommendations.documents import (
     DOCUMENT_VERSION,
     RecommendationDocument,
     build_public_document,
     build_waterloo_document,
 )
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig, EmbeddingGateway
 from wecanfindintern.recommendations.vector_cache import (
     encode_vector_blob,
     vector_matrix_cache,

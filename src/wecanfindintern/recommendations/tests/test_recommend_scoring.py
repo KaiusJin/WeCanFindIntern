@@ -62,7 +62,7 @@ def test_cplusplus_style_terms_match_with_custom_boundaries():
 
 
 def test_alias_expansion_matches_either_side():
-    assert expand_skill_terms({"js"}) == {"js", "javascript"}
+    assert expand_skill_terms({"js"}) == {"js", "javascript", "ecmascript"}
     tags = expand_skill_tags(["JavaScript"])
     assert "js" in tags
     scored = score_candidate(

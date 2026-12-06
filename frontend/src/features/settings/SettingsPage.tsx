@@ -8,9 +8,10 @@ import { SelectMenu, type Choice } from "../../shared/ui/SelectMenu";
 import { revealField, useFieldErrors } from "../../shared/ui/fieldErrors";
 import { handleGlassMenuKey } from "../../shared/ui/glass-menu-keyboard";
 import { AppearanceControl } from "./components/AppearanceControl";
+import { getCliStatus, type CliStatus } from "./api";
 import {
-  EMBEDDING_DEFAULTS, EMBEDDING_PROVIDERS, KEY_FIELD_TEXT, keyFieldFor, MODEL_GROUPS, splitModelValue,
-  type AiSettings, type SettingsField,
+  CLI_MODEL_FIELDS, CLI_TEXT, EMBEDDING_DEFAULTS, EMBEDDING_PROVIDERS, isCliProvider, isKeyless, KEY_FIELD_TEXT, keyFieldFor,
+  MODEL_GROUPS, splitModelValue, type AiSettings, type CliProvider, type SettingsField,
 } from "./model";
 import { saveSettings, savedSettings, settingsAttention } from "./store";
 
@@ -36,6 +37,27 @@ function validUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Installed / signed-in state of the selected CLI, checked when it is chosen. */
+function CliStatusLine({ provider }: { provider: CliProvider }) {
+  const [status, setStatus] = useState<CliStatus | null | "error">(null);
+  useEffect(() => {
+    let cancelled = false;
+    setStatus(null);
+    getCliStatus()
+      .then((all) => { if (!cancelled) setStatus(all[provider] ?? "error"); })
+      .catch(() => { if (!cancelled) setStatus("error"); });
+    return () => { cancelled = true; };
+  }, [provider]);
+  const text = CLI_TEXT[provider];
+  let message: string;
+  if (status === null) message = `Checking ${text.name}…`;
+  else if (status === "error") message = `${text.name} status could not be checked.`;
+  else if (!status.installed) message = `${text.name} is not installed, or not on PATH. ${status.detail ?? ""}`.trim();
+  else if (status.logged_in === false) message = `${text.name} ${status.version ?? ""} is installed but not signed in. Run \`${text.login}\` in a terminal.`;
+  else message = `${text.name} ${status.version ?? ""} ready${status.logged_in ? " and signed in" : ""}.`;
+  return <p className="field-hint" id="setting-cli-status" aria-live="polite">{message}</p>;
 }
 
 function AiConfiguration() {
@@ -69,6 +91,8 @@ function AiConfiguration() {
   const keyField = keyFieldFor(provider);
   const keyText = KEY_FIELD_TEXT[provider] ?? { label: "API Key", placeholder: "Enter your API key" };
   const ollama = provider === "Ollama";
+  const cli = isCliProvider(provider) ? provider : null;
+  const keyless = isKeyless(provider);
 
   function update(patch: Partial<Draft>, ...fields: SettingsField[]) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -104,6 +128,8 @@ function AiConfiguration() {
       ...draft,
       ollamaModel: draft.ollamaModel.trim(),
       ollamaBaseUrl: draft.ollamaBaseUrl.trim(),
+      codexModel: draft.codexModel.trim(),
+      claudeModel: draft.claudeModel.trim(),
       embeddingModel: draft.embeddingModel.trim(),
       embeddingDimensions: Number(draft.embeddingDimensions || 768),
       embeddingBaseUrl: draft.embeddingBaseUrl.trim(),
@@ -125,13 +151,13 @@ function AiConfiguration() {
           id="setting-selected-model-menu" tabIndex={-1}>
           <span className="field-label">AI model</span>
           <SelectMenu label="AI model" choices={modelChoices} value={draft.selectedModel} width={268}
-            onChange={(value) => update({ selectedModel: value }, "setting-selected-model", "setting-api-key", "setting-ollama-model", "setting-ollama-base-url")} />
+            onChange={(value) => update({ selectedModel: value }, "setting-selected-model", "setting-api-key", "setting-ollama-model", "setting-ollama-base-url", "setting-cli-model")} />
         </div>
         {errors.message("setting-selected-model")}
-        <div id="setting-api-key-group" style={{ display: ollama ? "none" : undefined }}>
+        <div id="setting-api-key-group" style={{ display: keyless ? "none" : undefined }}>
           <label className="field-label" htmlFor="setting-api-key" id="setting-key-label">{keyText.label}</label>
           <GlassInput className={errors.hostClass("setting-api-key", "settings-key-field")} type={keyVisible ? "text" : "password"}
-            id="setting-api-key" placeholder={keyText.placeholder} autoComplete="off" disabled={ollama}
+            id="setting-api-key" placeholder={keyText.placeholder} autoComplete="off" disabled={keyless}
             value={keyField ? draft[keyField] : ""} {...errors.field("setting-api-key")}
             onChange={(event) => keyField && update({ [keyField]: event.currentTarget.value }, "setting-api-key")}
             trailing={
@@ -151,10 +177,21 @@ function AiConfiguration() {
           <p className="field-hint">Use the name of a model you’ve pulled locally.</p>
           <label className="field-label" htmlFor="setting-ollama-base-url">Ollama base URL</label>
           <GlassInput id="setting-ollama-base-url" className={errors.hostClass("setting-ollama-base-url")} value={draft.ollamaBaseUrl}
-            placeholder="http://localhost:11434/v1" autoComplete="off" {...errors.field("setting-ollama-base-url")}
+            placeholder="http://localhost:11434" autoComplete="off" {...errors.field("setting-ollama-base-url")}
             onChange={(event) => update({ ollamaBaseUrl: event.currentTarget.value }, "setting-ollama-base-url")} />
           {errors.message("setting-ollama-base-url")}
         </div>
+        {cli && (
+          <div id="cli-config-group">
+            <label className="field-label" htmlFor="setting-cli-model">{CLI_TEXT[cli].name} model (optional)</label>
+            <GlassInput id="setting-cli-model" className={errors.hostClass("setting-cli-model")} value={draft[CLI_MODEL_FIELDS[cli]]}
+              placeholder={CLI_TEXT[cli].placeholder} autoComplete="off" {...errors.field("setting-cli-model")}
+              onChange={(event) => update({ [CLI_MODEL_FIELDS[cli]]: event.currentTarget.value }, "setting-cli-model")} />
+            {errors.message("setting-cli-model")}
+            <CliStatusLine provider={cli} />
+            <p className="field-hint">Runs the CLI on this computer with your own subscription. Each request starts the CLI, so replies are slower than an API key. Embeddings still use the Embeddings tab.</p>
+          </div>
+        )}
       </div>
       <div className="preferences-pane" role="tabpanel" aria-label="Embeddings" hidden={section !== 1}>
         <div className="settings-picker" data-field-control="" onKeyDown={handleGlassMenuKey} id="setting-embedding-provider-menu" tabIndex={-1}>
