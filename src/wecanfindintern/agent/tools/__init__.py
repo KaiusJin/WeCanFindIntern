@@ -40,8 +40,6 @@ TOOL_HANDLERS: dict[str, Any] = {
     "add_into_tracker": tool_add_into_tracker,
     "update_tracker_stage": tool_update_tracker_stage,
     "remove_from_tracker": tool_remove_from_tracker,
-    # Compatibility for approvals created before the tool was generalized.
-    "remove_interested": tool_remove_from_tracker,
     "update_profile": tool_update_profile,
 }
 

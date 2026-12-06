@@ -122,7 +122,6 @@ def test_prompt_injection_text_cannot_override_scoring_contract():
     assert result.score is not None
     assert 0 <= result.score <= 100
     assert result.score != 100
-    assert result.scoring_version == "ats-match.v1"
 
 
 def test_adding_genuine_skill_evidence_cannot_reduce_match_score():

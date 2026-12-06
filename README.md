@@ -89,18 +89,13 @@ API contracts, and local SQLite databases.
 
 ## Documentation
 
-- [Technical Documentation](docs/TECHNICAL_DOCUMENTATION.md) — complete runtime,
-  architecture, data ownership, workflows, state transitions, and implementation
-  contracts.
-- [Documentation Index](docs/README.md) — module guides, reference contracts,
-  operations, and recovery paths.
-- [Operations and Verification](docs/modules/operations.md) — setup, collection,
-  scheduling, maintenance, and acceptance commands.
-- [Cloud Job Feed](docs/CLOUD_JOB_FEED.md) — Supabase, R2, Actions configuration and usage estimates.
-- [Desktop Application](docs/DESKTOP.md) — packaging, local data, secure storage,
-  backups, platform builds, and startup recovery.
-- [Reliability and Recovery](docs/RELIABILITY_AND_RECOVERY.md) — retries,
-  partial outcomes, idempotent reruns, concurrency, and operator actions.
+Each part of the code has a `README.md` next to it:
+
+- [Backend overview](src/wecanfindintern/README.md) — packages, boundaries, and how to run
+- [Frontend](frontend/README.md)
+- [Desktop app](desktop/README.md)
+- [Scripts](scripts/README.md)
+- [Tests](tests/README.md)
 
 ## Responsible use
 

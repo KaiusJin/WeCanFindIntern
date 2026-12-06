@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator
 
 from wecanfindintern.domain.classification import OpportunityType
 from wecanfindintern.llm.providers import ProviderName
@@ -71,20 +71,9 @@ class AgentJobContext(BaseModel):
 
 
 class AgentContext(BaseModel):
-    """Jobs explicitly attached to the current Agent message.
+    """Jobs explicitly attached to the current Agent message."""
 
-    ``job`` is retained for older clients. New clients send ``jobs`` so one
-    turn can carry several roles into comparison and batch tools.
-    """
-
-    jobs: list[AgentJobContext] = Field(default_factory=list, max_length=5)
-    job: AgentJobContext | None = None
-
-    @model_validator(mode="after")
-    def require_job_context(self) -> AgentContext:
-        if not self.jobs and self.job is None:
-            raise ValueError("At least one attached job is required.")
-        return self
+    jobs: list[AgentJobContext] = Field(..., min_length=1, max_length=5)
 
 
 class AgentMessageRequest(BaseModel):

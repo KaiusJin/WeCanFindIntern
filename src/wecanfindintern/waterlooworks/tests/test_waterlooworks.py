@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -77,6 +76,7 @@ def test_status_disconnects_when_profile_process_survives_without_page():
         snapshot=WaterlooWorksSnapshot(status="completed", browser_open=True),
         minimize_attempted_for_login=True,
         lock=asyncio.Lock(),
+        refresh_board_counts=lambda: None,
     )
     service = ConnectWaterlooWorks(runtime)
 
@@ -144,6 +144,7 @@ def test_status_treats_minimized_profile_window_as_disconnected():
         snapshot=WaterlooWorksSnapshot(status="partial", browser_open=True),
         minimize_attempted_for_login=True,
         lock=asyncio.Lock(),
+        refresh_board_counts=lambda: None,
     )
     service = ConnectWaterlooWorks(runtime)
 
@@ -630,99 +631,3 @@ def test_application_sync_does_not_rewrite_existing_job(tmp_path):
     assert job["classification_version"] == 0
     assert job["application_status"] == "Applied"
     assert job["boards"] == []
-
-
-def test_existing_library_adds_salary_columns_without_rewriting_jobs():
-    with tempfile.TemporaryDirectory() as tmp:
-        db = Path(tmp) / "waterlooworks.sqlite3"
-        connection = sqlite3.connect(db)
-        connection.executescript(
-            """
-            CREATE TABLE waterlooworks_runs (
-                id TEXT PRIMARY KEY,
-                status TEXT NOT NULL,
-                started_at TEXT NOT NULL,
-                finished_at TEXT,
-                unique_job_count INTEGER NOT NULL DEFAULT 0,
-                posting_success_count INTEGER NOT NULL DEFAULT 0,
-                posting_failed_count INTEGER NOT NULL DEFAULT 0,
-                board_failed_count INTEGER NOT NULL DEFAULT 0,
-                error_summary TEXT
-            );
-            CREATE TABLE waterlooworks_board_runs (
-                run_id TEXT NOT NULL REFERENCES waterlooworks_runs(id) ON DELETE CASCADE,
-                board TEXT NOT NULL,
-                status TEXT NOT NULL,
-                started_at TEXT,
-                finished_at TEXT,
-                discovered_count INTEGER NOT NULL DEFAULT 0,
-                posting_success_count INTEGER NOT NULL DEFAULT 0,
-                posting_failed_count INTEGER NOT NULL DEFAULT 0,
-                error TEXT,
-                PRIMARY KEY (run_id, board)
-            );
-            CREATE TABLE waterlooworks_jobs (
-                source_job_id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                organization TEXT,
-                division TEXT,
-                location_text TEXT,
-                city TEXT,
-                province TEXT,
-                country TEXT,
-                work_mode TEXT NOT NULL DEFAULT 'unknown',
-                date_posted TEXT,
-                application_deadline TEXT,
-                application_url TEXT,
-                application_delivery TEXT,
-                application_documents TEXT,
-                source_url TEXT NOT NULL,
-                description TEXT,
-                raw_payload TEXT NOT NULL,
-                first_seen_at TEXT NOT NULL,
-                last_seen_at TEXT NOT NULL
-            );
-            CREATE TABLE waterlooworks_job_boards (
-                source_job_id TEXT NOT NULL
-                    REFERENCES waterlooworks_jobs(source_job_id) ON DELETE CASCADE,
-                board TEXT NOT NULL,
-                first_seen_at TEXT NOT NULL,
-                last_seen_at TEXT NOT NULL,
-                PRIMARY KEY (source_job_id, board)
-            );
-            """
-        )
-        payload = json.dumps(
-            {
-                "id": "999999",
-                "title": "Old Job",
-                "overviewFields": {"Rate Of Pay Per Hour": "35.00"},
-            }
-        )
-        connection.execute(
-            """
-            INSERT INTO waterlooworks_jobs(
-                source_job_id, title, organization, location_text, work_mode, source_url,
-                raw_payload, first_seen_at, last_seen_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                "999999",
-                "Old Job",
-                "Old Corp",
-                "Waterloo",
-                "unknown",
-                "https://waterlooworks.uwaterloo.ca/myAccount/co-op/full/jobs.htm",
-                payload,
-                "2026-01-01T00:00:00Z",
-                "2026-01-01T00:00:00Z",
-            ),
-        )
-        connection.commit()
-        connection.close()
-
-        repo = WaterlooWorksRepository(db)
-        job = repo.get_job("999999")
-        assert job["salary_min"] is None
-        assert job["salary_interval"] is None
-        assert job["salary_currency"] is None

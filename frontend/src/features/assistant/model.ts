@@ -51,7 +51,7 @@ export function recommendations(calls: ToolCall[]): AgentJob[] {
   return [...jobs.values()];
 }
 
-const TRACKER_WRITES = new Set(["add_into_tracker", "update_tracker_stage", "remove_from_tracker", "remove_interested"]);
+const TRACKER_WRITES = new Set(["add_into_tracker", "update_tracker_stage", "remove_from_tracker"]);
 export function turnEffects(turn: Turn) {
   const calls = turn.tool_calls.filter((call) => call.status === "succeeded");
   return { applications: calls.some((call) => TRACKER_WRITES.has(call.tool_name)), profile: calls.some((call) => call.tool_name === "update_profile") };

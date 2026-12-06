@@ -55,7 +55,7 @@ def infer_waterloo_opportunity_type(boards: list[str] | None) -> str | None:
 def resolve_waterloo_opportunity_type(
     stored_value: str | None, boards: list[str] | None
 ) -> str | None:
-    """Apply board semantics before legacy stored values without rewriting rows."""
+    """Prefer the type implied by boards, then the stored value."""
 
     return infer_waterloo_opportunity_type(boards) or (
         stored_value.strip().lower() if stored_value and stored_value.strip() else None

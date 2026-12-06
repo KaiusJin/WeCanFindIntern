@@ -60,8 +60,7 @@ def _context_text(context: dict[str, Any] | None) -> str:
         return "No jobs are attached."
     jobs = context.get("jobs")
     if not isinstance(jobs, list) or not jobs:
-        legacy_job = context.get("job") or context
-        jobs = [legacy_job] if isinstance(legacy_job, dict) else []
+        return "No jobs are attached."
     rendered: list[str] = []
     for index, job in enumerate(jobs[:5], start=1):
         if not isinstance(job, dict):

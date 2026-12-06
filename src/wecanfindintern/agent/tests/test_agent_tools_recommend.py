@@ -1,7 +1,7 @@
 """Tool-level tests for the rewritten recommend_jobs pipeline.
 
 Covers the N+1 regression guard (single recall call, no per-job get_job), the
-compatibility path for lightweight repositories, tracked-job exclusion, LLM
+recent-jobs fallback when recall is empty, tracked-job exclusion, LLM
 re-rank application and silent degradation, determinism, and cache behavior.
 """
 
@@ -36,7 +36,10 @@ class RecallJobRepo:
         self.recall_calls = 0
         self.last_exclude_ids = None
 
-    async def list_jobs_for_recommendation(self, *, skills, exclude_public_ids, limit):
+    async def jobs_library_version(self):
+        return "test"
+
+    async def list_jobs_for_recommendation(self, *, skills, exclude_public_ids, limit, **filters):
         self.recall_calls += 1
         self.last_exclude_ids = [str(value) for value in exclude_public_ids]
         excluded = set(self.last_exclude_ids)
@@ -51,19 +54,25 @@ class RecallJobRepo:
             if str(job.id) not in excluded
         ]
 
-    async def list_jobs(self, filters):  # compat path must not run
-        raise AssertionError("compat list_jobs used although recall path exists")
+    async def list_jobs(self, filters):  # recent-jobs path must not run
+        raise AssertionError("recent list_jobs used although recall path exists")
 
     async def get_job(self, job_id):  # N+1 path must not run
         raise AssertionError("per-job get_job used although recall path exists")
 
 
-class CompatJobRepo:
-    """Legacy repository shape: list_jobs + per-job get_job only."""
+class RecentJobRepo:
+    """Repository whose recall finds nothing, so recent jobs are used."""
 
     def __init__(self, jobs):
         self.jobs = jobs
         self.get_job_calls = 0
+
+    async def jobs_library_version(self):
+        return "test"
+
+    async def list_jobs_for_recommendation(self, **kwargs):
+        return []
 
     async def list_jobs(self, filters):
         return SimpleNamespace(items=list(self.jobs))
@@ -198,21 +207,21 @@ def test_tracked_jobs_are_excluded_via_recall_args():
     assert returned_all == {str(job_a.id), str(job_b.id)}
 
 
-def test_compat_path_still_works_for_lightweight_repos():
+def test_recent_jobs_used_when_recall_is_empty():
     job = make_job()
-    repo = CompatJobRepo([job])
+    repo = RecentJobRepo([job])
     deps = make_deps(job_repo=repo)
     result = run_recommend(deps)
     assert repo.get_job_calls == 1
     recommendations = result["data"]["recommendations"]
     assert [rec["job_id"] for rec in recommendations] == [str(job.id)]
-    # The legacy repo returns a raw object instead of JobDetail, so the tool
+    # This repo returns a raw object instead of JobDetail, so the tool
     # treats the description as unavailable instead of crashing.
     assert recommendations[0]["description_available"] is False
 
 
 def test_empty_library_returns_empty_recommendations():
-    class EmptyCompatRepo(CompatJobRepo):
+    class EmptyCompatRepo(RecentJobRepo):
         async def list_jobs(self, filters):
             return SimpleNamespace(items=[])
 
@@ -402,7 +411,7 @@ def test_waterloo_source_excludes_tracked_and_filters_expired():
         ]
     )
     deps = make_deps(
-        job_repo=CompatJobRepo([]),
+        job_repo=RecentJobRepo([]),
         tracker=tracker,
         ww=FakeWaterlooWorks([tracked, open_job, expired]),
     )
@@ -419,7 +428,7 @@ def test_waterloo_coop_board_survives_explicit_opportunity_filter():
         "boards": ["full_cycle"],
     }
     deps = make_deps(
-        job_repo=CompatJobRepo([]),
+        job_repo=RecentJobRepo([]),
         ww=FakeWaterlooWorks([co_op]),
     )
     result = run_recommend(

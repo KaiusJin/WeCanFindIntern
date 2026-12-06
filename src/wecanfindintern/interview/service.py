@@ -262,13 +262,8 @@ def _analysis_from_data(
         for item in raw_timeline:
             if not isinstance(item, dict):
                 continue
-            event = dict(item)
-            # New analyses never carry timestamps; keep legacy rows readable.
-            if not event.get("section") and event.get("timestamp"):
-                event["section"] = str(event["timestamp"])
-            event.pop("timestamp", None)
             try:
-                timeline.append(TimelineEvent.model_validate(event))
+                timeline.append(TimelineEvent.model_validate(item))
             except (ValueError, TypeError):
                 continue
     return InterviewAnalyzeResponse(

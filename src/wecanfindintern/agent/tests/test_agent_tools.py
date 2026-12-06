@@ -70,6 +70,12 @@ class FakeJobRepo:
     async def get_job(self, job_id):
         return next((job for job in self.jobs if job.id == job_id), None)
 
+    async def jobs_library_version(self):
+        return "test"
+
+    async def list_jobs_for_recommendation(self, **kwargs):
+        return []
+
 
 class FakeTrackerRepo:
     def __init__(self):

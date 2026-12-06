@@ -1,4 +1,4 @@
-"""Local classification contract still used by WaterlooWorks storage."""
+"""Classification input used by WaterlooWorks storage."""
 
 from __future__ import annotations
 
