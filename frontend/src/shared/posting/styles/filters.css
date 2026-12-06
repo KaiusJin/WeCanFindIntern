@@ -101,6 +101,7 @@
   --panel-width: 566px;
   --panel-gap: 22px;
   --panel-height: calc(100dvh - var(--filter-top, 100px) - 16px);
+  --lg-glass-blur: 0px;
   position: fixed;
   inset: var(--filter-top, 100px) max(14px, min(var(--filter-right, 20px), calc(100vw - var(--panel-width) - 14px))) auto auto;
   width: var(--panel-width);
@@ -109,7 +110,10 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 0;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   z-index: 120;
   color: var(--ink);
   transform: none;
