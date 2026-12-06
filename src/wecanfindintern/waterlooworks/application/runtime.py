@@ -21,6 +21,7 @@ class WaterlooWorksRuntime:
         self.snapshot = self._snapshot_from_latest_run()
         self.snapshot.unique_job_count = self.repository.count_jobs()
         self.snapshot.application_count = self.repository.count_applications()
+        self.refresh_board_counts()
         self.snapshot.last_tracker_update_at = self.repository.latest_application_sync_at()
         self.snapshot.last_job_update_at = self.repository.latest_job_update_at()
         self.active_task: asyncio.Task[None] | None = None
@@ -66,6 +67,11 @@ class WaterlooWorksRuntime:
             run_id=latest["id"],
             boards=board_states,
         )
+
+    def refresh_board_counts(self) -> None:
+        counts = self.repository.count_jobs_by_board()
+        for board in self.snapshot.boards:
+            board["stored_count"] = int(counts.get(board["name"], 0))
 
     async def close(self) -> None:
         if self.active_task and not self.active_task.done():

@@ -219,7 +219,7 @@
 .posting-actions .lg-menu__item:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 
 @container posting-reader (max-width: 410px) {
-  .posting-actions :is(.primary-button, .posting-apply-menu) + posting-menu .lg-menu-surface { left: -68px; }
+  .posting-actions :is(.primary-button, .posting-apply-menu) + .posting-menu .lg-menu-surface { left: -68px; }
 }
 
 .posting-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px 28px; margin: 27px 0 30px; padding: 19px 0; border-block: 1px solid var(--line); }

@@ -32,6 +32,7 @@ from wecanfindintern.recommendations.embeddings import (
     EmbeddingGateway,
 )
 from wecanfindintern.recommendations.indexer import RecommendationIndexer
+from wecanfindintern.recommendations.semantic_search import SemanticSearchService
 from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 from wecanfindintern.tracker.api import tracker_router
 from wecanfindintern.waterlooworks.api import waterlooworks_router
@@ -130,13 +131,16 @@ def create_app(
         app.state.agent_memory = AgentMemoryManager(AgentMemoryStore(database.user))
         app.state.waterlooworks = create_waterlooworks_service()
         embedding_config = EmbeddingConfig.from_env()
+        embedder = (
+            EmbeddingGateway(embedding_config) if embedding_config is not None else None
+        )
         app.state.recommendation_indexer = RecommendationIndexer(
             database.catalog,
-            embedder=(
-                EmbeddingGateway(embedding_config)
-                if embedding_config is not None
-                else None
-            ),
+            embedder=embedder,
+        )
+        app.state.semantic_search = SemanticSearchService(
+            database.catalog,
+            embedder=embedder,
         )
 
         scheduler = TaskScheduler()

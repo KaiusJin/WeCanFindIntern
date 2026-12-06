@@ -104,6 +104,80 @@ CREATE INDEX IF NOT EXISTS idx_ww_board_runs_run
     ON waterlooworks_board_runs(run_id, board);
 CREATE INDEX IF NOT EXISTS idx_ww_applications_status
     ON waterlooworks_applications(app_status, submitted_at DESC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS waterlooworks_jobs_fts USING fts5(
+    source_job_id,
+    title,
+    organization,
+    location_text,
+    skill_tags,
+    description,
+    content='waterlooworks_jobs',
+    content_rowid='rowid',
+    tokenize="porter unicode61 tokenchars '+#.'"
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS waterlooworks_jobs_fts_vocab
+    USING fts5vocab(waterlooworks_jobs_fts, row);
+
+CREATE TRIGGER IF NOT EXISTS trg_ww_jobs_fts_ai AFTER INSERT ON waterlooworks_jobs BEGIN
+    INSERT INTO waterlooworks_jobs_fts(
+        rowid, source_job_id, title, organization, location_text, skill_tags, description
+    ) VALUES (
+        new.rowid,
+        COALESCE(new.source_job_id, ''),
+        COALESCE(new.title, ''),
+        COALESCE(new.organization, ''),
+        COALESCE(new.location_text, ''),
+        COALESCE(new.skill_tags, ''),
+        COALESCE(new.description, '')
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ww_jobs_fts_ad AFTER DELETE ON waterlooworks_jobs BEGIN
+    INSERT INTO waterlooworks_jobs_fts(
+        waterlooworks_jobs_fts, rowid, source_job_id, title, organization,
+        location_text, skill_tags, description
+    ) VALUES (
+        'delete',
+        old.rowid,
+        COALESCE(old.source_job_id, ''),
+        COALESCE(old.title, ''),
+        COALESCE(old.organization, ''),
+        COALESCE(old.location_text, ''),
+        COALESCE(old.skill_tags, ''),
+        COALESCE(old.description, '')
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ww_jobs_fts_au
+AFTER UPDATE OF source_job_id, title, organization, location_text, skill_tags, description
+ON waterlooworks_jobs BEGIN
+    INSERT INTO waterlooworks_jobs_fts(
+        waterlooworks_jobs_fts, rowid, source_job_id, title, organization,
+        location_text, skill_tags, description
+    ) VALUES (
+        'delete',
+        old.rowid,
+        COALESCE(old.source_job_id, ''),
+        COALESCE(old.title, ''),
+        COALESCE(old.organization, ''),
+        COALESCE(old.location_text, ''),
+        COALESCE(old.skill_tags, ''),
+        COALESCE(old.description, '')
+    );
+    INSERT INTO waterlooworks_jobs_fts(
+        rowid, source_job_id, title, organization, location_text, skill_tags, description
+    ) VALUES (
+        new.rowid,
+        COALESCE(new.source_job_id, ''),
+        COALESCE(new.title, ''),
+        COALESCE(new.organization, ''),
+        COALESCE(new.location_text, ''),
+        COALESCE(new.skill_tags, ''),
+        COALESCE(new.description, '')
+    );
+END;
 """
 
 
@@ -127,6 +201,22 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
     _ensure_salary_columns(connection)
     _ensure_skill_columns(connection)
     _ensure_classification_columns(connection)
+    _ensure_fts_populated(connection)
+
+
+def _ensure_fts_populated(connection: sqlite3.Connection) -> None:
+    """Populate waterlooworks_jobs_fts once for existing local databases."""
+
+    job_count = connection.execute("SELECT COUNT(*) FROM waterlooworks_jobs").fetchone()[0]
+    if not job_count:
+        return
+    vocab_row = connection.execute(
+        "SELECT 1 FROM waterlooworks_jobs_fts_vocab LIMIT 1"
+    ).fetchone()
+    if vocab_row is None:
+        connection.execute(
+            "INSERT INTO waterlooworks_jobs_fts(waterlooworks_jobs_fts) VALUES('rebuild')"
+        )
 
 
 def _ensure_salary_columns(connection: sqlite3.Connection) -> None:

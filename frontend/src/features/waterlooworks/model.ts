@@ -10,6 +10,7 @@ export type SyncBoard = {
   status: BoardStatus;
   posting_inserted_count?: number;
   posting_known_count?: number;
+  stored_count?: number;
 };
 
 export type SyncStatus = {
@@ -83,7 +84,7 @@ export function boardRows(status: SyncStatus | null) {
 /** Board sources to filter by: the imported boards plus submitted applications. */
 export function boardOptions(status: SyncStatus | null): FacetOption[] {
   return [
-    ...(status?.boards || []).map((board) => ({ value: board.name, count: seen(board) })),
+    ...(status?.boards || []).map((board) => ({ value: board.name, count: board.stored_count ?? seen(board) })),
     { value: "applications", count: Number(status?.application_count || 0) },
   ];
 }
@@ -120,6 +121,15 @@ export const CATEGORIES = [
   ["customer_service", "Customer service"], ["supply_chain", "Supply chain"], ["administrative", "Administrative"], ["other", "Other"],
 ].map(([value, text]) => ({ value, label: text }));
 
+export type WaterlooSort = "newest" | "relevance" | "deadline_asc" | "salary_desc";
+
+export const WATERLOO_SORTS: { value: WaterlooSort; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "relevance", label: "Relevance" },
+  { value: "deadline_asc", label: "Deadline soonest" },
+  { value: "salary_desc", label: "Highest pay" },
+];
+
 export type TextFilter = "company" | "skill" | "country" | "region" | "city" | "postedAfter";
 
 export type WaterlooFilters = {
@@ -129,14 +139,16 @@ export type WaterlooFilters = {
   workModes: string[];
   opportunityTypes: string[];
   category: string;
+  sort: WaterlooSort;
+  semantic: boolean;
 } & Record<TextFilter, string>;
 
 export const emptyFilters = (): WaterlooFilters => ({
-  query: "", location: "", boards: [], workModes: [], opportunityTypes: [], category: "",
+  query: "", location: "", boards: [], workModes: [], opportunityTypes: [], category: "", sort: "newest", semantic: false,
   company: "", skill: "", country: "", region: "", city: "", postedAfter: "",
 });
 
-/** Filters set in the sheet; the search box and location are not counted. */
+/** Filters set in the sheet; the search box, location, sort and semantic toggle are not counted. */
 export function filterCount(filters: WaterlooFilters): number {
   const texts: TextFilter[] = ["company", "skill", "country", "region", "city", "postedAfter"];
   return filters.boards.length + filters.workModes.length + filters.opportunityTypes.length
@@ -158,5 +170,7 @@ export function filterParams(filters: WaterlooFilters): URLSearchParams {
   set("region", filters.region);
   set("city", filters.city);
   set("posted_after", filters.postedAfter);
+  if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.semantic) params.set("semantic", "true");
   return params;
 }

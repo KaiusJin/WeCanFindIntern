@@ -25,9 +25,11 @@ from wecanfindintern.catalog.models import (
 from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import (
     build_fts5_query,
+    build_fuzzy_fts5_query,
     format_date,
     format_dt,
     in_clause,
+    paginate_semantic_rows,
     parse_dt,
 )
 from wecanfindintern.db.sqlite import SqliteStore
@@ -38,7 +40,7 @@ STALE_AFTER_DAYS = 30
 # FTS5 bm25() returns negative scores (more negative = better match).
 # Negate so higher score = more relevant, then halve jobs older than 30 days.
 _SEARCH_RANK_EXPR = (
-    "((-bm25(jobs_fts, 10.0, 10.0, 5.0, 5.0))"
+    "((-bm25(jobs_fts, 10.0, 10.0, 5.0, 5.0, 1.5))"
     " * CASE WHEN j.published_sort_at >= ? THEN 1.0 ELSE 0.5 END)"
 )
 
@@ -56,9 +58,28 @@ class JobReadRepository:
     def __init__(self, store: SqliteStore) -> None:
         self.store = store
 
-    async def list_jobs(self, filters: JobListFilters) -> JobPage:
-        fts_query = build_fts5_query(filters.query) if filters.query else ""
-        if filters.query and not fts_query:
+    async def list_jobs(
+        self,
+        filters: JobListFilters,
+        *,
+        semantic_ranks: dict[str, float] | None = None,
+    ) -> JobPage:
+        use_semantic = semantic_ranks is not None
+        if use_semantic and not semantic_ranks:
+            return JobPage(
+                items=[],
+                total_count=0,
+                last_updated_at=None,
+                next_cursor=None,
+                has_more=False,
+            )
+
+        fts_query = (
+            build_fts5_query(filters.query)
+            if (filters.query and not use_semantic)
+            else ""
+        )
+        if filters.query and not use_semantic and not fts_query:
             return JobPage(
                 items=[],
                 total_count=0,
@@ -79,6 +100,10 @@ class JobReadRepository:
         if use_fts:
             filter_predicates.append("jobs_fts MATCH ?")
             filter_parameters.append(fts_query)
+        elif use_semantic and semantic_ranks:
+            clause, params = in_clause(list(semantic_ranks.keys()))
+            filter_predicates.append(f"j.job_id IN {clause}")
+            filter_parameters.extend(params)
 
         if filters.location:
             filter_predicates.append(
@@ -196,6 +221,14 @@ class JobReadRepository:
             )
             filter_parameters.append(filters.source)
 
+        if use_semantic and semantic_ranks is not None:
+            return await self._list_semantic_jobs(
+                filters=filters,
+                semantic_ranks=semantic_ranks,
+                filter_predicates=filter_predicates,
+                filter_parameters=filter_parameters,
+            )
+
         total_count_sql = f"""
             SELECT count(*) AS total,
                    (SELECT synced_at FROM public_job_sync WHERE singleton = 1) AS last_updated_at
@@ -203,19 +236,28 @@ class JobReadRepository:
             WHERE {" AND ".join(filter_predicates)}
         """
 
-        relevance_sort = bool(use_fts and filters.sort_by_relevance)
+        effective_sort = (
+            "relevance"
+            if filters.sort_by_relevance and filters.sort == "newest"
+            else filters.sort
+        )
+        relevance_sort = bool(use_fts and effective_sort == "relevance")
+        salary_sort = effective_sort == "salary_desc"
+        salary_sort_expr = "coalesce(j.salary_max, j.salary_min, -1.0)"
         stale_cutoff = format_dt(datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS))
         rank_select = "NULL AS search_rank"
         rank_parameters: list[Any] = []
         if relevance_sort:
             rank_select = f"{_SEARCH_RANK_EXPR} AS search_rank"
             rank_parameters.append(stale_cutoff)
+        elif salary_sort:
+            rank_select = f"{salary_sort_expr} AS salary_sort_val"
 
         select_predicates = list(filter_predicates)
         select_parameters = [*rank_parameters, *filter_parameters]
 
         if filters.cursor:
-            cursor_time, cursor_id, cursor_relevance = decode_cursor(filters.cursor)
+            cursor_time, cursor_id, cursor_relevance, cursor_salary = decode_cursor(filters.cursor)
             cursor_time_str = format_dt(cursor_time)
             if relevance_sort:
                 if cursor_relevance is None:
@@ -226,6 +268,13 @@ class JobReadRepository:
                 select_parameters.extend(
                     (stale_cutoff, cursor_relevance, cursor_time_str, cursor_id)
                 )
+            elif salary_sort:
+                if cursor_salary is None:
+                    raise ValueError("A salary cursor is required for salary-sorted search")
+                select_predicates.append(
+                    f"({salary_sort_expr}, j.published_sort_at, j.id) < (?, ?, ?)"
+                )
+                select_parameters.extend((cursor_salary, cursor_time_str, cursor_id))
             else:
                 select_predicates.append("(j.published_sort_at, j.id) < (?, ?)")
                 select_parameters.extend((cursor_time_str, cursor_id))
@@ -234,7 +283,11 @@ class JobReadRepository:
         order_by = (
             "search_rank DESC, j.published_sort_at DESC, j.id DESC"
             if relevance_sort
-            else "j.published_sort_at DESC, j.id DESC"
+            else (
+                "salary_sort_val DESC, j.published_sort_at DESC, j.id DESC"
+                if salary_sort
+                else "j.published_sort_at DESC, j.id DESC"
+            )
         )
         sql = f"""
             SELECT {JOB_SELECT}, {rank_select}
@@ -247,6 +300,18 @@ class JobReadRepository:
         def _read(conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
             count_row = conn.execute(total_count_sql, filter_parameters).fetchone()
             rows = conn.execute(sql, select_parameters).fetchall()
+            if (
+                use_fts
+                and filters.query
+                and (not count_row or int(count_row["total"]) == 0)
+            ):
+                fuzzy_query = build_fuzzy_fts5_query(conn, "jobs_fts_vocab", filters.query)
+                if fuzzy_query and fuzzy_query != fts_query:
+                    fuzzy_filter_params = [fuzzy_query, *filter_parameters[1:]]
+                    tail = select_parameters[len(rank_parameters) + 1 :]
+                    fuzzy_select_params = [*rank_parameters, fuzzy_query, *tail]
+                    count_row = conn.execute(total_count_sql, fuzzy_filter_params).fetchone()
+                    rows = conn.execute(sql, fuzzy_select_params).fetchall()
             return count_row, rows
 
         total_count_row, rows = await self.store.read(_read)
@@ -265,9 +330,66 @@ class JobReadRepository:
                 parse_dt(last["published_sort_at"]),
                 int(last["internal_id"]),
                 relevance=(float(last["search_rank"]) if relevance_sort else None),
+                salary=(float(last["salary_sort_val"]) if salary_sort else None),
             )
         return JobPage(
             items=items,
+            total_count=total_count,
+            last_updated_at=last_updated_at,
+            next_cursor=next_cursor,
+            has_more=has_more,
+        )
+
+    async def _list_semantic_jobs(
+        self,
+        *,
+        filters: JobListFilters,
+        semantic_ranks: dict[str, float],
+        filter_predicates: list[str],
+        filter_parameters: list[Any],
+    ) -> JobPage:
+        """Return semantically recalled jobs filtered by all structured predicates."""
+
+        sql = f"""
+            SELECT {JOB_SELECT},
+                   (SELECT synced_at FROM public_job_sync WHERE singleton = 1) AS last_updated_at
+            FROM jobs j
+            WHERE {" AND ".join(filter_predicates)}
+        """
+
+        def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            return conn.execute(sql, filter_parameters).fetchall()
+
+        rows = await self.store.read(_read)
+        last_updated_at = parse_dt(rows[0]["last_updated_at"]) if rows else None
+
+        if filters.sort == "salary_desc":
+            rows.sort(
+                key=lambda r: (
+                    float(
+                        r["salary_max"]
+                        if r["salary_max"] is not None
+                        else (r["salary_min"] if r["salary_min"] is not None else -1.0)
+                    ),
+                    semantic_ranks.get(str(r["job_id"]), 0.0),
+                    str(r["published_sort_at"]),
+                ),
+                reverse=True,
+            )
+        else:
+            rows.sort(
+                key=lambda r: (
+                    semantic_ranks.get(str(r["job_id"]), 0.0),
+                    str(r["published_sort_at"]),
+                ),
+                reverse=True,
+            )
+
+        page_rows, total_count, next_cursor, has_more = paginate_semantic_rows(
+            rows, cursor=filters.cursor, limit=filters.limit
+        )
+        return JobPage(
+            items=[job_list_item(row) for row in page_rows],
             total_count=total_count,
             last_updated_at=last_updated_at,
             next_cursor=next_cursor,
@@ -423,10 +545,80 @@ class JobReadRepository:
             for row in rows
         ]
 
-    async def job_facets(self) -> JobFacetsResponse:
+    async def job_facets(
+        self,
+        *,
+        countries: list[str] | None = None,
+        regions: list[str] | None = None,
+    ) -> JobFacetsResponse:
+        norm_countries = list(
+            dict.fromkeys(v.strip().upper() for v in (countries or []) if v.strip())
+        )
+        norm_regions = list(
+            dict.fromkeys(v.strip().upper() for v in (regions or []) if v.strip())
+        )
+        scoped = bool(norm_countries or norm_regions)
         cached = get_cached_facets()
-        if cached is not None:
+        if not scoped and cached is not None:
             return cached
+
+        def _read_scoped(conn: sqlite3.Connection) -> dict[str, Any]:
+            region_where = ["region_code IS NOT NULL", "country_code IS NOT NULL"]
+            region_params: list[Any] = []
+            if norm_countries:
+                c_clause, c_params = in_clause(norm_countries)
+                region_where.append(f"country_code IN {c_clause}")
+                region_params.extend(c_params)
+
+            city_where = ["city IS NOT NULL"]
+            city_params: list[Any] = []
+            if norm_countries:
+                c_clause, c_params = in_clause(norm_countries)
+                city_where.append(f"country_code IN {c_clause}")
+                city_params.extend(c_params)
+            if norm_regions:
+                composite = [v for v in norm_regions if "," in v]
+                codes = [v for v in norm_regions if "," not in v]
+                if composite and codes:
+                    c1, p1 = in_clause(composite)
+                    c2, p2 = in_clause(codes)
+                    city_where.append(
+                        f"((region_code || ',' || country_code) IN {c1} OR region_code IN {c2})"
+                    )
+                    city_params.extend([*p1, *p2])
+                elif composite:
+                    c1, p1 = in_clause(composite)
+                    city_where.append(f"(region_code || ',' || country_code) IN {c1}")
+                    city_params.extend(p1)
+                else:
+                    c2, p2 = in_clause(codes)
+                    city_where.append(f"region_code IN {c2}")
+                    city_params.extend(p2)
+
+            return {
+                "regions": conn.execute(
+                    f"SELECT (region_code || ',' || country_code) AS value, count(*) AS count "
+                    f"FROM jobs WHERE {' AND '.join(region_where)} "
+                    f"GROUP BY region_code, country_code ORDER BY count DESC, value;",
+                    region_params,
+                ).fetchall(),
+                "cities": conn.execute(
+                    f"SELECT city AS value, count(*) AS count FROM jobs "
+                    f"WHERE {' AND '.join(city_where)} "
+                    f"GROUP BY city ORDER BY count DESC, city LIMIT 200;",
+                    city_params,
+                ).fetchall(),
+            }
+
+        if scoped:
+            base = cached if cached is not None else await self.job_facets()
+            scoped_data = await self.store.read(_read_scoped)
+            return base.model_copy(
+                update={
+                    "regions": [FacetCount.model_validate(item) for item in scoped_data["regions"]],
+                    "cities": [FacetCount.model_validate(item) for item in scoped_data["cities"]],
+                }
+            )
 
         def _read(conn: sqlite3.Connection) -> dict[str, Any]:
             sync_row = conn.execute(
@@ -448,12 +640,13 @@ class JobReadRepository:
                 ).fetchall(),
                 "countries": conn.execute(
                     "SELECT country_code AS value, count(*) AS count FROM jobs "
-                    "WHERE country_code IS NOT NULL GROUP BY country_code ORDER BY country_code;"
+                    "WHERE country_code IS NOT NULL GROUP BY country_code "
+                    "ORDER BY count DESC, country_code;"
                 ).fetchall(),
                 "regions": conn.execute(
                     "SELECT (region_code || ',' || country_code) AS value, count(*) AS count "
                     "FROM jobs WHERE region_code IS NOT NULL AND country_code IS NOT NULL "
-                    "GROUP BY region_code, country_code ORDER BY value;"
+                    "GROUP BY region_code, country_code ORDER BY count DESC, value;"
                 ).fetchall(),
                 "cities": conn.execute(
                     "SELECT city AS value, count(*) AS count FROM jobs "

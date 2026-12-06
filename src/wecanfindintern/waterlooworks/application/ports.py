@@ -71,6 +71,8 @@ class JobRepository(Protocol):
 
     def count_jobs(self) -> int: ...
 
+    def count_jobs_by_board(self) -> dict[str, int]: ...
+
     def known_job_ids(self) -> set[str]: ...
 
     def finish_run(self, run_id: str, error_summary: str | None = None) -> dict[str, Any]: ...
@@ -93,6 +95,8 @@ class JobRepository(Protocol):
         work_modes: list[str] | None = None,
         opportunity_types: list[str] | None = None,
         posted_after: str | None = None,
+        sort: str = "newest",
+        semantic_ranks: dict[str, float] | None = None,
         limit: int = 50,
         cursor: str | None = None,
         include_description: bool = False,

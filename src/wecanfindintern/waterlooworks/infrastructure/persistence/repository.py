@@ -83,6 +83,9 @@ class WaterlooWorksRepository:
     def count_jobs(self) -> int:
         return self.jobs.count_jobs()
 
+    def count_jobs_by_board(self) -> dict[str, int]:
+        return self.jobs.count_jobs_by_board()
+
     def known_job_ids(self) -> set[str]:
         return self.jobs.known_job_ids()
 

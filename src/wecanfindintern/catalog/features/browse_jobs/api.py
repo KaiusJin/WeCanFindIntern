@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -28,6 +28,7 @@ MultiValueQuery = Annotated[list[str] | None, Query()]
 
 @jobs_router.get("", response_model=JobPage)
 async def list_jobs(
+    request: Request,
     repo: RepositoryDependency,
     query: str | None = Query(default=None, max_length=200),
     location: str | None = Query(default=None, max_length=200),
@@ -48,10 +49,24 @@ async def list_jobs(
     hourly_salary_min: str | None = Query(default=None),
     hourly_salary_max: str | None = Query(default=None),
     has_salary: bool | None = Query(default=None),
+    sort: Literal["newest", "relevance", "salary_desc"] = Query(default="newest"),
+    semantic: bool = Query(default=False),
     cursor: str | None = Query(default=None, max_length=256),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> JobPage:
     try:
+        semantic_ranks: dict[str, float] | None = None
+        if semantic and query and query.strip():
+            semantic_service = getattr(request.app.state, "semantic_search", None)
+            if semantic_service is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Semantic search is not available in this runtime.",
+                )
+            try:
+                semantic_ranks = await semantic_service.search(query, source="public")
+            except RuntimeError as error:
+                raise HTTPException(status_code=503, detail=str(error)) from error
         filters = JobListFilters(
             query=query,
             location=location,
@@ -72,17 +87,22 @@ async def list_jobs(
             hourly_salary_min=hourly_salary_min,
             hourly_salary_max=hourly_salary_max,
             has_salary=has_salary,
+            sort=sort,
             cursor=cursor,
             limit=limit,
         )
-        return await repo.list_jobs(filters)
+        return await repo.list_jobs(filters, semantic_ranks=semantic_ranks)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @jobs_router.get("/facets", response_model=JobFacetsResponse)
-async def job_facets(repo: RepositoryDependency) -> JobFacetsResponse:
-    return await repo.job_facets()
+async def job_facets(
+    repo: RepositoryDependency,
+    country: MultiValueQuery = None,
+    region: MultiValueQuery = None,
+) -> JobFacetsResponse:
+    return await repo.job_facets(countries=country or [], regions=region or [])
 
 
 @jobs_router.get("/geo-distribution")

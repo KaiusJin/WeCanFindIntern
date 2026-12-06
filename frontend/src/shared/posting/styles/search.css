@@ -36,9 +36,9 @@
   top: 8px;
   z-index: 2;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  max-width: 36rem;
+  max-width: 42rem;
   margin: 15px 12px 0;
 }
 
@@ -46,14 +46,14 @@
 
 .posting-search:has(.posting-location) {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
-  max-width: 48rem;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) auto auto;
+  max-width: 54rem;
 }
 
 .posting-location { min-width: 0; }
 
-@container job-results (max-width: 540px) {
-  .posting-search:has(.posting-location) { grid-template-columns: minmax(0, 1fr) auto; }
+@container job-results (max-width: 560px) {
+  .posting-search:has(.posting-location) { grid-template-columns: minmax(0, 1fr) auto auto; }
 
   .posting-location { grid-row: 2; grid-column: 1 / -1; }
 }
@@ -79,8 +79,13 @@
 
 .posting-query-submit:hover { color: var(--accent); }
 
-.posting-filter-button.lg-button { padding-inline: 13px; gap: 6px; font-size: 13px; }
+.posting-filter-button.lg-button,
+.posting-semantic-button.lg-button { padding-inline: 12px; gap: 5px; font-size: 13px; white-space: nowrap; flex: none; }
 
-.posting-filter-button[aria-expanded="true"] { color: var(--accent); }
+.posting-filter-button[aria-expanded="true"],
+.posting-semantic-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 
 .posting-search .icon, .posting-search .lg-button__icon { width: 17px; height: 17px; }

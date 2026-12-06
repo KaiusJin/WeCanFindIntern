@@ -1,5 +1,5 @@
 import type { DesktopSyncStatus } from "../../shared/lib/desktop";
-import { label, skillLabel, workModeLabel } from "../../shared/lib/format";
+import { countryLabel, label, regionLabel, skillLabel, workModeLabel } from "../../shared/lib/format";
 import type { FacetOption } from "../../shared/posting";
 
 export type FacetKey = "recruiting-term" | "country" | "region" | "city" | "work-mode" | "category" | "skill";
@@ -14,6 +14,14 @@ export const FACET_PARAMS: Record<FacetKey, string> = {
   skill: "skill",
 };
 
+export type PublicSort = "newest" | "relevance" | "salary_desc";
+
+export const PUBLIC_SORTS: { value: PublicSort; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "relevance", label: "Relevance" },
+  { value: "salary_desc", label: "Highest pay" },
+];
+
 export type JobFilters = {
   query: string;
   location: string;
@@ -21,6 +29,8 @@ export type JobFilters = {
   hasSalary: boolean;
   hourlyMin: string;
   hourlyMax: string;
+  sort: PublicSort;
+  semantic: boolean;
 };
 
 export const emptyFilters = (): JobFilters => ({
@@ -30,6 +40,8 @@ export const emptyFilters = (): JobFilters => ({
   hasSalary: false,
   hourlyMin: "",
   hourlyMax: "",
+  sort: "newest",
+  semantic: false,
 });
 
 export function filterParams(filters: JobFilters): URLSearchParams {
@@ -42,18 +54,22 @@ export function filterParams(filters: JobFilters): URLSearchParams {
   if (filters.hasSalary) params.set("has_salary", "true");
   if (filters.hourlyMin.trim() !== "") params.set("hourly_salary_min", filters.hourlyMin.trim());
   if (filters.hourlyMax.trim() !== "") params.set("hourly_salary_max", filters.hourlyMax.trim());
+  if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.semantic) params.set("semantic", "true");
   return params;
 }
 
-/** How many filters beyond the keyword search are in use. */
+/** How many filters beyond the keyword search, sort, and semantic toggle are in use. */
 export function filterCount(params: URLSearchParams): number {
-  return [...params.keys()].filter((key) => key !== "query").length;
+  return [...params.keys()].filter((key) => key !== "query" && key !== "sort" && key !== "semantic").length;
 }
 
 export function facetLabel(key: FacetKey, value: string): string {
   if (key === "work-mode") return workModeLabel(value);
   if (key === "skill") return skillLabel(value);
   if (key === "category") return label(value);
+  if (key === "country") return countryLabel(value);
+  if (key === "region") return regionLabel(value);
   return value;
 }
 
