@@ -285,6 +285,17 @@ def create_app(
             initial_delay_seconds=60.0,
         )
 
+        async def _feedback_model_recompute() -> dict[str, Any]:
+            model = await feedback.recompute_model()
+            return {"event_count": model.event_count}
+
+        scheduler.register(
+            "feedback_model_recompute",
+            _feedback_model_recompute,
+            interval_seconds=3600.0,
+            initial_delay_seconds=180.0,
+        )
+
         scheduler.start()
         try:
             yield

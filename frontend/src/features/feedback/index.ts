@@ -1,6 +1,7 @@
 import { configureTelemetry } from "../../shared/lib/telemetry";
 import { beaconTelemetryEvents, sendTelemetryEvents } from "./api";
 
+export { PreferencesPanel } from "./PreferencesPanel";
 export {
   deleteFeedbackOverride,
   getCareerPreferences,

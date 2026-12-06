@@ -275,3 +275,39 @@ class FeedbackRepository:
             competitiveness=_loads_json(row["competitiveness"], {}),
             overrides=overrides,
         )
+
+    async def save_model(
+        self,
+        *,
+        event_count: int,
+        affinities: dict[str, dict[str, float]],
+        competitiveness: dict[str, dict[str, float]],
+        embedding_version: str = "",
+        keep_versions: int = 5,
+    ) -> int:
+        now = _utc_now_iso()
+
+        def _write(conn: sqlite3.Connection) -> int:
+            cur = conn.execute(
+                """
+                INSERT INTO feedback_models (
+                    computed_at, event_count, affinities, competitiveness, embedding_version
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    now,
+                    event_count,
+                    json.dumps(affinities, ensure_ascii=False),
+                    json.dumps(competitiveness, ensure_ascii=False),
+                    embedding_version,
+                ),
+            )
+            version = int(cur.lastrowid or 1)
+            conn.execute(
+                "DELETE FROM feedback_models WHERE version NOT IN ("
+                "SELECT version FROM feedback_models ORDER BY version DESC LIMIT ?)",
+                (keep_versions,),
+            )
+            return version
+
+        return await self._store.write(_write)

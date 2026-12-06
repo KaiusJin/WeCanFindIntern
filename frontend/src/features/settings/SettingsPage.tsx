@@ -7,6 +7,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { SelectMenu, type Choice } from "../../shared/ui/SelectMenu";
 import { revealField, useFieldErrors } from "../../shared/ui/fieldErrors";
 import { handleGlassMenuKey } from "../../shared/ui/glass-menu-keyboard";
+import { PreferencesPanel } from "../feedback";
 import { AppearanceControl } from "./components/AppearanceControl";
 import { getCliStatus, type CliStatus } from "./api";
 import {
@@ -247,6 +248,10 @@ export function SettingsPage() {
         <section className="model-preferences" aria-labelledby="model-preferences-title">
           <h2 id="model-preferences-title">AI configuration</h2>
           <div id="preferences-editor"><AiConfiguration /></div>
+        </section>
+        <section className="model-preferences" aria-labelledby="career-preferences-title">
+          <h2 id="career-preferences-title">Career Preferences &amp; Learning</h2>
+          <div id="career-preferences-editor"><PreferencesPanel /></div>
         </section>
       </div>
     </section>

@@ -250,6 +250,17 @@ async def _plan_checkin(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome
     return ActionOutcome(summary=f"plan_checkin: {outcome.status}", workflow=outcome)
 
 
+class ScopedRecommendArgs(BaseModel):
+    message_scope: dict[str, Any] = Field(default_factory=dict)
+    inferred_scope: bool = Field(default=False)
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+async def _scoped_recommend(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
+    outcome = await inp.driver.start(inp.ctx, "scoped_recommend", args, inp.sink)
+    return ActionOutcome(summary=f"scoped_recommend: {outcome.status}", workflow=outcome)
+
+
 _BASE_ACTIONS: list[ActionSpec] = [
     ActionSpec(
         "search_jobs",
@@ -337,6 +348,13 @@ _BASE_ACTIONS: list[ActionSpec] = [
         "Run a weekly check-in on an active growth plan to review progress and replan.",
         PlanCheckinArgs,
         _plan_checkin,
+    ),
+    ActionSpec(
+        "scoped_recommend",
+        "Recommend jobs strictly within a hard SearchScope with multi-turn feedback "
+        "(more like this / less like this).",
+        ScopedRecommendArgs,
+        _scoped_recommend,
     ),
 ]
 

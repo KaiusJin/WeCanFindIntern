@@ -8,6 +8,10 @@ from typing import Any
 
 from wecanfindintern.db.sqlite import SqliteStore
 from wecanfindintern.feedback.domain.features import extract_job_features
+from wecanfindintern.feedback.domain.learner import (
+    LearnedFeedbackModel,
+    compute_affinities_and_competitiveness,
+)
 from wecanfindintern.feedback.models import (
     CareerPreferenceItem,
     FeedbackInsightsResponse,
@@ -178,9 +182,7 @@ class FeedbackFacade:
     async def list_overrides(self) -> list[FeedbackOverride]:
         return await self.repo.list_overrides()
 
-    async def set_override(
-        self, feature: str, value: str, action: str
-    ) -> list[FeedbackOverride]:
+    async def set_override(self, feature: str, value: str, action: str) -> list[FeedbackOverride]:
         return await self.repo.upsert_override(feature, value, action)
 
     async def remove_override(self, feature: str, value: str) -> bool:
@@ -188,3 +190,14 @@ class FeedbackFacade:
 
     async def get_insights(self) -> FeedbackInsightsResponse:
         return await self.repo.get_insights()
+
+    async def recompute_model(self) -> LearnedFeedbackModel:
+        events = await self.repo.list_events(limit=5000)
+        overrides = await self.repo.list_overrides()
+        model = compute_affinities_and_competitiveness(events, overrides=overrides)
+        await self.repo.save_model(
+            event_count=model.event_count,
+            affinities=model.affinities,
+            competitiveness=model.competitiveness,
+        )
+        return model

@@ -58,6 +58,29 @@ export function InterruptCard({
       />
     );
   }
+  if (kind === "scope") {
+    return (
+      <ScopeInterrupt
+        workflow={workflow}
+        interruptId={interruptId}
+        payload={payload}
+        disabled={disabled}
+        onResume={onResume}
+        onCancel={onCancel}
+      />
+    );
+  }
+  if (kind === "feedback") {
+    return (
+      <FeedbackInterrupt
+        workflow={workflow}
+        interruptId={interruptId}
+        payload={payload}
+        disabled={disabled}
+        onResume={onResume}
+      />
+    );
+  }
 
   return (
     <div className="agent-approval-card" data-workflow-id={workflow.id}>
@@ -326,6 +349,153 @@ function ChoiceInterrupt({
           onClick={() => void onCancel(workflow.id)}
         >
           Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ScopeInterrupt({
+  workflow,
+  interruptId,
+  payload,
+  disabled,
+  onResume,
+  onCancel,
+}: {
+  workflow: AgentWorkflow;
+  interruptId: string;
+  payload: Record<string, unknown>;
+  disabled: boolean;
+  onResume: (workflowId: string, interruptId: string, value: Record<string, unknown>) => Promise<void>;
+  onCancel: (workflowId: string) => Promise<void>;
+}) {
+  const initial = (payload.scope as Record<string, unknown>) || {};
+  const [roles, setRoles] = useState(() =>
+    Array.isArray(initial.role_families) ? initial.role_families.join(", ") : "",
+  );
+  const [locations, setLocations] = useState(() =>
+    Array.isArray(initial.locations) ? initial.locations.join(", ") : "",
+  );
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (busy || disabled) return;
+    setBusy(true);
+    try {
+      const nextScope = {
+        ...initial,
+        role_families: roles.split(",").map((s) => s.trim()).filter(Boolean),
+        locations: locations.split(",").map((s) => s.trim()).filter(Boolean),
+      };
+      await onResume(workflow.id, interruptId, { scope: nextScope });
+    } catch (error) {
+      showToast(errorMessage(error, "Could not confirm scope."), { variant: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="agent-approval-card" data-workflow-id={workflow.id}>
+      <div className="agent-approval-title">Confirm search scope</div>
+      <div className="agent-approval-preview">
+        <div className="agent-preview-row">
+          <label>Role families</label>
+          <input className="career-input" value={roles} onChange={(e) => setRoles(e.target.value)} />
+        </div>
+        <div className="agent-preview-row">
+          <label>Locations</label>
+          <input className="career-input" value={locations} onChange={(e) => setLocations(e.target.value)} />
+        </div>
+      </div>
+      <div className="agent-approval-actions">
+        <button type="button" className="glass" disabled={disabled || busy} onClick={() => void submit()}>
+          Search in this scope
+        </button>
+        <button type="button" className="glass" disabled={disabled || busy} onClick={() => void onCancel(workflow.id)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FeedbackInterrupt({
+  workflow,
+  interruptId,
+  payload,
+  disabled,
+  onResume,
+}: {
+  workflow: AgentWorkflow;
+  interruptId: string;
+  payload: Record<string, unknown>;
+  disabled: boolean;
+  onResume: (workflowId: string, interruptId: string, value: Record<string, unknown>) => Promise<void>;
+}) {
+  const items = Array.isArray(payload.items)
+    ? (payload.items as { job_id: string; title?: string; company?: string }[])
+    : [];
+  const [moreLike, setMoreLike] = useState<string[]>([]);
+  const [lessLike, setLessLike] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const toggle = (id: string, target: "more" | "less") => {
+    if (target === "more") {
+      setMoreLike((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+      setLessLike((prev) => prev.filter((x) => x !== id));
+    } else {
+      setLessLike((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+      setMoreLike((prev) => prev.filter((x) => x !== id));
+    }
+  };
+
+  async function submit(done: boolean) {
+    if (busy || disabled) return;
+    setBusy(true);
+    try {
+      await onResume(workflow.id, interruptId, {
+        more_like: moreLike,
+        less_like: lessLike.map((id) => ({ id })),
+        done,
+      });
+    } catch (error) {
+      showToast(errorMessage(error, "Could not send feedback."), { variant: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="agent-approval-card" data-workflow-id={workflow.id}>
+      <div className="agent-approval-title">Tune next batch of recommendations</div>
+      <div className="agent-approval-preview">
+        {items.slice(0, 6).map((item) => (
+          <div key={item.job_id} className="agent-preview-row" style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+            <span>{item.title || item.job_id} {item.company ? `@ ${item.company}` : ""}</span>
+            <span style={{ display: "flex", gap: "4px" }}>
+              <button type="button" className="glass" onClick={() => toggle(item.job_id, "more")}>
+                {moreLike.includes(item.job_id) ? "★ More like" : "More like"}
+              </button>
+              <button type="button" className="glass" onClick={() => toggle(item.job_id, "less")}>
+                {lessLike.includes(item.job_id) ? "✕ Less like" : "Less like"}
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="agent-approval-actions">
+        <button
+          type="button"
+          className="glass"
+          disabled={disabled || busy || (moreLike.length === 0 && lessLike.length === 0)}
+          onClick={() => void submit(false)}
+        >
+          Show refined batch
+        </button>
+        <button type="button" className="glass" disabled={disabled || busy} onClick={() => void submit(true)}>
+          Done
         </button>
       </div>
     </div>
