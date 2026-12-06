@@ -35,13 +35,3 @@ class LlmRequestMixin(BaseModel):
             "api_key": self.api_key,
             "api_base": self.api_base,
         }
-
-    def to_llm_config(self, *, timeout_seconds: float = 15.0) -> LlmConfig:
-        """Build an ``LlmConfig`` value object from request fields."""
-        return LlmConfig(
-            provider=self.provider,
-            model_name=(self.model_name or "").strip(),
-            api_key=(self.api_key or "").strip(),
-            api_base=(self.api_base or "").strip() or None,
-            timeout_seconds=timeout_seconds,
-        )

@@ -13,7 +13,6 @@ from wecanfindintern.waterlooworks.infrastructure.persistence.application_reposi
 from wecanfindintern.waterlooworks.infrastructure.persistence.job_repository import (
     INSERT_WATERLOOWORKS_JOB_SQL,
     WaterlooWorksJobRepository,
-    build_storage_record,
 )
 from wecanfindintern.waterlooworks.infrastructure.persistence.run_repository import (
     WaterlooWorksRunRepository,
@@ -23,8 +22,6 @@ from wecanfindintern.waterlooworks.infrastructure.persistence.schema import (
     ensure_schema,
     open_waterlooworks_connection,
 )
-
-_storage_record = build_storage_record
 
 __all__ = [
     "INSERT_WATERLOOWORKS_JOB_SQL",
@@ -94,9 +91,6 @@ class WaterlooWorksRepository:
 
     def get_job(self, source_job_id: str) -> dict[str, Any] | None:
         return self.jobs.get_job(source_job_id)
-
-    def count_source_ids(self, source_job_ids: list[str]) -> int:
-        return self.jobs.count_source_ids(source_job_ids)
 
     def latest_job_update_at(self) -> str | None:
         return self.jobs.latest_job_update_at()

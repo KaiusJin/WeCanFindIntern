@@ -25,8 +25,7 @@
   }
 }
 
-#toolbar-nav-host .group-toggle:not([aria-expanded="true"]) + .nav-items,
-.facet-picker .multi-filter-menu[hidden] {
+#toolbar-nav-host .group-toggle:not([aria-expanded="true"]) + .nav-items {
   pointer-events: none;
 }
 
@@ -85,10 +84,6 @@
     opacity: 0;
     translate: 0 -4px;
   }
-}
-
-@media (max-width: 480px) {
-  .conversation-history-menu { transform-origin: top left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

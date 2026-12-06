@@ -8,7 +8,7 @@ from pypdf.generic import DictionaryObject, NameObject, TextStringObject
 
 from wecanfindintern.profile.parser import parse_resume_text
 from wecanfindintern.profile.security import (
-    extract_text_pdf_plain,
+    extract_pdf_text,
     validate_and_extract_resume,
 )
 
@@ -167,11 +167,11 @@ def test_pdf_web_and_email_links_are_accepted() -> None:
 
 
 def test_plain_pdf_extraction_preserves_hyperlink_urls() -> None:
-    text = extract_text_pdf_plain(
+    text = extract_pdf_text(
         "resume.pdf",
         "application/pdf",
         _resume_pdf_with_link("https://example.com/alex"),
-    )
+    ).text
     assert "Links:" in text
     assert "https://example.com/alex" in text
 

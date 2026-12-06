@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -11,35 +10,20 @@ import httpx
 from fastapi import FastAPI
 
 from wecanfindintern.agent.api import (
-    _public_agent_error,
     configure_agent_embedding,
     delete_agent_session,
 )
+from wecanfindintern.agent.dependencies import public_agent_error
 from wecanfindintern.agent.models import AgentEmbeddingConfigRequest
 from wecanfindintern.agent.tools import ToolError
 from wecanfindintern.api.app import app
 from wecanfindintern.catalog.api import _repository, jobs_router
 from wecanfindintern.catalog.models import JobPage
-from wecanfindintern.profile.api import (
-    delete_resume,
-    list_resumes,
-)
-from wecanfindintern.profile.models import ProfileBasics, UserProfile
 from wecanfindintern.tracker.api import build_tracker_csv, export_tracker_csv
 
 
-def _profile() -> UserProfile:
-    return UserProfile(
-        id=uuid4(),
-        schema_version="profile.v1",
-        basics=ProfileBasics(full_name="Alex Chen"),
-        created_at=datetime.now(UTC),
-        updated_at=datetime.now(UTC),
-    )
-
-
 def test_agent_llm_errors_hide_internal_details():
-    status, detail = _public_agent_error(
+    status, detail = public_agent_error(
         ToolError("llm_failed", "Agent planner returned a non-object response.")
     )
 
@@ -50,15 +34,21 @@ def test_agent_llm_errors_hide_internal_details():
 
 
 def test_agent_embedding_config_updates_and_wakes_resident_indexer():
-    indexer = SimpleNamespace(embedder=None)
-    wake = asyncio.Event()
+    class FakeIndexer:
+        def __init__(self):
+            self.config = None
+            self.wakes = 0
+
+        def update_embedding_config(self, config):
+            if self.config == config:
+                return False
+            self.config = config
+            self.wakes += 1
+            return True
+
+    indexer = FakeIndexer()
     request = SimpleNamespace(
-        app=SimpleNamespace(
-            state=SimpleNamespace(
-                recommendation_indexer=indexer,
-                recommendation_index_wake=wake,
-            )
-        )
+        app=SimpleNamespace(state=SimpleNamespace(recommendation_indexer=indexer))
     )
     payload = AgentEmbeddingConfigRequest(
         provider="Ollama",
@@ -76,45 +66,12 @@ def test_agent_embedding_config_updates_and_wakes_resident_indexer():
         "model": "qwen3-embedding:0.6b",
         "dimensions": 768,
     }
-    assert indexer.embedder.config.api_base == "http://localhost:11434"
-    assert wake.is_set()
+    assert indexer.config.api_base == "http://localhost:11434"
+    assert indexer.wakes == 1
 
-    wake.clear()
     repeated = asyncio.run(configure_agent_embedding(payload, request))
     assert repeated["changed"] is False
-    assert not wake.is_set()
-
-
-class FakeProfileRepo:
-    def __init__(self, profile=None, resumes=None, deleted=True):
-        self.profile = profile or _profile()
-        self.resumes = resumes or []
-        self.deleted = deleted
-
-    async def get_profile(self):
-        return self.profile
-
-    async def list_resumes(self):
-        return self.resumes
-
-    async def delete_resume(self, resume_id):
-        return self.deleted
-
-
-def test_profile_resume_routes():
-    repo = FakeProfileRepo(deleted=True)
-    assert asyncio.run(list_resumes(repo=repo)) == []
-    assert asyncio.run(delete_resume(uuid4(), repo=repo)) == {"ok": True}
-
-    missing = FakeProfileRepo(deleted=False)
-    from fastapi import HTTPException
-
-    try:
-        asyncio.run(delete_resume(uuid4(), repo=missing))
-    except HTTPException as exc:
-        assert exc.status_code == 404
-    else:
-        raise AssertionError("expected HTTPException for missing resume")
+    assert indexer.wakes == 1
 
 
 def test_agent_session_delete_route():
@@ -156,8 +113,7 @@ def test_openapi_contract_covers_frontend_endpoints():
     spec = app.openapi()
     paths = spec["paths"]
 
-    assert "get" in paths["/api/v1/profile/resumes"]
-    assert "delete" in paths["/api/v1/profile/resumes/{resume_id}"]
+    assert "post" in paths["/api/v1/profile/resumes"]
     assert "/api/v1/tracker/export.csv" in paths
     assert "patch" in paths["/api/v1/tracker/bulk"]
     assert "get" in paths["/api/v1/tracker/bookmarks/waterlooworks"]
@@ -167,9 +123,10 @@ def test_openapi_contract_covers_frontend_endpoints():
     assert "post" in paths["/api/v1/agent/sessions"]
     assert "put" in paths["/api/v1/agent/embedding-config"]
     assert "delete" in paths["/api/v1/agent/sessions/{session_id}"]
-    assert "post" in paths["/api/v1/agent/sessions/{session_id}/messages"]
+    assert "post" in paths["/api/v1/agent/sessions/{session_id}/messages/stream"]
     assert "get" in paths["/api/v1/agent/sessions/{session_id}/tool-calls"]
     assert "post" in paths["/api/v1/agent/approvals/{approval_id}/decision"]
+    assert "post" in paths["/api/v1/cover-letter/generate/stream"]
 
     analyze = paths["/api/v1/interview/analyze"]["post"]["requestBody"]["content"][
         "multipart/form-data"
@@ -177,7 +134,7 @@ def test_openapi_contract_covers_frontend_endpoints():
     schema_ref = analyze["$ref"].split("/")[-1]
     properties = spec["components"]["schemas"][schema_ref]["properties"]
     assert "audio_file" in properties
-    assert "post" in paths["/api/v1/interview/sessions"]
+    assert "post" in paths["/api/v1/interview/sessions/stream"]
     assert "get" in paths["/api/v1/interview/sessions"]
     assert "get" in paths["/api/v1/interview/sessions/{session_id}"]
     assert "delete" in paths["/api/v1/interview/sessions/{session_id}"]
@@ -188,7 +145,8 @@ def test_jobs_route_accepts_repeated_multi_value_filters():
     class FakeJobsRepo:
         filters = None
 
-        async def list_jobs(self, filters):
+        async def list_jobs(self, filters, *, semantic_ranks=None):
+            del semantic_ranks
             self.filters = filters
             return JobPage(items=[], next_cursor=None, has_more=False)
 

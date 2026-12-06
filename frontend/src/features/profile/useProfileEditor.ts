@@ -294,10 +294,6 @@ function createController(set: Setters) {
       replace(saved || emptyProfile(), saved?.completion_percent ?? null);
       set.setFocus("#profile-autofill-resume");
     },
-
-    get importing() {
-      return importId !== null;
-    },
   };
 }
 

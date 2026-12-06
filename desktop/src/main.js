@@ -79,10 +79,7 @@ function createWindow(show) {
     backgroundColor: nativeBackdrop ? "#00000000" : nativeTheme.shouldUseDarkColors ? "#1a1c21" : "#f7f6f2",
     webPreferences: {
       preload: require("node:path").join(__dirname, "preload.js"),
-      additionalArguments: [
-        `--wcfi-theme=${style.theme}`,
-        ...(nativeBackdrop ? ["--wcfi-native-backdrop"] : []),
-      ],
+      additionalArguments: [`--wcfi-theme=${style.theme}`],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -254,12 +251,7 @@ ipcMain.handle("desktop:set-window-style", (_event, key, value) => {
   saveWindowStyle(runtimePaths.userData, key, value);
   if (key === "theme") nativeTheme.themeSource = value;
 });
-ipcMain.handle("desktop:get-version", () => app.getVersion());
 ipcMain.handle("desktop:get-sync-status", () => requestJobSync("/desktop/status"));
-ipcMain.handle("desktop:run-sync", () => requestJobSync("/desktop/sync/run", { method: "POST" }));
-ipcMain.handle("desktop:list-backups", () => backups.list());
-ipcMain.handle("desktop:create-backup", () => backups.create("manual"));
-ipcMain.handle("desktop:restore-backup", () => chooseRestoreBackup());
 ipcMain.handle("desktop:get-ai-secrets", () => getSecrets(runtimePaths.userData, AI_SECRET_NAMES));
 ipcMain.handle("desktop:set-ai-secrets", (_event, values) => {
   const safeValues = Object.fromEntries(AI_SECRET_NAMES.map((name) => [

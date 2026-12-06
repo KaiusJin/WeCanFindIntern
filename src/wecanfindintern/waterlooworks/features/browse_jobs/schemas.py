@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -55,6 +55,3 @@ class WaterlooWorksJobPage(BaseModel):
     last_updated_at: str | None = None
     next_cursor: str | None = None
     has_more: bool
-
-
-WaterlooWorksPayload = dict[str, Any]

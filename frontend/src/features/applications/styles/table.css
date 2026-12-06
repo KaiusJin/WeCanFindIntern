@@ -113,7 +113,6 @@
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
-  text-overflow: ellipsis;
 }
 
 #tab-tracker .tracker-role-cell strong {
@@ -134,7 +133,6 @@
   min-height: 28px;
   border: 1px solid color-mix(in srgb,var(--line) 75%,transparent);
   border-radius: 10px;
-  background-color: color-mix(in srgb, var(--surface) 82%,transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb,var(--glass-edge) 60%,transparent);
   color: var(--ink);
 }
@@ -154,6 +152,7 @@
   min-width: 0;
   max-width: 125px;
   padding: 3px 6px;
+  background-color: color-mix(in srgb, var(--surface) 82%,transparent);
   font-size: 11px;
 }
 
@@ -216,8 +215,6 @@
   text-align: center;
   padding: 48px 16px;
 }
-
-#tracker-empty[hidden] { display: none; }
 
 #tracker-empty h3 { margin: 10px 0 4px; }
 

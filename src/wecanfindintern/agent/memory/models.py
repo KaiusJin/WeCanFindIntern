@@ -110,14 +110,6 @@ class WorkingContext:
     memory_token_count: int = 0
     diagnostics: dict = field(default_factory=dict)
 
-    @property
-    def total_token_count(self) -> int:
-        return (
-            self.window_token_count
-            + self.summary_token_count
-            + self.memory_token_count
-        )
-
 
 @dataclass(frozen=True)
 class MaintenanceReport:

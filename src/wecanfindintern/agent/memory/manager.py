@@ -65,16 +65,6 @@ class AgentMemoryManager:
     async def get_preferences(self) -> dict[str, str]:
         return await self.store().load_user_preferences()
 
-    async def set_preference(self, key: str, value: str) -> str:
-        from wecanfindintern.agent.memory.preferences import validate_preference
-
-        normalized = validate_preference(key, value)
-        await self.store().upsert_user_preference(key, normalized)
-        return normalized
-
-    async def clear_preference(self, key: str) -> bool:
-        return await self.store().delete_user_preference(key)
-
     async def build_context(
         self,
         session_id: UUID,

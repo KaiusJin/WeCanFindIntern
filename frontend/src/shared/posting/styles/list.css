@@ -162,8 +162,6 @@
 /* Rows */
 .posting-page .job-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
 
-.posting-page .job-list > .muted-copy { padding: 26px var(--row-inset); }
-
 .posting-page .posting-row {
   position: relative;
   display: grid;
@@ -260,10 +258,6 @@
 /* Save buttons, in a row and in the reader's action bar */
 .job-bookmark-btn, .ww-bookmark-btn {
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--muted);
   cursor: pointer;
   display: inline-flex;
   height: 32px;
@@ -324,8 +318,6 @@
 
 .posting-page .empty-state button { margin-top: 16px; padding: 6px 12px; }
 
-.posting-page .empty-state button[hidden] { display: none; }
-
 .posting-page .infinite-scroll-sentinel { min-height: 0; padding: 12px; text-align: center; }
 
 .loading-indicator {
@@ -336,12 +328,6 @@
   font-weight: 600;
   gap: 10px;
   justify-content: center;
-}
-
-.loading-indicator[hidden],
-.loading-state[hidden],
-.end-of-results[hidden] {
-  display: none !important;
 }
 
 .posting-page .end-of-results { padding: 7px; color: var(--muted); font-size: 11px; font-weight: 450; letter-spacing: 0.02em; }

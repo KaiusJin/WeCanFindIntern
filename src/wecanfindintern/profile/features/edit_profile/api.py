@@ -10,7 +10,6 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, Uplo
 from wecanfindintern.profile.domain.projections import profile_resume_text
 from wecanfindintern.profile.models import (
     ProfilePayload,
-    ResumeDocumentSummary,
     ResumeImportResult,
     UserProfile,
 )
@@ -74,18 +73,6 @@ async def upload_resume(
         extracted_text=validated.extracted_text,
         warnings=list(validated.warnings),
     )
-
-
-@profile_router.get("/resumes", response_model=list[ResumeDocumentSummary])
-async def list_resumes(repo: ProfileRepoDep) -> list[ResumeDocumentSummary]:
-    return await repo.list_resumes()
-
-
-@profile_router.delete("/resumes/{resume_id}")
-async def delete_resume(resume_id: UUID, repo: ProfileRepoDep) -> dict[str, bool]:
-    if not await repo.delete_resume(resume_id):
-        raise HTTPException(status_code=404, detail="Resume not found")
-    return {"ok": True}
 
 
 @profile_router.post("/imports/{import_id}/confirm", response_model=UserProfile)

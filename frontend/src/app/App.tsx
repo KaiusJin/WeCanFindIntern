@@ -27,9 +27,7 @@ function useHashRouting() {
       for (const panel of document.querySelectorAll<HTMLElement>("[data-workspace-popover]:popover-open")) {
         if (panel.dataset.workspacePopover !== tab) panel.hidePopover();
       }
-      const main = document.querySelector("#app-main");
-      if (main) main.scrollTo({ top: 0, behavior: "instant" });
-      else window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector("#app-main")?.scrollTo({ top: 0, behavior: "instant" });
     });
     return () => {
       window.removeEventListener("hashchange", onHashChange);

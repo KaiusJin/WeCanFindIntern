@@ -190,14 +190,6 @@ def extract_pdf_text(
     return ExtractedPdfText(text=text, page_texts=page_texts)
 
 
-def extract_text_pdf_plain(
-    filename: str | None, declared_content_type: str | None, content: bytes
-) -> str:
-    """Compatibility wrapper for callers that only need flattened text."""
-
-    return extract_pdf_text(filename, declared_content_type, content).text
-
-
 def _strip_latex(source: str) -> str:
     source = re.sub(r"(?<!\\)%.*", "", source)
     source = re.sub(r"\\documentclass(?:\[[^\]]*\])?\s*\{[^{}]*\}", "", source)

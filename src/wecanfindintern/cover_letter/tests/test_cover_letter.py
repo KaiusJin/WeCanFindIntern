@@ -4,13 +4,13 @@ import json
 
 import wecanfindintern.cover_letter.service as cover_letter_service
 from wecanfindintern.cover_letter.export import export_docx, export_pdf
-from wecanfindintern.cover_letter.models import UserProfile
+from wecanfindintern.cover_letter.models import CoverLetterContact
 from wecanfindintern.cover_letter.service import generate_cover_letter
 from wecanfindintern.llm.gateway import LLMResult
 
 
 def test_cover_letter_exports():
-    user = UserProfile(
+    user = CoverLetterContact(
         full_name="Jane Doe",
         email="jane@example.com",
         phone="555-123-4567",
@@ -30,7 +30,7 @@ def test_cover_letter_exports():
 
 
 def test_cover_letter_missing_model():
-    user = UserProfile(full_name="Jane Doe")
+    user = CoverLetterContact(full_name="Jane Doe")
     resp = generate_cover_letter(
         resume_text="Resume content",
         job_description="JD content",
@@ -44,7 +44,7 @@ def test_cover_letter_missing_model():
 
 
 def test_cover_letter_missing_api_key():
-    user = UserProfile(full_name="Jane Doe")
+    user = CoverLetterContact(full_name="Jane Doe")
     resp = generate_cover_letter(
         resume_text="Resume content",
         job_description="JD content",
@@ -61,7 +61,7 @@ def test_cover_letter_requires_contact_details():
     result = generate_cover_letter(
         resume_text="Resume content",
         job_description="Job description",
-        user_info=UserProfile(full_name="Jane Doe"),
+        user_info=CoverLetterContact(full_name="Jane Doe"),
         provider="Gemini",
         model_name="gemini-test",
         api_key="AIzaSy_fake",
@@ -95,7 +95,7 @@ def test_cover_letter_runs_writer_and_reviewer_ai(monkeypatch):
     result = cover_letter_service.generate_cover_letter(
         resume_text="Jane built APIs with Python. Jane completed a data project.",
         job_description="We need Python and API experience.",
-        user_info=UserProfile(
+        user_info=CoverLetterContact(
             full_name="Jane Doe",
             email="jane@example.com",
             phone="555-0100",
@@ -138,7 +138,7 @@ def test_cover_letter_retries_writer_after_reviewer_rejection(monkeypatch):
     result = cover_letter_service.generate_cover_letter(
         resume_text="Supported resume evidence.",
         job_description="Target role requirements.",
-        user_info=UserProfile(
+        user_info=CoverLetterContact(
             full_name="Jane Doe",
             email="jane@example.com",
             phone="555-0100",

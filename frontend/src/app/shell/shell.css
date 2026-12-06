@@ -2,28 +2,7 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.nav-tab.active {
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(22, 66, 91, 0.08);
-  color: var(--accent);
-  font-weight: 650;
-}
-
-/* Tab Content Visibility */
-.tab-pane[hidden] {
-  display: none !important;
-}
-
-/* Main & Hero */
-main {
-  margin: 0 auto;
-}
-
 html,
-
-
-
-
 .app-shell {
   height: 100dvh;
   min-height: 0;
@@ -33,18 +12,6 @@ html,
 .nav-group {
   display: grid;
   gap: 3px;
-}
-
-.app-stage {
-  overflow: hidden;
-}
-
-.app-stage > main {
-  margin: 0;
-  max-width: none;
-  overflow-y: auto;
-  padding: 0;
-  width: 100%;
 }
 
 .tab-pane {
@@ -82,7 +49,7 @@ html,
   -webkit-app-region: drag;
 }
 
-.window-toolbar :is(a, button, nav, .appearance) { -webkit-app-region: no-drag; }
+.window-toolbar :is(a, button, nav) { -webkit-app-region: no-drag; }
 
 .window-brand, .window-home { display: flex; align-items: center; }
 
@@ -94,7 +61,7 @@ html,
 
 .window-toolbar .lg-button--sm { --lg-h: 34px; }
 
-.appearance.lg-track--sm.lg-track--segmented { --lg-item-w: 78px; --lg-item-h: 36px; --lg-pad: 3px; }
+.appearance.lg-track--sm.lg-track--segmented { --lg-item-h: 36px; --lg-pad: 3px; }
 
 .appearance.lg-track--segmented .lg-track__item { padding: 0 7px; gap: 5px; }
 
@@ -155,10 +122,13 @@ html,
 }
 
 .app-stage {
-  grid-area: 2 / 1; height: auto; min-height: 0; min-width: 0;
+  grid-area: 2 / 1; height: auto; min-height: 0; min-width: 0; overflow: hidden;
 }
 
-.app-stage > main { height: 100%; min-height: 0; background: transparent; scroll-behavior: auto; }
+.app-stage > main {
+  height: 100%; margin: 0; max-width: none; min-height: 0; width: 100%;
+  padding: 0; overflow-y: auto; background: transparent; scroll-behavior: auto;
+}
 
 .tab-pane.active { animation: pane-in var(--ease); }
 

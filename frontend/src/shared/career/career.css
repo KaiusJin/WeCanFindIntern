@@ -12,17 +12,6 @@
   overflow: hidden;
 }
 
-#tab-ats-score:not([hidden]),
-#tab-ats-match:not([hidden]),
-#tab-cover-letter:not([hidden]),
-#tab-interview:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .career-config-grid {
   display: grid;
   gap: 12px;
@@ -192,8 +181,9 @@
   .candidate-source-segments.lg-track--segmented { --lg-item-w: 104px; }
 }
 
+.diagnostic-sheet { max-width: 945px; }
+
 .diagnostic-sheet, .practice-studio {
-  max-width: 945px;
   min-width: 0;
   margin-inline: auto;
   padding: clamp(24px, 4vh, 40px) 0 52px;
@@ -236,13 +226,9 @@
 }
 
 :is(.diagnostic-page, .practice-room) .career-textarea {
-  background: color-mix(in srgb, var(--surface) 65%, var(--canvas));
-  color: var(--ink);
-  border-color: var(--line);
   font: inherit;
   font-size: 14px;
   line-height: 1.7;
-  border-radius: 14px;
 }
 
 .diagnostic-editor .field-label:not(:first-child) { margin-top: 16px; }

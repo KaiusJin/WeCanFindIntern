@@ -107,10 +107,6 @@
   text-underline-offset: 3px;
 }
 
-.detail-description .md-link:hover, .tracker-jd-copy .md-link:hover {
-  color: var(--mint-hover, var(--accent));
-}
-
 /* Nested lists sit tight under their item and change bullet per level. */
 .detail-description li > :is(ul, ol), .tracker-jd-copy li > :is(ul, ol) {
   margin: 4px 0 2px 18px;

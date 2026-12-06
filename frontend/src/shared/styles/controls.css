@@ -4,8 +4,6 @@
   --control-edge: color-mix(in srgb, var(--line) 65%, var(--glass-edge));
   --control-depth: inset 0 1px 0 var(--glass-edge), 0 2px 6px color-mix(in srgb, var(--ink) 8%, transparent);
 }
-/* The library sets display on glass controls, which would override the hidden attribute. */
-.lg-glass[hidden] { display: none; }
 /* A button in a text field's trailing slot, such as show/hide password. */
 .lg-input__trailing:has(> .lg-button) { width: auto; height: auto; margin-right: -6px; }
 .lg-input__trailing > .lg-button { --lg-h: 32px; }
@@ -64,7 +62,6 @@ button.control-glass:focus-visible, a.control-glass:focus-visible { outline: 2px
 #tab-interview .step-badge.control-glass { min-width: 32px; }
 #tab-interview .step-badge.active { color: var(--on-action); background: var(--action); }
 #tab-interview .history-delete.control-glass { color: var(--danger); }
-#tab-interview .history-row:focus-within .history-delete { opacity: 1; }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   button.control-glass, input.control-glass, select.control-glass, a.control-glass {
     backdrop-filter: none; background: var(--surface); border: 1px solid var(--line-strong);

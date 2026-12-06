@@ -630,10 +630,6 @@ class WaterlooWorksJobRepository:
         include_description: bool,
     ) -> dict[str, Any]:
         with open_waterlooworks_connection(self.path) as connection:
-            if sort == "deadline_asc":
-                connection.create_function(
-                    "ww_deadline_key", 1, _deadline_sort_key, deterministic=True
-                )
             rows = connection.execute(
                 f"""
                 SELECT j.*, j.rowid AS pagination_rowid,
@@ -724,17 +720,6 @@ class WaterlooWorksJobRepository:
         if row is None:
             return None
         return decode_waterlooworks_job(row)
-
-    def count_source_ids(self, source_job_ids: list[str]) -> int:
-        if not source_job_ids:
-            return 0
-        placeholders = ",".join("?" for _ in source_job_ids)
-        with open_waterlooworks_connection(self.path) as connection:
-            return connection.execute(
-                f"SELECT COUNT(*) count FROM waterlooworks_jobs "
-                f"WHERE source_job_id IN ({placeholders})",
-                source_job_ids,
-            ).fetchone()["count"]
 
     def latest_job_update_at(self) -> str | None:
         """Return the most recent timestamp at which a stored job was seen."""

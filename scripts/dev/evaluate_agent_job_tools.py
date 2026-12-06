@@ -12,12 +12,15 @@ import json
 import math
 import os
 import re
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from wecanfindintern.agent.tools import AgentDeps, LlmConfig, run_tool
+from wecanfindintern.catalog.facade import CatalogFacade
 from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
+from wecanfindintern.db.helpers import loads_json
 from wecanfindintern.db.pool import Database
 from wecanfindintern.platform.config import Settings
 from wecanfindintern.profile.repository import ProfileRepository
@@ -172,15 +175,29 @@ def metrics(
 
 
 async def load_corpus(database: Database) -> dict[str, dict[str, Any]]:
-    async with database.pool.connection() as connection:
-        rows = await (
-            await connection.execute(
-                """SELECT job_id::text AS job_id,title,company_name,job_category,
-                          skill_tags,published_sort_at
-                   FROM jobs"""
-            )
+    def _read(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+        rows = conn.execute(
+            """SELECT job_id, title, company_name, job_category,
+                      skill_tags, published_sort_at
+               FROM jobs"""
         ).fetchall()
-    return {row["job_id"]: dict(row) for row in rows}
+        corpus: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            item = dict(row)
+            item["skill_tags"] = loads_json(item.get("skill_tags"), [])
+            corpus[str(item["job_id"])] = item
+        return corpus
+
+    return await database.catalog.read(_read)
+
+
+def _ollama_v1_base(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    trimmed = raw.strip().rstrip("/")
+    if not trimmed:
+        return None
+    return trimmed if trimmed.endswith("/v1") else f"{trimmed}/v1"
 
 
 def llm_config_from_env() -> LlmConfig | None:
@@ -191,7 +208,7 @@ def llm_config_from_env() -> LlmConfig | None:
             provider="Ollama",
             model_name=local_model,
             api_key="local",
-            api_base=f"{base.rstrip('/')}/v1" if base else None,
+            api_base=_ollama_v1_base(base),
         )
     key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     if not key:
@@ -209,10 +226,12 @@ async def main() -> None:
     await database.open()
     try:
         corpus = await load_corpus(database)
-        job_repo = JobReadRepository(database.pool)
-        profile_repo = ProfileRepository(database.pool)
-        tracker_repo = TrackerRepository(database.pool)
-        recommendation_repo = RecommendationRepository(database.pool)
+        job_repo = JobReadRepository(database.catalog)
+        profile_repo = ProfileRepository(database.user)
+        tracker_repo = TrackerRepository(
+            database.user, public_job_lookup=CatalogFacade(database.catalog)
+        )
+        recommendation_repo = RecommendationRepository(database.catalog)
         profile = await profile_repo.get_profile()
         profile_skills = {entry.name.strip().lower() for entry in profile.skills}
         embedding_config = EmbeddingConfig.from_env()

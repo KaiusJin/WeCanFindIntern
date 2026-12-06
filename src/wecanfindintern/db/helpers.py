@@ -28,10 +28,6 @@ def new_uuid() -> str:
     return str(uuid4())
 
 
-def utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
 def format_dt(value: datetime | str | None) -> str | None:
     if value is None:
         return None

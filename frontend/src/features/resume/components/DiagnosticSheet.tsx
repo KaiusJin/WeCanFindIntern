@@ -11,8 +11,6 @@ type ResumePdf = {
 export function DiagnosticSheet({ mode, pdf, onRemovePdf, resumeText, setResumeText, resumeError,
   extraEditors, loading, onReset, onRun, children }: {
   mode: "score" | "match";
-  sourceOpen?: boolean;
-  setSourceOpen?: (open: boolean) => void;
   pdf: ResumePdf;
   onRemovePdf: () => void;
   resumeText: string;

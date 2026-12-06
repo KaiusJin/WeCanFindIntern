@@ -18,11 +18,6 @@ class InterviewSessionCreateRequest(LlmRequestMixin):
     resume_text: str = Field(default="", max_length=30000)
 
 
-# The non-persisting questions endpoint accepts the same request contract.
-# Keep the old public name as an alias rather than maintaining a second model.
-InterviewQuestionsRequest = InterviewSessionCreateRequest
-
-
 class InterviewSessionSummary(BaseModel):
     id: UUID
     provider: str

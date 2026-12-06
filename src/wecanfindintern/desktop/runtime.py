@@ -98,11 +98,8 @@ class DesktopPaths:
 
         self.prepare()
         os.environ["WCFI_DATA_DIR"] = str(self.data)
-        os.environ["WCFI_LOG_DIR"] = str(self.logs)
-        os.environ["WCFI_RUNTIME_DIR"] = str(self.runtime)
         os.environ["WCFI_WEB_DIR"] = str(self.web)
         os.environ["WATERLOOWORKS_DB_PATH"] = str(self.waterlooworks_database)
         os.environ["WATERLOOWORKS_CHROME_PROFILE"] = str(self.waterlooworks_chrome_profile)
         os.environ.setdefault("HF_HOME", str(self.models / "huggingface"))
         os.environ.setdefault("XDG_CACHE_HOME", str(self.user_data / "cache"))
-        os.environ.setdefault("INTERVIEW_TTS_BACKEND", "local")

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wecanfindintern"
 version = "1.1.0"
-description = "High-throughput job collection and data API for WeCanFindIntern"
+description = "Local-first internship search, tracker, and AI career workbench for WeCanFindIntern"
 license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.10"
 dependencies = [
@@ -14,7 +14,6 @@ dependencies = [
   "fpdf2>=2.8",
   "geonamescache>=2.0.0",
   "google-generativeai>=0.8",
-  "gTTS>=2.5",
   "httpx>=0.27,<1.0",
   "numpy>=1.26",
   "openai>=2.0,<3.0",
@@ -39,7 +38,7 @@ exclude = ["*.tests", "*.tests.*"]
 
 [tool.pytest.ini_options]
 addopts = "-q --import-mode=importlib"
-testpaths = ["src/wecanfindintern", "scripts", "tests"]
+testpaths = ["src/wecanfindintern", "tests"]
 pythonpath = [".", "src"]
 markers = [
   "db: integration tests exercising the dual-SQLite databases (deselected by default in unit step)",

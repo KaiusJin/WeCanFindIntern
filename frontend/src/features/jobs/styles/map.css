@@ -14,7 +14,6 @@
 }
 
 .heatmap-block-head h2 {
-  font-size: 18px;
   margin: 0;
 }
 
@@ -24,7 +23,6 @@
 }
 
 .heatmap-legend-bar {
-  background: linear-gradient(to right, var(--accent-soft), var(--accent));
   border-radius: 999px;
   height: 10px;
 }
@@ -47,9 +45,6 @@
 .heatmap-top-row {
   align-items: center;
   display: grid;
-  gap: 10px;
-  grid-template-columns: 24px minmax(0, 1fr) 76px 44px;
-  padding: 7px 0;
 }
 
 .heatmap-top-country {
@@ -62,7 +57,6 @@
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .heatmap-top-bar {
@@ -104,7 +98,6 @@
 
 .heatmap-region:focus-visible {
   outline: none;
-  stroke: var(--accent);
   stroke-width: 2.2px;
 }
 

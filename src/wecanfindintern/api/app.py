@@ -220,7 +220,7 @@ def create_app(
 
     app = FastAPI(
         title="WeCanFindIntern Job Data API",
-        version="1.0.0",
+        version="1.1.0",
         lifespan=lifespan,
     )
 

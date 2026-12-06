@@ -232,7 +232,9 @@ def test_bookmark_copies_the_public_job_with_hourly_salary(
 
     database.catalog.write_sync(_update)
 
-    tracker = TrackerRepository(database.user, catalog_store=database.catalog)
+    from wecanfindintern.catalog.facade import CatalogFacade
+
+    tracker = TrackerRepository(database.user, public_job_lookup=CatalogFacade(database.catalog))
     tracked = run(tracker.bookmark_job(UUID(job_id)))
 
     assert tracked.title == "Platform Intern"

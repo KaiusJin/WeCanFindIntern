@@ -11,13 +11,6 @@
   gap: 10px;
 }
 
-.ats-breakdown-item {
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-
 .ats-breakdown-head {
   font-size: 12px;
   gap: 12px;
@@ -76,18 +69,7 @@
 
 .score-card-header {
   align-items: center;
-  border-bottom: 1px solid var(--line);
   display: flex;
-  gap: 22px;
-  padding-bottom: 22px;
-  margin-bottom: 22px;
-}
-
-.score-number {
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 1;
 }
 
 .score-max {
@@ -101,14 +83,8 @@
 }
 
 .score-level-pill {
-  background: var(--action);
   border-radius: 999px;
-  color: var(--on-action);
   display: inline-block;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 12px;
-  margin-bottom: 8px;
 }
 
 .score-summary-text {
@@ -171,27 +147,12 @@
   font-weight: 700;
 }
 
-.criterion-met {
-  background: var(--accent-soft);
-  border-color: var(--line-strong);
-}
-
 .criterion-met .criterion-verdict {
   color: var(--accent);
 }
 
-.criterion-partial {
-  background: var(--warning-soft);
-  border-color: var(--warning-soft);
-}
-
 .criterion-partial .criterion-verdict {
   color: var(--warning);
-}
-
-.criterion-missed {
-  background: var(--danger-soft);
-  border-color: var(--danger-soft);
 }
 
 .criterion-missed .criterion-verdict {
@@ -207,31 +168,7 @@
   flex: none;
 }
 
-.report-score .score-number { font-weight: 630; font-size: clamp(34px, 4vw, 52px); }
-
 .report-score .score-max { font-size: 14px; color: var(--muted); }
-
-.career-workspace .score-level-pill { color: var(--accent); background: var(--accent-soft); }
-
-.career-workspace .score-card-header { flex-wrap: wrap; gap: 10px 20px; }
-
-.career-workspace .score-meta-text { min-width: min(100%, 190px); }
-
-.career-workspace .report-block h4 { font-size: 15px; }
-
-.career-workspace .career-bullet-list { color: var(--ink); }
-
-.career-workspace .ats-breakdown-list { gap: 16px; }
-
-.career-workspace .ats-breakdown-item { background: none; padding: 0; border: 0; }
-
-.career-workspace .ats-breakdown-head { font-size: 13px; }
-
-.career-workspace .ats-breakdown-item p { font-size: 12px; margin-top: 4px; }
-
-.ats-breakdown-item.ats-warning .ats-breakdown-track span { background: var(--warning); }
-
-.ats-breakdown-item.ats-fail .ats-breakdown-track span { background: var(--danger); }
 
 .tag-badges-grid .tag { background: var(--accent-soft); color: var(--accent); border-color: var(--line); white-space: normal; }
 

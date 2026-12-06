@@ -50,7 +50,7 @@ async def verify() -> None:
     database = Database(Settings.from_env())
     await database.open()
     try:
-        repository = JobReadRepository(database.pool)
+        repository = JobReadRepository(database.catalog)
         page = await repository.list_jobs(JobListFilters(limit=1))
         if not page.items:
             raise RuntimeError("database contains no jobs")

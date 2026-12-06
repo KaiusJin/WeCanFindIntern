@@ -6,8 +6,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-import pytest
-
 from wecanfindintern.agent.memory.manager import AgentMemoryManager
 from wecanfindintern.agent.memory.models import (
     ConversationSummary,
@@ -115,12 +113,6 @@ class FakeMemoryStore:
     async def load_user_preferences(self):
         return dict(self.preferences)
 
-    async def upsert_user_preference(self, key, value):
-        self.preferences[key] = value
-
-    async def delete_user_preference(self, key):
-        return self.preferences.pop(key, None) is not None
-
 
 def _message(content: str, *, index: int = 0) -> MemoryMessage:
     return MemoryMessage(
@@ -155,7 +147,7 @@ def test_build_context_assembles_summary_window_preferences():
     assert context.window[-1].content == "turn 4"
     assert context.preferences["TARGET_LOCATIONS"] == "Toronto"
     assert context.diagnostics["summaryVersion"] == 1
-    assert context.total_token_count > 0
+    assert context.window_token_count > 0
 
 
 def test_record_turn_and_maintenance_due():
@@ -342,15 +334,3 @@ def test_memory_similarity_and_find_similar():
     match = _find_similar_memory([education], correction)
     assert match is not None
     assert match.content == education.content
-
-
-def test_set_and_clear_preference():
-    store = FakeMemoryStore()
-    manager = AgentMemoryManager(store=store)
-    value = asyncio.run(manager.set_preference("TARGET_LOCATIONS", " Toronto, Vancouver "))
-    assert value == "Toronto, Vancouver"
-    assert store.preferences["TARGET_LOCATIONS"] == "Toronto, Vancouver"
-    assert asyncio.run(manager.clear_preference("TARGET_LOCATIONS")) is True
-
-    with pytest.raises(ValueError):
-        asyncio.run(manager.set_preference("NOT_A_KEY", "x"))

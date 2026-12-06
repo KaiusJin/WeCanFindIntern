@@ -79,7 +79,6 @@ export function InterviewPage() {
   const incoming = useStore(incomingJob);
   const history = useRef<PracticeHistoryHandle>(null);
   const [jdText, setJdText] = useState("");
-  const [, setSetupOpen] = useState(true);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -119,8 +118,8 @@ export function InterviewPage() {
     setResponses({ ...responsesRef.current, [index]: { ...current, ...patch } });
   }
 
-  const recorder = useRecorder((questionIndex, { blob, seconds }) => {
-    updateResponse(questionIndex, { recordedBlob: blob, recordingDurationSeconds: seconds });
+  const recorder = useRecorder((questionIndex, { blob }) => {
+    updateResponse(questionIndex, { recordedBlob: blob });
     const text = responsesRef.current[questionIndex]?.text || "";
     if (!blob && !text.trim() && currentRef.current === questionIndex && tabRef.current === "tab-interview") {
       setError("answer", "No audio was captured. Record again or type your answer.");
@@ -131,7 +130,6 @@ export function InterviewPage() {
     if (!incoming) return;
     setJdText(incoming.job.jd);
     setError("jd", null);
-    setSetupOpen(true);
     requestAnimationFrame(() => document.getElementById("interview-jd-text")?.focus());
   }, [incoming]);
 
@@ -182,7 +180,6 @@ export function InterviewPage() {
           received = [...received, event.question];
           setQuestions(received);
           if (received.length === 1) {
-            setSetupOpen(false);
             showQuestion(0);
             focusQuestion();
           }
@@ -197,7 +194,6 @@ export function InterviewPage() {
           sessionId.current = event.session_id || null;
           setCurrentIndex((index) => Math.min(index, final.length - 1));
           if (first) {
-            setSetupOpen(false);
             focusQuestion();
           }
         }
@@ -215,7 +211,7 @@ export function InterviewPage() {
     const index = currentIndex;
     try {
       setCompleted(false);
-      updateResponse(index, { recordedBlob: null, recordingDurationSeconds: 0 });
+      updateResponse(index, { recordedBlob: null });
       setError("answer", null);
       await recorder.start(index);
     } catch (error) {
@@ -229,7 +225,6 @@ export function InterviewPage() {
     const index = currentIndex;
     const question = questions[index];
     if (!jd) {
-      setSetupOpen(true);
       setError("jd", "Paste the job description for this practice session.");
       revealField("interview-jd-text");
       return;
@@ -262,7 +257,7 @@ export function InterviewPage() {
       form.append("session_id", sessionId.current);
       form.append("question_index", String(index));
     }
-    const criteria = question?.evaluation_criteria || question?.eval_criteria || [];
+    const criteria = question?.evaluation_criteria || [];
     if (criteria.length) form.append("evaluation_criteria", criteria.map((item) => `- ${item}`).join("\n"));
 
     setAnalyzing((current) => new Set(current).add(index));
@@ -307,7 +302,6 @@ export function InterviewPage() {
     source.resetToProfile();
     setErrors({});
     setJdText("");
-    setSetupOpen(true);
     resetSession();
   }
 

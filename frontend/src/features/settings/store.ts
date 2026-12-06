@@ -1,26 +1,22 @@
 // Saved AI settings. Secrets live in the OS credential store on desktop and in
 // localStorage in a plain browser; everything else lives in localStorage.
-import { emit } from "../../shared/events";
 import { desktopBridge } from "../../shared/lib/desktop";
 import { activeTab, navigate, type TabId } from "../../shared/lib/navigation";
 import { createStore } from "../../shared/lib/store";
 import { showSystemFault, showToast } from "../../shared/ui/feedback";
 import { putEmbeddingConfig } from "./api";
 import {
-  aiConfigProblem, DEFAULT_SETTINGS, effectiveAiConfig, secretValues, SECRET_FIELDS, splitModelValue, withoutSecrets,
+  aiConfigProblem, DEFAULT_SETTINGS, effectiveAiConfig, secretValues, SECRET_FIELDS, withoutSecrets,
   type AiConfig, type AiSettings, type SecretField, type SettingsField,
 } from "./model";
 
 const SETTINGS_STORAGE_KEY = "wecanfindintern_ai_settings_v3";
 
-type SecureBridge = {
-  getAiSecrets(): Promise<Partial<Record<SecretField, string>>>;
-  setAiSecrets(values: Record<SecretField, string>): Promise<unknown>;
-};
-
-function secureBridge(): SecureBridge | null {
+function secureBridge() {
   const desktop = desktopBridge();
-  return desktop?.getAiSecrets ? desktop as unknown as SecureBridge : null;
+  return desktop?.getAiSecrets && desktop?.setAiSecrets
+    ? { getAiSecrets: desktop.getAiSecrets, setAiSecrets: desktop.setAiSecrets }
+    : null;
 }
 
 export const savedSettings = createStore<AiSettings>({ ...DEFAULT_SETTINGS });
@@ -61,11 +57,6 @@ export async function loadSettings(): Promise<void> {
     }
   }
 
-  const [provider, legacyModel] = splitModelValue(settings.selectedModel || DEFAULT_SETTINGS.selectedModel);
-  if (provider === "Ollama") {
-    if (legacyModel && !settings.ollamaModel) settings.ollamaModel = legacyModel;
-    settings.selectedModel = "Ollama:";
-  }
   savedSettings.set(settings);
   await applyEmbeddingConfig(settings);
 }
@@ -109,7 +100,6 @@ export async function saveSettings(next: AiSettings): Promise<boolean> {
     return false;
   }
   if (!await applyEmbeddingConfig(next, { showError: true })) return false;
-  emit("settings:changed");
   return true;
 }
 

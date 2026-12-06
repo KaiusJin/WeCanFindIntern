@@ -1,10 +1,12 @@
 // The bridge the Electron preload script exposes. Absent when the app runs in a browser.
 export type DesktopBridge = {
-  windowStyle?: { titleBar?: string; nativeBackdrop?: boolean; theme?: string };
+  windowStyle?: { titleBar?: string; theme?: string };
   setWindowStyle?: (key: string, value: string) => Promise<unknown>;
   getSyncStatus?: () => Promise<{ sync?: DesktopSyncStatus }>;
-  onOperationError?: (listener: (title: string, message: string) => void) => void;
-  onRestoreConfirmation?: (listener: () => Promise<boolean>) => void;
+  onOperationError?: (listener: (title: string, message: string) => void) => () => void;
+  onRestoreConfirmation?: (listener: () => Promise<boolean>) => () => void;
+  getAiSecrets?: () => Promise<Record<string, string>>;
+  setAiSecrets?: (values: Record<string, string>) => Promise<unknown>;
   [key: string]: unknown;
 };
 

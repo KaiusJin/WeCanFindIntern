@@ -10,17 +10,6 @@
   text-align: left;
 }
 
-.multi-filter-trigger:hover,
-.multi-filter.open .multi-filter-trigger {
-  border-color: var(--accent);
-}
-
-.multi-filter.has-selection .multi-filter-trigger {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 650;
-}
-
 .multi-filter-summary {
   min-width: 0;
   overflow: hidden;
@@ -29,16 +18,8 @@
 }
 
 .multi-filter-menu {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   box-shadow: none;
-  margin-top: 5px;
   overflow: hidden;
-}
-
-.multi-filter-menu[hidden] {
-  display: none;
 }
 
 .multi-filter-clear {
@@ -131,9 +112,16 @@
 
 .facet-panel-heading, .facet-panel-footer, .facet-label-row, .facet-switch-row {
   display: flex;
+}
+
+.facet-panel-heading, .facet-switch-row {
   align-items: center;
   justify-content: space-between;
 }
+
+.facet-panel-footer { align-items: center; }
+
+.facet-label-row { justify-content: space-between; }
 
 .facet-panel-heading { padding: 18px var(--panel-gap) 13px; }
 
@@ -168,8 +156,6 @@
 }
 
 .facet-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 16px; align-items: start; }
-
-.facet-grid[hidden] { display: none; }
 
 .facet-panel .facet-label, .facet-panel .lg-input__label, .facet-panel .field-label {
   display: block;

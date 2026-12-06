@@ -3,7 +3,6 @@ export type Question = {
   category?: string;
   category_label?: string;
   evaluation_criteria?: string[];
-  eval_criteria?: string[];
 };
 
 export type CriterionResult = { criterion?: string; verdict?: "met" | "partial" | "missed" | string; note?: string };
@@ -22,9 +21,9 @@ export type Analysis = {
   advice?: string[];
 };
 
-export type Response = { text: string; recordedBlob: Blob | null; recordingDurationSeconds: number; analysis: Analysis | null };
+export type Response = { text: string; recordedBlob: Blob | null; analysis: Analysis | null };
 
-export const emptyResponse = (): Response => ({ text: "", recordedBlob: null, recordingDurationSeconds: 0, analysis: null });
+export const emptyResponse = (): Response => ({ text: "", recordedBlob: null, analysis: null });
 
 export type Trend = { session_count?: number; answer_count?: number; average_score?: number; answered_sessions?: number; improvement?: number };
 

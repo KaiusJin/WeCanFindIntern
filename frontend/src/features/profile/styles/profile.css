@@ -25,11 +25,7 @@
 }
 
 /* Fields and repeatable entries */
-.profile-basic-grid, .profile-item-grid { display: grid; gap: 14px 12px; }
-
-.profile-basic-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
-
-.profile-item-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.profile-basic-grid, .profile-item-grid { display: grid; }
 
 .profile-basic-grid label, .profile-item-grid label { display: grid; gap: 6px; min-width: 0; }
 
@@ -42,10 +38,6 @@
 .profile-entry-field, .profile-basic-field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 
 .profile-items { display: grid; gap: 12px; }
-
-.profile-section-skills .profile-items { grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 8px; }
-
-.profile-item-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 15px; }
 
 .profile-item-head { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 12px; }
 
@@ -61,12 +53,12 @@
 
 .profile-signature, .profile-header-tools, .profile-import-actions {
   display: flex;
-  align-items: center;
-  gap: 14px;
   min-width: 0;
 }
 
-.profile-signature { flex: 1 1 220px; }
+.profile-signature, .profile-import-actions { align-items: center; }
+
+.profile-signature { flex: 1 1 220px; gap: 14px; }
 
 .profile-signature > div { min-width: 0; }
 
@@ -121,7 +113,7 @@
 
 .profile-draft-review { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 
-.profile-draft-review[hidden], .profile-header-tools:has(.profile-draft-review:not([hidden])) .profile-import-actions > button { display: none; }
+.profile-header-tools:has(.profile-draft-review:not([hidden])) .profile-import-actions > button { display: none; }
 
 .profile-draft-review details { position: relative; font-size: .83rem; }
 
@@ -216,7 +208,7 @@
 
 .profile-document label:not(.lg-input) > span { font-size: .79rem; font-weight: 550; color: var(--ink); }
 
-.profile-document :is(.career-input, .career-textarea) {
+.profile-document .career-textarea {
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -226,11 +218,7 @@
   scroll-margin-block: 68px 16px;
 }
 
-.profile-document .career-input { min-height: 40px; }
-
-.profile-document label.lg-input { display: flex; min-width: 0; }
-
-.profile-document :is(label.lg-input, .profile-native-field) { gap: 8px; }
+.profile-document label.lg-input { display: flex; min-width: 0; gap: 8px; }
 
 .profile-document .lg-input > .lg-input__label, .profile-document .profile-native-field > span {
   padding-inline-start: 14px; color: var(--muted); font-size: 13px; line-height: 18px; font-weight: 500;
@@ -282,11 +270,6 @@
   height: 13px;
   flex: none;
   color: var(--muted);
-}
-
-.profile-document .profile-native-field > select {
-  border-radius: 22px; padding-inline: 14px; height: 44px;
-  background-color: var(--glass); box-shadow: var(--glass-shadow);
 }
 
 .profile-document .lg-input__field input { scroll-margin-block: 68px 16px; }

@@ -75,16 +75,17 @@ provider boundary.
 | Resume ATS Score | Deterministic parsing-readiness diagnostics with category evidence and optional grounded commentary |
 | Job Match | Deterministic resume-to-job matching with requirements, gaps, eligibility evidence, and transparent scoring |
 | Cover Letter | Writer/Reviewer generation loop with grounding checks and DOCX/PDF export |
-| Interview Coach | Question generation, local transcription, TTS, structured answer analysis, history, and trends |
+| Interview Coach | Streaming question generation, local transcription, structured answer analysis, history, and trends |
 | AI Assistant | Job search, deep analysis, comparisons, recommendations, controlled actions, audit history, and layered memory |
 
 ## Local-first delivery
 
-The desktop application packages the web experience, FastAPI service, and
-PostgreSQL 16 runtime for macOS and Windows. Services bind to loopback, provider
-keys use operating-system secure storage, backups are managed locally, and
-the tray syncs versioned public jobs collected by GitHub Actions. The browser/development runtime
-uses the same UI and API contracts with a local PostgreSQL service.
+The desktop application packages the web experience and FastAPI sidecar with
+embedded dual-SQLite storage (`user.sqlite3` + `catalog.sqlite3`) for macOS and
+Windows. Services bind to loopback, provider keys use operating-system secure
+storage, backups are managed locally, and the tray syncs versioned public jobs
+collected by GitHub Actions. The browser/development runtime uses the same UI,
+API contracts, and local SQLite databases.
 
 ## Documentation
 

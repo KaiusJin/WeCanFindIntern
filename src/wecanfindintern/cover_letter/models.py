@@ -46,8 +46,3 @@ class CoverLetterExportRequest(BaseModel):
     body: str
     user_info: CoverLetterContact = Field(default_factory=CoverLetterContact)
     format: Literal["docx", "pdf"] = "docx"
-
-
-# Compatibility alias for callers that imported this DTO before it was given
-# a domain-specific name. New code should use CoverLetterContact.
-UserProfile = CoverLetterContact

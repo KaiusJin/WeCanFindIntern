@@ -180,7 +180,3 @@ def chunk_document(text: str) -> list[str]:
         if start + CHUNK_WORDS >= len(words):
             break
     return chunks
-
-
-def vector_literal(vector: list[float]) -> str:
-    return "[" + ",".join(format(value, ".9g") for value in vector) + "]"

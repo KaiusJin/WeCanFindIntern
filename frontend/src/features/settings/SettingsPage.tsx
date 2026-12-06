@@ -79,7 +79,7 @@ function AiConfiguration() {
   function fail(field: SettingsField, message: string) {
     setSection(EMBEDDING_FIELDS.includes(field) ? 1 : 0);
     errors.set(field, message);
-    revealField(field === "setting-embedding-provider" || field === "setting-selected-model" ? field + "-menu" : field);
+    revealField(field);
     return false;
   }
 

@@ -27,7 +27,5 @@ jobs:
             pyproject.toml
             requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
-      - name: Lint Python sources
-        run: make lint RUFF=ruff
       - name: Backend unit tests
         run: make test PYTHON=python

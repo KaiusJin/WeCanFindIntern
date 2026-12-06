@@ -2,7 +2,7 @@
 // the text the user typed; `toPayload` turns it back into the API shape.
 import { resumeContactUrl } from "../../shared/lib/format";
 
-export type FieldType = "text" | "list" | "lines" | "textarea" | "url" | "language-level";
+export type FieldType = "text" | "list" | "textarea" | "url" | "language-level";
 export type Entry = Record<string, unknown> & { id?: string | null };
 
 export type SectionKey = "education" | "work_experience" | "projects" | "skills" | "certifications" | "languages" | "awards";
@@ -48,7 +48,7 @@ export const BASIC_GROUPS: { title: string; className?: string; fields: BasicFie
     ],
   },
 ];
-export const BASIC_FIELDS = BASIC_GROUPS.flatMap((group) => group.fields);
+const BASIC_FIELDS = BASIC_GROUPS.flatMap((group) => group.fields);
 
 export type Profile = {
   schema_version?: string;
@@ -65,14 +65,10 @@ export type DraftEntry = { key: string; source: Entry; values: Record<string, st
 export type Draft = { basics: Record<string, string>; sections: Record<SectionKey, DraftEntry[]> };
 
 let nextEntryKey = 0;
-export const newEntryKey = () => `entry-${++nextEntryKey}`;
+const newEntryKey = () => `entry-${++nextEntryKey}`;
 
-export function fieldType(section: SectionKey, name: string): FieldType {
-  return SECTIONS.find((item) => item.key === section)?.fields.find(([field]) => field === name)?.[2] ?? "text";
-}
-
-function fieldText(value: unknown, type: FieldType): string {
-  if (Array.isArray(value)) return value.join(type === "lines" ? "\n" : ", ");
+function fieldText(value: unknown): string {
+  if (Array.isArray(value)) return value.join(", ");
   return value == null ? "" : String(value);
 }
 
@@ -80,7 +76,7 @@ export function draftEntry(section: Section, source: Entry = {}): DraftEntry {
   return {
     key: newEntryKey(),
     source,
-    values: Object.fromEntries(section.fields.map(([name, , type = "text"]) => [name, fieldText(source[name], type)])),
+    values: Object.fromEntries(section.fields.map(([name]) => [name, fieldText(source[name])])),
   };
 }
 
@@ -94,7 +90,6 @@ export function toDraft(profile: Profile): Draft {
 function fieldValue(text: string, type: FieldType | BasicField["type"]): unknown {
   const value = text.trim();
   if (type === "list") return value.split(",").map((part) => part.trim()).filter(Boolean);
-  if (type === "lines") return value.split("\n").map((part) => part.trim()).filter(Boolean);
   // A pending invalid address is kept as typed; saving validates first.
   if (type === "url" && value) return resumeContactUrl(value) || value;
   return value || null;
@@ -135,7 +130,7 @@ export function toPayload(draft: Draft, base: Profile | null): { payload: Profil
 // The address rule browsers use for <input type="email">.
 const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
-export function formatError(type: string, text: string): string {
+function formatError(type: string, text: string): string {
   const value = text.trim();
   if (!value) return "";
   if (type === "email" && !EMAIL.test(value)) return "Enter an email address, such as name@example.com.";

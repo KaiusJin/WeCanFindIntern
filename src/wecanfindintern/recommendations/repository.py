@@ -20,7 +20,6 @@ from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
 
 RRF_K = 60
 LEXICAL_LIMIT = 200
-SEMANTIC_CHUNK_LIMIT = 300
 SEMANTIC_RRF_WEIGHT = 0.7
 LEXICAL_FLOOR_RATIO = 0.5
 

@@ -3,7 +3,6 @@
   --canvas: #f7f6f2;
   --surface: #fffefa;
   --surface-2: #f0f0eb;
-  --rail: #eeeee9;
   --ink: #242731;
   --muted: #626872;
   --line: #dcdedc;
@@ -20,8 +19,6 @@
   --danger: #a03f3e;
   --danger-soft: #f9eae8;
   --violet: #70568d;
-  --violet-soft: #f2ecf7;
-  --chrome-bed: #e6e7ec;
   --glass: var(--lg-fill);
   --glass-edge: rgba(255, 255, 255, .9);
   --glass-shadow: 0 7px 22px rgb(30 34 47 / 8%), 0 1px 3px rgb(30 34 47 / 12%), inset 0 1px 0 var(--glass-edge);
@@ -35,7 +32,6 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --lg-font: var(--font-sans);
-  --title-size: clamp(25px, 2.2vw, 33px);
   --ease: 150ms ease;
   --focus: #496dd2;
   --scrollbar-thumb: var(--line-strong);
@@ -47,7 +43,6 @@
   --canvas: #1a1c21;
   --surface: #22252b;
   --surface-2: #2c3037;
-  --rail: #20232a;
   --ink: #f1efe9;
   --muted: #acb1bd;
   --line: #383c45;
@@ -64,8 +59,6 @@
   --danger: #f1a9a4;
   --danger-soft: #493333;
   --violet: #cebae1;
-  --violet-soft: #40364b;
-  --chrome-bed: #2c2e36;
   --glass-edge: rgba(255, 255, 255, .18);
   --shadow: 0 3px 12px rgb(0 0 0 / 12%);
   --glass-shadow: 0 7px 22px rgb(0 0 0 / 26%), 0 1px 3px rgb(0 0 0 / 32%), inset 0 1px 0 var(--glass-edge);
