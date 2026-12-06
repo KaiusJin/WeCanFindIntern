@@ -1,4 +1,4 @@
-"""Schema definition, migrations, and WAL connection setup for WaterlooWorks SQLite."""
+"""Schema definition and WAL connection setup for WaterlooWorks SQLite."""
 
 from __future__ import annotations
 
@@ -198,64 +198,4 @@ def open_waterlooworks_connection(path: Path) -> sqlite3.Connection:
 
 def ensure_schema(connection: sqlite3.Connection) -> None:
     connection.executescript(SCHEMA)
-    _ensure_salary_columns(connection)
-    _ensure_skill_columns(connection)
-    _ensure_classification_columns(connection)
-    _ensure_fts_populated(connection)
 
-
-def _ensure_fts_populated(connection: sqlite3.Connection) -> None:
-    """Populate waterlooworks_jobs_fts once for existing local databases."""
-
-    job_count = connection.execute("SELECT COUNT(*) FROM waterlooworks_jobs").fetchone()[0]
-    if not job_count:
-        return
-    vocab_row = connection.execute(
-        "SELECT 1 FROM waterlooworks_jobs_fts_vocab LIMIT 1"
-    ).fetchone()
-    if vocab_row is None:
-        connection.execute(
-            "INSERT INTO waterlooworks_jobs_fts(waterlooworks_jobs_fts) VALUES('rebuild')"
-        )
-
-
-def _ensure_salary_columns(connection: sqlite3.Connection) -> None:
-    """Add structured salary columns without rewriting existing job records."""
-
-    columns = {
-        row[1] for row in connection.execute("PRAGMA table_info(waterlooworks_jobs)").fetchall()
-    }
-    for column in ("salary_min", "salary_max", "salary_interval", "salary_currency"):
-        if column not in columns:
-            connection.execute(f"ALTER TABLE waterlooworks_jobs ADD COLUMN {column} TEXT")
-
-
-def _ensure_skill_columns(connection: sqlite3.Connection) -> None:
-    columns = {
-        row[1] for row in connection.execute("PRAGMA table_info(waterlooworks_jobs)").fetchall()
-    }
-    if "skill_tags" not in columns:
-        connection.execute(
-            "ALTER TABLE waterlooworks_jobs ADD COLUMN skill_tags TEXT NOT NULL DEFAULT '[]'"
-        )
-
-
-def _ensure_classification_columns(connection: sqlite3.Connection) -> None:
-    columns = {
-        row[1] for row in connection.execute("PRAGMA table_info(waterlooworks_jobs)").fetchall()
-    }
-    definitions = {
-        "opportunity_type": "TEXT",
-        "schedule_types": "TEXT NOT NULL DEFAULT '[]'",
-        "primary_schedule_type": "TEXT",
-        "job_category": "TEXT",
-        "job_subcategories": "TEXT NOT NULL DEFAULT '[]'",
-        "requirement_tags": "TEXT NOT NULL DEFAULT '[]'",
-        "display_tags": "TEXT NOT NULL DEFAULT '[]'",
-        "classification_version": "INTEGER NOT NULL DEFAULT 0",
-    }
-    for column, definition in definitions.items():
-        if column not in columns:
-            connection.execute(
-                f"ALTER TABLE waterlooworks_jobs ADD COLUMN {column} {definition}"
-            )

@@ -49,7 +49,7 @@ __all__ = ["JobReadRepository", "invalidate_facets_cache"]
 
 
 def _combined_filter_values(values: list[str], value: str | None) -> list[str]:
-    """Merge plural UI filters with the singular Agent/API compatibility field."""
+    """Merge plural UI filters with the singular Agent filter field."""
 
     return list(dict.fromkeys([*values, *([value] if value else [])]))
 

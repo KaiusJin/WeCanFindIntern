@@ -112,9 +112,8 @@ def _job_references_from_context(
     if not context:
         return []
     raw_jobs = context.get("jobs")
-    if not isinstance(raw_jobs, list) or not raw_jobs:
-        legacy_job = context.get("job") or context
-        raw_jobs = [legacy_job] if isinstance(legacy_job, dict) else []
+    if not isinstance(raw_jobs, list):
+        return []
     references: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
     for job in raw_jobs:
@@ -132,7 +131,7 @@ def _job_references_from_context(
 
 
 def _job_reference_from_context(context: dict[str, Any] | None) -> dict[str, str] | None:
-    """Return the first attached job for legacy single-job flows."""
+    """Return the first attached job for single-job tools."""
 
     references = _job_references_from_context(context)
     return references[0] if references else None

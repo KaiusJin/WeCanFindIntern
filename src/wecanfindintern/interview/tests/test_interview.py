@@ -68,7 +68,7 @@ def test_questions_prompt_embeds_resume_and_fixed_structure():
                     "category": "intro",
                     "category_label": f"{index + 1}. Q",
                     "question": f"Q{index + 1}",
-                    "eval_criteria": ["c"],
+                    "evaluation_criteria": ["c"],
                 }
                 for index in range(7)
             ],
@@ -193,7 +193,7 @@ def _fake_llm_result(**extra):
         "score": 82,
         "summary": "Strong answer.",
         "star_feedback": "Good situation and result.",
-        "timeline": [{"timestamp": "00:10", "type": "pace", "observation": "steady"}],
+        "timeline": [{"section": "Opening", "type": "pace", "observation": "steady"}],
         "advice": ["Quantify impact."],
     }
     payload.update(extra)
@@ -370,25 +370,3 @@ def test_missing_score_defaults_to_zero_not_passed():
     assert response.score == 0
 
 
-def test_timeline_timestamps_are_dropped_and_mapped_to_sections():
-    with patch(
-        "wecanfindintern.interview.service.complete_json",
-        return_value=_fake_llm_result(
-            timeline=[
-                {"timestamp": "0:15", "type": "Opening", "observation": "clear"},
-                {"section": "Evidence", "observation": "concrete metrics"},
-            ],
-        ),
-    ):
-        response = analyze_interview_performance(
-            job_description="Backend intern role",
-            question_context="q",
-            answer_text="Typed answer.",
-            provider="OpenAI",
-            model_name="gpt-4o",
-            api_key="key",
-        )
-    sections = [event.section for event in response.timeline]
-    assert sections == ["0:15", "Evidence"]  # legacy timestamp mapped, never kept twice
-    assert all(event.timestamp == "" for event in response.timeline)
-    assert response.timeline[1].observation == "concrete metrics"

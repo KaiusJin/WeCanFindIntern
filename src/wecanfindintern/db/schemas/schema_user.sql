@@ -145,10 +145,7 @@ CREATE TABLE IF NOT EXISTS application_tracker (
     offer_at TEXT,
     rejected_at TEXT,
     application_deadline TEXT,
-    follow_up_at TEXT,
-    source_text TEXT,
     priority TEXT NOT NULL DEFAULT 'normal',
-    next_step TEXT,
     archived_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -322,7 +319,6 @@ CREATE INDEX IF NOT EXISTS idx_tracker_applied_at ON application_tracker(applied
 CREATE INDEX IF NOT EXISTS idx_tracker_deadline ON application_tracker(application_deadline) WHERE archived_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_tracker_events_application ON application_tracker_events(application_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tracker_external_stage ON application_tracker(source_type, external_stage) WHERE external_stage IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_tracker_follow_up_at ON application_tracker(follow_up_at) WHERE archived_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_tracker_job_id ON application_tracker(job_id);
 CREATE INDEX IF NOT EXISTS idx_tracker_stage ON application_tracker(stage);
 CREATE INDEX IF NOT EXISTS idx_tracker_updated_at ON application_tracker(updated_at DESC);

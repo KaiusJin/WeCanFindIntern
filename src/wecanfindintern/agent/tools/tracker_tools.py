@@ -243,13 +243,7 @@ async def tool_update_tracker_stage(
 async def tool_remove_from_tracker(
     args: dict[str, Any], deps: AgentDeps, phase: str
 ) -> dict[str, Any]:
-    # Accept the old {"jobs": [...]} shape for persisted approvals and clients
-    # created before this tool was generalized to the whole Tracker.
-    normalized_args = dict(args)
-    legacy_jobs = normalized_args.pop("jobs", None)
-    if legacy_jobs is not None:
-        normalized_args.setdefault("job_references", legacy_jobs)
-    parsed = RemoveTrackerArgs.model_validate(normalized_args)
+    parsed = RemoveTrackerArgs.model_validate(args)
     if not parsed.application_ids and not parsed.job_references:
         raise ToolError(
             "missing_targets",

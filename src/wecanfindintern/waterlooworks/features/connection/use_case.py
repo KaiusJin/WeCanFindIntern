@@ -44,8 +44,7 @@ class ConnectWaterlooWorks:
         if self.runtime.snapshot.status in {"collecting", "importing", "syncing_applications"}:
             return self.runtime.snapshot.payload()
         async with self.runtime.lock:
-            if hasattr(self.runtime, "refresh_board_counts"):
-                self.runtime.refresh_board_counts()
+            self.runtime.refresh_board_counts()
             connected = await self.runtime.session.load_existing_debug_port()
             if not connected:
                 if self.runtime.snapshot.browser_open:

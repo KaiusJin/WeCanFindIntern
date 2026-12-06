@@ -69,7 +69,6 @@ class JobMatchResult(BaseModel):
     unknowns: list[MatchEvidence] = Field(default_factory=list)
     eligibility_flags: list[str] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
-    scoring_version: str = "ats-match.v1"
 
 
 class ResumeAtsScoreRequest(BaseModel):

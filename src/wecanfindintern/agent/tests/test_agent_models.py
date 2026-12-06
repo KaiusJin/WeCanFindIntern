@@ -99,14 +99,15 @@ def test_tool_argument_models_validate():
     assert removal.application_ids
 
 
-def test_agent_context_accepts_up_to_five_jobs_and_keeps_legacy_job_compatibility():
+def test_agent_context_accepts_one_to_five_jobs():
     jobs = [
         AgentJobContext(id=f"job-{index}", source="public", title=f"Role {index}")
         for index in range(5)
     ]
     assert len(AgentContext(jobs=jobs).jobs) == 5
-    assert AgentContext(job=jobs[0]).job.id == "job-0"
 
+    with pytest.raises(ValueError):
+        AgentContext(jobs=[])
     with pytest.raises(ValueError):
         AgentContext(jobs=[*jobs, AgentJobContext(id="job-5")])
 

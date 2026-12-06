@@ -9,7 +9,6 @@ from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
-from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
 from wecanfindintern.catalog.models import JobDetail, JobListFilters, JobListItem
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
@@ -120,8 +119,7 @@ def _preference_matches(preferences: dict[str, str], candidate: dict[str, Any]) 
 async def _load_library_version(
     job_repo: Any, recommendation_repo: RecommendationRepository | None
 ) -> str:
-    method = getattr(job_repo, "jobs_library_version", None)
-    jobs_version = await method() if method is not None else "compat"
+    jobs_version = await job_repo.jobs_library_version()
     if recommendation_repo is None:
         return jobs_version
     try:
@@ -267,20 +265,15 @@ async def recommend_jobs(
                     )
             except Exception:
                 rows = []
-        recall_method = getattr(job_repo, "list_jobs_for_recommendation", None)
-        if not rows and recall_method is not None:
-            fallback_args: dict[str, Any] = {
-                "skills": sorted(skills),
-                "exclude_public_ids": exclude_ids,
-                "limit": candidate_limit,
-            }
-            if isinstance(job_repo, JobReadRepository):
-                fallback_args.update(
-                    target_roles=list(public_filters.target_roles),
-                    locations=list(public_filters.locations),
-                    work_modes=list(public_filters.work_modes),
-                )
-            rows = await recall_method(**fallback_args)
+        if not rows:
+            rows = await job_repo.list_jobs_for_recommendation(
+                skills=sorted(skills),
+                exclude_public_ids=exclude_ids,
+                limit=candidate_limit,
+                target_roles=list(public_filters.target_roles),
+                locations=list(public_filters.locations),
+                work_modes=list(public_filters.work_modes),
+            )
             retrieval_modes["public"] = "skill_fulltext_fallback"
         if rows:
             for row in rows:

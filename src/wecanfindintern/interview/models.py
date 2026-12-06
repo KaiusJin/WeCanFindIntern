@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import BaseModel, Field
 
 from wecanfindintern.llm.config import LlmRequestMixin
 
@@ -45,16 +45,7 @@ class InterviewQuestionItem(BaseModel):
     category: str
     category_label: str
     question: str
-    evaluation_criteria: list[str] = Field(
-        default_factory=list,
-        validation_alias=AliasChoices("evaluation_criteria", "eval_criteria"),
-    )
-
-    @property
-    def eval_criteria(self) -> list[str]:
-        """Compatibility accessor for previously generated question consumers."""
-
-        return self.evaluation_criteria
+    evaluation_criteria: list[str] = Field(default_factory=list)
 
 
 class InterviewQuestionsResponse(BaseModel):
@@ -65,15 +56,8 @@ class InterviewQuestionsResponse(BaseModel):
 
 
 class TimelineEvent(BaseModel):
-    """Qualitative answer-phase feedback.
+    """Qualitative answer-phase feedback keyed by a relative section label."""
 
-    ``section`` is a relative position label (Opening, Core argument, ...).
-    There are intentionally no timestamps: the model cannot know when in a
-    recording something was said. ``timestamp`` exists only for rows stored
-    by the legacy prompt and is never populated for new analyses.
-    """
-
-    timestamp: str = ""
     section: str = ""
     type: str = ""
     observation: str = ""

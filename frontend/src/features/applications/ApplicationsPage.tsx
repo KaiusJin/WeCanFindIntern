@@ -38,7 +38,7 @@ function restoredFilters() {
   };
 }
 
-/** Remember the filters and mirror them in the address, as the legacy tracker did. */
+/** Remember the filters and mirror them in the address. */
 function rememberFilters(filters: Filters) {
   localStorage.setItem(FILTER_KEY, JSON.stringify(filters));
   const url = new URL(location.href);
