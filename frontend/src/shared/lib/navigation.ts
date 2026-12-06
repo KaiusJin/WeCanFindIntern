@@ -6,7 +6,7 @@ import { createStore, useStore } from "./store";
 export type TabId =
   | "tab-jobs" | "tab-heatmap" | "tab-waterlooworks" | "tab-tracker"
   | "tab-ats-score" | "tab-ats-match" | "tab-cover-letter" | "tab-interview"
-  | "tab-agent" | "tab-knowledge" | "tab-profile" | "tab-settings";
+  | "tab-agent" | "tab-knowledge" | "tab-growth" | "tab-profile" | "tab-settings";
 
 export const activeTab = createStore<TabId>("tab-jobs");
 

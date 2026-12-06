@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -31,6 +32,8 @@ from wecanfindintern.cover_letter.api import cover_letter_router
 from wecanfindintern.db.pool import Database
 from wecanfindintern.feedback.api import feedback_router
 from wecanfindintern.feedback.public import FeedbackFacade
+from wecanfindintern.growth.api import growth_router
+from wecanfindintern.growth.public import GrowthFacade
 from wecanfindintern.interview.api import interview_router
 from wecanfindintern.knowledge.api import knowledge_router
 from wecanfindintern.knowledge.public import KnowledgeFacade
@@ -162,13 +165,19 @@ def create_app(
         async def _load_job_for_feedback(source: str, job_id: str) -> dict[str, Any] | None:
             if source == "waterloo_work":
                 return await app.state.waterlooworks.get_job(job_id)
-            detail = await job_reader.get_job_detail(job_id)
+            try:
+                detail = await job_reader.get_job(UUID(job_id))
+            except ValueError:
+                return None
             return detail.model_dump() if detail is not None else None
 
         feedback = FeedbackFacade(database.user, job_loader=_load_job_for_feedback)
+        growth = GrowthFacade(database.user, knowledge=knowledge)
         app.state.feedback = feedback
+        app.state.growth = growth
         app.state.agent_services = {
             "feedback": feedback,
+            "growth": growth,
             "knowledge": knowledge,
             "preferences": feedback.legacy_preferences_dict,
         }
@@ -265,6 +274,17 @@ def create_app(
             initial_delay_seconds=120.0,
         )
 
+        async def _growth_checkin_check() -> dict[str, Any]:
+            created = await growth.ensure_due_checkins()
+            return {"due_checkins_created": created}
+
+        scheduler.register(
+            "growth_checkin_check",
+            _growth_checkin_check,
+            interval_seconds=12 * 3600.0,
+            initial_delay_seconds=60.0,
+        )
+
         scheduler.start()
         try:
             yield
@@ -296,6 +316,7 @@ def create_app(
     app.include_router(waterlooworks_router)
     app.include_router(agent_router)
     app.include_router(feedback_router)
+    app.include_router(growth_router)
     app.include_router(knowledge_router)
     app.include_router(llm_router)
 

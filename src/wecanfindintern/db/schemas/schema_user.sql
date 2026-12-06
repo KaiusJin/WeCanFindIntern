@@ -410,6 +410,63 @@ CREATE TABLE IF NOT EXISTS knowledge_meta (
     value TEXT NOT NULL
 );
 
+-- Gap Analysis & Growth Plans (Agent v2 §4)
+CREATE TABLE IF NOT EXISTS gap_reports (
+    id TEXT PRIMARY KEY,
+    target_kind TEXT NOT NULL CHECK (target_kind IN ('job', 'job_set', 'role_family')),
+    target TEXT NOT NULL DEFAULT '{}',
+    job_refs TEXT NOT NULL DEFAULT '[]',
+    requirement_matrix TEXT NOT NULL DEFAULT '[]',
+    gaps TEXT NOT NULL DEFAULT '[]',
+    readiness REAL NOT NULL DEFAULT 0.0,
+    wiki_version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS growth_plans (
+    id TEXT PRIMARY KEY,
+    gap_report_id TEXT REFERENCES gap_reports(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (
+        status IN ('active', 'paused', 'completed', 'abandoned')
+    ),
+    hours_per_week REAL NOT NULL DEFAULT 6.0,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    cadence TEXT NOT NULL DEFAULT 'weekly',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plan_tasks (
+    id TEXT PRIMARY KEY,
+    plan_id TEXT NOT NULL REFERENCES growth_plans(id) ON DELETE CASCADE,
+    gap_keys TEXT NOT NULL DEFAULT '[]',
+    week_index INTEGER NOT NULL DEFAULT 1,
+    due_date TEXT,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    deliverable TEXT NOT NULL DEFAULT '',
+    est_hours REAL NOT NULL DEFAULT 1.0,
+    status TEXT NOT NULL DEFAULT 'todo' CHECK (
+        status IN ('todo', 'doing', 'done', 'skipped')
+    ),
+    completed_at TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS plan_checkins (
+    id TEXT PRIMARY KEY,
+    plan_id TEXT NOT NULL REFERENCES growth_plans(id) ON DELETE CASCADE,
+    week_index INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'due' CHECK (status IN ('due', 'done', 'dismissed')),
+    summary TEXT NOT NULL DEFAULT '',
+    adjustments TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_profile_awards_order ON profile_awards(profile_id, position);
 CREATE INDEX IF NOT EXISTS idx_profile_certifications_order ON profile_certifications(profile_id, position);
@@ -446,3 +503,6 @@ CREATE INDEX IF NOT EXISTS idx_interaction_events_job ON interaction_events(job_
 
 CREATE INDEX IF NOT EXISTS idx_knowledge_claims_status ON knowledge_claims(status, kind);
 CREATE INDEX IF NOT EXISTS idx_knowledge_claims_subject ON knowledge_claims(subject_key);
+
+CREATE INDEX IF NOT EXISTS idx_plan_tasks_plan ON plan_tasks(plan_id, week_index, sort_order);
+CREATE INDEX IF NOT EXISTS idx_plan_checkins_plan ON plan_checkins(plan_id, status);

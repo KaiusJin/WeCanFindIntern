@@ -68,6 +68,10 @@ def clean_tables(database):
 
     def _clean_user(conn):
         for table in (
+            "plan_checkins",
+            "plan_tasks",
+            "growth_plans",
+            "gap_reports",
             "knowledge_chunks",
             "knowledge_page_versions",
             "knowledge_pages",

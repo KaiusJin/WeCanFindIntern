@@ -229,6 +229,27 @@ async def _update_wiki(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
     return ActionOutcome(summary=f"wiki_build ({mode}): {outcome.status}", workflow=outcome)
 
 
+class AnalyzeGapArgs(BaseModel):
+    job_refs: list[dict[str, Any]] = Field(default_factory=list)
+    role_family: str = Field(default="")
+    only_gap: bool = Field(default=False)
+
+
+class PlanCheckinArgs(BaseModel):
+    plan_id: str = Field(default="")
+    week_index: int = Field(default=1)
+
+
+async def _analyze_gap(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
+    outcome = await inp.driver.start(inp.ctx, "gap_plan", args, inp.sink)
+    return ActionOutcome(summary=f"gap_plan: {outcome.status}", workflow=outcome)
+
+
+async def _plan_checkin(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
+    outcome = await inp.driver.start(inp.ctx, "plan_checkin", args, inp.sink)
+    return ActionOutcome(summary=f"plan_checkin: {outcome.status}", workflow=outcome)
+
+
 _BASE_ACTIONS: list[ActionSpec] = [
     ActionSpec(
         "search_jobs",
@@ -303,6 +324,19 @@ _BASE_ACTIONS: list[ActionSpec] = [
         "projects, skills, or goals (incremental or full rebuild).",
         UpdateWikiArgs,
         _update_wiki,
+    ),
+    ActionSpec(
+        "analyze_gap",
+        "Run a skill gap analysis for specific job(s) or a role family, and optionally build "
+        "a weekly growth plan.",
+        AnalyzeGapArgs,
+        _analyze_gap,
+    ),
+    ActionSpec(
+        "plan_checkin",
+        "Run a weekly check-in on an active growth plan to review progress and replan.",
+        PlanCheckinArgs,
+        _plan_checkin,
     ),
 ]
 
