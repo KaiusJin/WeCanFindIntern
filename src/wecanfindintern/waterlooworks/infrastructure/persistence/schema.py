@@ -198,4 +198,3 @@ def open_waterlooworks_connection(path: Path) -> sqlite3.Connection:
 
 def ensure_schema(connection: sqlite3.Connection) -> None:
     connection.executescript(SCHEMA)
-

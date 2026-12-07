@@ -76,8 +76,7 @@ def _section_names(text: str) -> list[str]:
 
 def _has_phone(text: str) -> bool:
     return any(
-        len(re.sub(r"\D", "", match.group(0))) >= 10
-        for match in PHONE_PATTERN.finditer(text)
+        len(re.sub(r"\D", "", match.group(0))) >= 10 for match in PHONE_PATTERN.finditer(text)
     )
 
 
@@ -120,9 +119,7 @@ def score_parsing_readiness(
             extraction_points = max(0, extraction_points - empty_pages * 6)
             issues.append("One or more PDF pages contain no extractable text.")
     breakdown.append(
-        _item(
-            "text_extraction", "Text extraction", extraction_points, 30, extraction_evidence
-        )
+        _item("text_extraction", "Text extraction", extraction_points, 30, extraction_evidence)
     )
 
     sections = _section_names(cleaned)
@@ -147,11 +144,7 @@ def score_parsing_readiness(
     if _has_phone(cleaned):
         contact_points += 3
         contact_evidence.append("Phone number recognized")
-    links = [
-        label
-        for label in ("linkedin", "github", "portfolio")
-        if label in cleaned.casefold()
-    ]
+    links = [label for label in ("linkedin", "github", "portfolio") if label in cleaned.casefold()]
     contact_points += min(3, len(links))
     if links:
         contact_evidence.append(f"Profile links recognized: {', '.join(links)}")
@@ -246,13 +239,7 @@ def score_parsing_readiness(
     maximum = sum(item.maximum for item in assessed)
     score = round(100 * earned / maximum) if maximum else 0
     level = "Strong" if score >= 80 else "Needs review" if score >= 55 else "High risk"
-    confidence = (
-        "limited"
-        if mode == "text_only"
-        else "high"
-        if compact_chars >= 1000
-        else "medium"
-    )
+    confidence = "limited" if mode == "text_only" else "high" if compact_chars >= 1000 else "medium"
     return ParsingReadinessResult(
         score=score,
         level=level,

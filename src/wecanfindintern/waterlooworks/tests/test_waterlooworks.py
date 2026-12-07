@@ -363,7 +363,9 @@ def test_storage_record_includes_salary():
     assert record["salary_interval"] == "hourly"
     assert record["salary_currency"] == "CAD"
     assert (record["city"], record["province"], record["country"]) == (
-        "Waterloo", "Ontario", "Canada"
+        "Waterloo",
+        "Ontario",
+        "Canada",
     )
     assert json.loads(record["skill_tags"]) == ["python", "excel", "windows"]
 

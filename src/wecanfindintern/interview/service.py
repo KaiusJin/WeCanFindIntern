@@ -32,9 +32,7 @@ from wecanfindintern.llm.gateway import (
     resolve_api_key,
 )
 
-INTERVIEWER_SYSTEM_PROMPT = (
-    "You are a professional technical interviewer. Output valid JSON."
-)
+INTERVIEWER_SYSTEM_PROMPT = "You are a professional technical interviewer. Output valid JSON."
 
 
 def generate_interview_questions(
@@ -149,8 +147,7 @@ async def stream_interview_questions(
             if isinstance(data, dict) and "questions" in data:
                 data = data["questions"]
             questions = [
-                InterviewQuestionItem.model_validate(item).model_dump(mode="json")
-                for item in data
+                InterviewQuestionItem.model_validate(item).model_dump(mode="json") for item in data
             ]
         except (LLMError, ValueError, TypeError, KeyError):
             pass
@@ -232,9 +229,7 @@ def analyze_interview_performance(
             answer_duration_seconds=answer_duration,
         )
     except (LLMError, ValueError, TypeError, KeyError) as exc:
-        return InterviewAnalyzeResponse(
-            ok=False, error=f"{provider} answer analysis error: {exc}"
-        )
+        return InterviewAnalyzeResponse(ok=False, error=f"{provider} answer analysis error: {exc}")
 
 
 def _analysis_from_data(

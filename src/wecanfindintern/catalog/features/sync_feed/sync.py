@@ -375,9 +375,7 @@ async def sync_feed(
                 except ValueError:
                     pass  # A corrupt delta can be repaired by the verified current snapshot.
                 else:
-                    applied += await apply_package(
-                        catalog_store, rows, delta, snapshot=False
-                    )
+                    applied += await apply_package(catalog_store, rows, delta, snapshot=False)
                     cursor = int(delta["version"])
                     path.unlink(missing_ok=True)
                     continue

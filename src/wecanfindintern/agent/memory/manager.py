@@ -127,9 +127,7 @@ class AgentMemoryManager:
         summary_version: int | None = None
         evicted_count = 0
         try:
-            summarized, summary_version, evicted_count = await self._compress_if_needed(
-                state, deps
-            )
+            summarized, summary_version, evicted_count = await self._compress_if_needed(state, deps)
         except Exception as error:
             errors.append(f"summary: {str(error)[:500]}")
             logger.warning("Agent summary maintenance failed for %s: %s", session_id, error)

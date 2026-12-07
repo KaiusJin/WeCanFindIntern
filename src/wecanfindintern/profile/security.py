@@ -77,8 +77,7 @@ def _reject_pdf_active_content(reader: PdfReader) -> None:
         # type can execute code, launch a program, submit data, or reach an
         # external resource and is rejected.
         if hasattr(resolved_open_action, "keys") and (
-            resolved_open_action.get("/S") != "/GoTo"
-            or "/D" not in resolved_open_action
+            resolved_open_action.get("/S") != "/GoTo" or "/D" not in resolved_open_action
         ):
             raise ValueError("Unsafe PDF open action was rejected.")
     names = catalog.get("/Names")
@@ -103,9 +102,7 @@ def _reject_pdf_active_content(reader: PdfReader) -> None:
                 # An explicit GoTo action is also an internal page/bookmark link.
                 continue
             uri = str(action.get("/URI", ""))
-            if action_type != "/URI" or not re.match(
-                r"^(?:https?://|mailto:)", uri, re.IGNORECASE
-            ):
+            if action_type != "/URI" or not re.match(r"^(?:https?://|mailto:)", uri, re.IGNORECASE):
                 raise ValueError("Unsafe PDF link action was rejected.")
 
 

@@ -6,6 +6,7 @@ from enum import StrEnum
 
 CLASSIFICATION_VERSION = 1
 
+
 class OpportunityType(StrEnum):
     INTERNSHIP = "internship"
     CO_OP = "co_op"
@@ -292,7 +293,6 @@ SKILL_RULES: dict[str, tuple[str, ...]] = {
     "powershell": ("powershell",),
     "matlab": ("matlab",),
     "solidity": ("solidity",),
-
     # Web and application frameworks
     "react": ("react", "reactjs", "react.js"),
     "angular": ("angular",),
@@ -323,7 +323,6 @@ SKILL_RULES: dict[str, tuple[str, ...]] = {
     "protobuf": ("protobuf", "protocol buffers"),
     "rest_api": ("rest api", "restful"),
     "websockets": ("websocket", "websockets"),
-
     # Cloud, infrastructure, and observability
     "aws": ("aws", "amazon web services"),
     "azure": ("azure",),
@@ -351,7 +350,6 @@ SKILL_RULES: dict[str, tuple[str, ...]] = {
     "prometheus": ("prometheus",),
     "grafana": ("grafana",),
     "elasticsearch": ("elasticsearch", "elastic search"),
-
     # Databases, data engineering, and analytics
     "postgresql": ("postgresql", "postgres"),
     "mysql": ("mysql",),
@@ -375,7 +373,6 @@ SKILL_RULES: dict[str, tuple[str, ...]] = {
     "pandas": ("pandas",),
     "scipy": ("scipy",),
     "matplotlib": ("matplotlib",),
-
     # Machine learning and AI
     "pytorch": ("pytorch",),
     "tensorflow": ("tensorflow",),
@@ -430,7 +427,6 @@ SKILL_RULES: dict[str, tuple[str, ...]] = {
     "ollama": ("ollama",),
     "mlflow": ("mlflow",),
     "nlp": ("natural language processing", "nlp"),
-
     # Testing, security, and collaboration tools
     "pytest": ("pytest",),
     "junit": ("junit",),
@@ -491,4 +487,3 @@ REQUIREMENT_RULES: dict[str, tuple[str, ...]] = {
     "weekend_shift": ("weekend shift", "weekends required"),
     "evening_shift": ("evening shift", "night shift", "overnight shift"),
 }
-

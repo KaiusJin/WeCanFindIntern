@@ -53,9 +53,7 @@ def validate_summary_payload(parsed: dict, known_message_ids: set[str]) -> None:
         value = _canonical_value(parsed, key)
         if value is None:
             continue  # optional lists default to []
-        if not isinstance(value, list) or any(
-            not isinstance(item, str) for item in value
-        ):
+        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
             raise ValueError(f"Summary field {key} must be an array of strings.")
         if key == "importantMessageIds":
             invented = [item for item in value if item not in known_message_ids]
@@ -67,10 +65,7 @@ def validate_summary_payload(parsed: dict, known_message_ids: set[str]) -> None:
 
 def normalize_summary(parsed: dict, known_message_ids: set[str]) -> dict:
     parsed = _unwrap_summary(parsed)
-    normalized = {
-        key: _canonical_value(parsed, key) or []
-        for key in SUMMARY_KEYS - {"narrative"}
-    }
+    normalized = {key: _canonical_value(parsed, key) or [] for key in SUMMARY_KEYS - {"narrative"}}
     normalized["narrative"] = str(parsed.get("narrative", ""))
     normalized["importantMessageIds"] = [
         item
@@ -121,9 +116,7 @@ def summary_text(summary: dict) -> str:
         ),
         ("Unresolved questions", "; ".join(summary.get("unresolvedQuestions", []))),
     ]
-    return "\n".join(
-        f"{title}: {value}" for title, value in sections if value.strip()
-    )
+    return "\n".join(f"{title}: {value}" for title, value in sections if value.strip())
 
 
 def build_summary_prompt(

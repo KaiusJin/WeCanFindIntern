@@ -73,6 +73,7 @@ def summarize_for_llm(result: dict[str, Any], limit: int = 2200) -> str:
 
     return text(result)[:limit]
 
+
 __all__ = [
     "AgentDeps",
     "LlmConfig",

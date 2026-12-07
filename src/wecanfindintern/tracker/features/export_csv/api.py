@@ -58,9 +58,7 @@ def build_tracker_csv(items: list[TrackedApplication]) -> str:
                 item.work_mode or "",
                 item.source.value,
                 item.applied_at.isoformat() if item.applied_at else "",
-                item.application_deadline.isoformat()
-                if item.application_deadline
-                else "",
+                item.application_deadline.isoformat() if item.application_deadline else "",
                 item.external_status or "",
                 item.salary_text or "",
                 item.job_url or "",

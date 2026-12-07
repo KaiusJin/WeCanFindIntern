@@ -48,9 +48,7 @@ class ProfileRepository:
 
     @staticmethod
     def _ensure_profile_row(conn: sqlite3.Connection) -> dict[str, Any]:
-        row = conn.execute(
-            "SELECT * FROM user_profiles WHERE profile_key = 'default';"
-        ).fetchone()
+        row = conn.execute("SELECT * FROM user_profiles WHERE profile_key = 'default';").fetchone()
         if row is not None:
             return row
         now = utc_now_iso()

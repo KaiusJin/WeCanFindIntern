@@ -67,9 +67,7 @@ def _make_deps(db: Database | None = None, *, llm: LlmTiers | None = None) -> Ag
     )
 
 
-async def _seed_tracker(
-    db: Database, title: str = "Backend Intern", company: str = "Acme"
-) -> str:
+async def _seed_tracker(db: Database, title: str = "Backend Intern", company: str = "Acme") -> str:
     tracker = TrackerRepository(db.user)
     record = await tracker.create_application(
         TrackerCreateRequest(
@@ -400,8 +398,7 @@ def test_agent_api_session_turn_sse_resume_and_delete(tmp_path: Path) -> None:
         msgs = client.get(f"/api/v1/agent/sessions/{session_id}/messages")
         assert msgs.status_code == 200
         assert any(
-            any(c.get("kind") == "action_result" for c in m.get("cards", []))
-            for m in msgs.json()
+            any(c.get("kind") == "action_result" for c in m.get("cards", [])) for m in msgs.json()
         )
 
         # Delete session cleans up cleanly

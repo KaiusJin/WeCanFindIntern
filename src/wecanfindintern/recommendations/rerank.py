@@ -82,10 +82,7 @@ def rerank_with_llm(
         f"target roles: {profile_summary.get('target_roles') or 'not specified'}\n"
         f"preferences: {preferences or 'none'}\n\n"
         "## Job candidates\n"
-        + "\n".join(
-            _candidate_line(index, candidate)
-            for index, candidate in enumerate(shortlist)
-        )
+        + "\n".join(_candidate_line(index, candidate) for index, candidate in enumerate(shortlist))
     )
     try:
         result = complete_json(
@@ -96,17 +93,13 @@ def rerank_with_llm(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             response_format=json_response_format(llm_config.provider),
-            timeout_seconds=max(
-                RERANK_TIMEOUT_SECONDS, llm_config.timeout_seconds
-            ),
+            timeout_seconds=max(RERANK_TIMEOUT_SECONDS, llm_config.timeout_seconds),
             max_retries=0,
         )
         data = result.data
     except Exception as error:
         logger.warning("Recommendation rerank failed: %s", error)
-        return RerankOutcome(
-            {}, {}, status="failed", error_type=type(error).__name__
-        )
+        return RerankOutcome({}, {}, status="failed", error_type=type(error).__name__)
     if not isinstance(data, dict):
         return RerankOutcome({}, {}, status="invalid_response")
 

@@ -11,7 +11,7 @@ import pytest
 from wecanfindintern.llm import cli_providers
 from wecanfindintern.llm.gateway import LLMError, complete_json, stream_text
 
-FAKE_CLAUDE = r'''
+FAKE_CLAUDE = r"""
 import json, sys
 args = sys.argv[1:]
 prompt = sys.stdin.read()
@@ -30,9 +30,9 @@ else:
     print(json.dumps({"type": "result", "is_error": False,
           "result": "```json\n{\"answer\": 42}\n```",
           "usage": {"input_tokens": 10, "cache_read_input_tokens": 5, "output_tokens": 3}}))
-'''
+"""
 
-FAKE_CODEX = r'''
+FAKE_CODEX = r"""
 import json, sys
 args = sys.argv[1:]
 prompt = sys.stdin.read()
@@ -49,7 +49,7 @@ print(json.dumps({"type": "item.completed", "item": {"type": "reasoning", "text"
 print(json.dumps({"type": "item.completed",
       "item": {"type": "agent_message", "text": "{\"answer\": 7}"}}))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 20, "output_tokens": 4}}))
-'''
+"""
 
 
 def _install(tmp_path: Path, name: str, body: str) -> tuple[Path, Path]:

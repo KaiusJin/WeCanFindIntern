@@ -142,9 +142,7 @@ class AgentRepository:
 
         return await self.store.read(_read)
 
-    async def update_session_title(
-        self, public_id: UUID, title: str
-    ) -> AgentSession | None:
+    async def update_session_title(self, public_id: UUID, title: str) -> AgentSession | None:
         def _op(conn: sqlite3.Connection) -> AgentSession | None:
             row = conn.execute(
                 """UPDATE agent_sessions SET title = ?, updated_at = ?
@@ -215,9 +213,7 @@ class AgentRepository:
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def list_messages(
-        self, session_id: UUID, *, limit: int = 60
-    ) -> list[AgentMessage]:
+    async def list_messages(self, session_id: UUID, *, limit: int = 60) -> list[AgentMessage]:
         def _read(conn: sqlite3.Connection) -> list[AgentMessage]:
             rows = conn.execute(
                 """SELECT id, session_id, role, content, turn_id, cards, created_at
@@ -321,9 +317,7 @@ class AgentRepository:
 
         await self.store.write(_op, priority=WRITE_PRIORITY_USER)
 
-    async def list_turn_events(
-        self, turn_id: UUID, *, after: int = 0
-    ) -> list[dict[str, Any]]:
+    async def list_turn_events(self, turn_id: UUID, *, after: int = 0) -> list[dict[str, Any]]:
         def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             rows = conn.execute(
                 """SELECT e.seq, e.type, e.payload FROM agent_turn_events e

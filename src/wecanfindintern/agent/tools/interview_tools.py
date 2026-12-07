@@ -72,5 +72,3 @@ async def tool_generate_interview_questions(
         )
         or "No questions generated.",
     }
-
-

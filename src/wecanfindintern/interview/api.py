@@ -77,9 +77,7 @@ async def interview_trend(request: Request) -> dict:
 
 
 @interview_router.post("/sessions/stream")
-async def create_interview_session_stream(
-    payload: InterviewSessionCreateRequest, request: Request
-):
+async def create_interview_session_stream(payload: InterviewSessionCreateRequest, request: Request):
     """SSE variant of session creation: emits a ``question`` event the moment
     each object closes in the model's JSON array, then ``done`` with the
     persisted session id and the validated question set."""
@@ -169,9 +167,7 @@ async def analyze_answer(
             score=response.score,
             summary=response.summary,
             star_feedback=response.star_feedback,
-            criteria_results=[
-                item.model_dump(mode="json") for item in response.criteria_results
-            ],
+            criteria_results=[item.model_dump(mode="json") for item in response.criteria_results],
             timeline=[event.model_dump(mode="json") for event in response.timeline],
             advice=list(response.advice),
             provider=provider,

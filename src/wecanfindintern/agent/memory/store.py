@@ -48,9 +48,7 @@ class AgentMemoryStore:
             summary_json=loads_json(row["summary_json"], None),
             summary_version=row["summary_version"] or 0,
             summary_token_count=row["summary_token_count"] or 0,
-            summary_covers_through_message_id=parse_uuid(
-                row["summary_covers_through_message_id"]
-            ),
+            summary_covers_through_message_id=parse_uuid(row["summary_covers_through_message_id"]),
             extraction_covers_through_message_id=parse_uuid(
                 row["extraction_covers_through_message_id"]
             ),
@@ -156,9 +154,7 @@ class AgentMemoryStore:
     # Rolling summaries
     # ------------------------------------------------------------------
 
-    async def save_summary(
-        self, summary: ConversationSummary, expected_version: int
-    ) -> bool:
+    async def save_summary(self, summary: ConversationSummary, expected_version: int) -> bool:
         now = utc_now_iso()
         summary_json = dumps_json(summary.summary_json)
         covers_id = (

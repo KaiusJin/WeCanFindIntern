@@ -458,9 +458,7 @@ def test_waterloo_opportunity_filter_does_not_drop_public_recommendations(indexe
 
     if indexed:
         deps.recommendation_repo = IndexedRepository()
-    result = run_recommend(
-        deps, opportunity_types=["co_op"], use_semantic_retrieval=False
-    )
+    result = run_recommend(deps, opportunity_types=["co_op"], use_semantic_retrieval=False)
 
     recommendations = result["data"]["recommendations"]
     assert [candidate["job_id"] for candidate in recommendations] == [str(job.id)]

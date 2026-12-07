@@ -42,8 +42,7 @@ def is_early_career_profile(profile: Any) -> bool:
     ):
         return True
     has_senior_work = any(
-        _SENIOR_TITLE_RE.search(getattr(entry, "title", None) or "")
-        for entry in work_experience
+        _SENIOR_TITLE_RE.search(getattr(entry, "title", None) or "") for entry in work_experience
     )
     return bool(education) and len(work_experience) <= 3 and not has_senior_work
 
@@ -72,9 +71,7 @@ def profile_evidence_payload(profile: Any) -> dict[str, Any]:
     basics = payload.get("basics") or {}
     return {
         "location": {
-            key: basics.get(key)
-            for key in ("city", "region", "country")
-            if basics.get(key)
+            key: basics.get(key) for key in ("city", "region", "country") if basics.get(key)
         },
         "education": payload.get("education") or [],
         "work_experience": payload.get("work_experience") or [],
@@ -104,9 +101,7 @@ def profile_resume_text(profile: Any) -> str:
             if value
         )
 
-    def append(
-        title: str, entries: Iterable[Any], formatter: Callable[[Any], str]
-    ) -> None:
+    def append(title: str, entries: Iterable[Any], formatter: Callable[[Any], str]) -> None:
         rendered = [formatter(entry) for entry in entries]
         rendered = [row for row in rendered if row]
         if rendered:

@@ -74,11 +74,7 @@ class JobReadRepository:
                 has_more=False,
             )
 
-        fts_query = (
-            build_fts5_query(filters.query)
-            if (filters.query and not use_semantic)
-            else ""
-        )
+        fts_query = build_fts5_query(filters.query) if (filters.query and not use_semantic) else ""
         if filters.query and not use_semantic and not fts_query:
             return JobPage(
                 items=[],
@@ -90,9 +86,7 @@ class JobReadRepository:
 
         use_fts = bool(fts_query)
         from_clause = (
-            "FROM jobs_fts JOIN jobs j ON j.id = jobs_fts.rowid"
-            if use_fts
-            else "FROM jobs j"
+            "FROM jobs_fts JOIN jobs j ON j.id = jobs_fts.rowid" if use_fts else "FROM jobs j"
         )
         filter_predicates: list[str] = ["1 = 1"]
         filter_parameters: list[Any] = []
@@ -237,9 +231,7 @@ class JobReadRepository:
         """
 
         effective_sort = (
-            "relevance"
-            if filters.sort_by_relevance and filters.sort == "newest"
-            else filters.sort
+            "relevance" if filters.sort_by_relevance and filters.sort == "newest" else filters.sort
         )
         relevance_sort = bool(use_fts and effective_sort == "relevance")
         salary_sort = effective_sort == "salary_desc"
@@ -300,11 +292,7 @@ class JobReadRepository:
         def _read(conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
             count_row = conn.execute(total_count_sql, filter_parameters).fetchone()
             rows = conn.execute(sql, select_parameters).fetchall()
-            if (
-                use_fts
-                and filters.query
-                and (not count_row or int(count_row["total"]) == 0)
-            ):
+            if use_fts and filters.query and (not count_row or int(count_row["total"]) == 0):
                 fuzzy_query = build_fuzzy_fts5_query(conn, "jobs_fts_vocab", filters.query)
                 if fuzzy_query and fuzzy_query != fts_query:
                     fuzzy_filter_params = [fuzzy_query, *filter_parameters[1:]]
@@ -316,9 +304,7 @@ class JobReadRepository:
 
         total_count_row, rows = await self.store.read(_read)
         total_count = int(total_count_row["total"]) if total_count_row else 0
-        last_updated_at = (
-            parse_dt(total_count_row["last_updated_at"]) if total_count_row else None
-        )
+        last_updated_at = parse_dt(total_count_row["last_updated_at"]) if total_count_row else None
 
         has_more = len(rows) > filters.limit
         page_rows = rows[: filters.limit]
@@ -554,9 +540,7 @@ class JobReadRepository:
         norm_countries = list(
             dict.fromkeys(v.strip().upper() for v in (countries or []) if v.strip())
         )
-        norm_regions = list(
-            dict.fromkeys(v.strip().upper() for v in (regions or []) if v.strip())
-        )
+        norm_regions = list(dict.fromkeys(v.strip().upper() for v in (regions or []) if v.strip()))
         scoped = bool(norm_countries or norm_regions)
         cached = get_cached_facets()
         if not scoped and cached is not None:

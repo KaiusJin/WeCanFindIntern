@@ -148,9 +148,7 @@ class InterviewRepository:
 
     async def delete_session(self, session_id: UUID) -> bool:
         def _op(conn: sqlite3.Connection) -> bool:
-            cur = conn.execute(
-                "DELETE FROM interview_sessions WHERE id = ?;", (str(session_id),)
-            )
+            cur = conn.execute("DELETE FROM interview_sessions WHERE id = ?;", (str(session_id),))
             return cur.rowcount > 0
 
         return await self.store.write(_op, priority=WRITE_PRIORITY_USER)

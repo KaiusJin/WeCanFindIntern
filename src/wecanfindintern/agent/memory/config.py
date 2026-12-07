@@ -26,10 +26,9 @@ class MemorySettings:
 
     extraction_min_new_tokens: int = _int("AGENT_MEMORY_EXTRACTION_MIN_NEW_TOKENS", 120)
     extraction_max_messages: int = _int("AGENT_MEMORY_EXTRACTION_MAX_MESSAGES", 80)
-    maintenance_inline: bool = (
-        os.getenv("AGENT_MEMORY_MAINTENANCE_INLINE", "0").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
+    maintenance_inline: bool = os.getenv(
+        "AGENT_MEMORY_MAINTENANCE_INLINE", "0"
+    ).strip().lower() in {"1", "true", "yes", "on"}
 
 
 settings = MemorySettings()

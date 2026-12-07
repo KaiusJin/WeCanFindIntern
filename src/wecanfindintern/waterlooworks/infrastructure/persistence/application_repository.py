@@ -44,9 +44,7 @@ class WaterlooWorksApplicationRepository:
                 app_status = optional_waterlooworks_text(application.get("appStatus"))
                 if not source_job_id or not title or not app_status:
                     counts["failed"] += 1
-                    errors.append(
-                        f"{source_job_id or 'unknown'}: missing Job ID, title, or status"
-                    )
+                    errors.append(f"{source_job_id or 'unknown'}: missing Job ID, title, or status")
                     continue
                 try:
                     existing = connection.execute(

@@ -243,9 +243,7 @@ def _openai_base_url(provider: str, api_base: str | None) -> str | None:
     if provider == "GLM":
         return os.environ.get("GLM_API_BASE", "https://open.bigmodel.cn/api/paas/v4")
     if provider == "Qwen":
-        return os.environ.get(
-            "QWEN_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        )
+        return os.environ.get("QWEN_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1")
     return None
 
 

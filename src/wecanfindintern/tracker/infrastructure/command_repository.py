@@ -296,9 +296,7 @@ class TrackerCommandRepository:
         row = await self.store.write(_op, priority=WRITE_PRIORITY_USER)
         return decode_application(row) if row else None
 
-    async def unbookmark_waterlooworks_job(
-        self, source_job_id: str
-    ) -> tuple[bool, str | None]:
+    async def unbookmark_waterlooworks_job(self, source_job_id: str) -> tuple[bool, str | None]:
         return await self._unbookmark(
             reference_predicate="external_job_id = ? AND source_type = 'waterloo_work'",
             parameters=(source_job_id,),

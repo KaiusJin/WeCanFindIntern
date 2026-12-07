@@ -184,9 +184,7 @@ def generate_cover_letter(
         review_approved=False,
         review_issues=last_issues,
         review_unsupported_claims=last_unsupported,
-        review_summary=(
-            f"Maximum of 5 Writer/Reviewer attempts reached. {last_summary}"
-        ).strip(),
+        review_summary=(f"Maximum of 5 Writer/Reviewer attempts reached. {last_summary}").strip(),
         review_attempts=5,
     )
 

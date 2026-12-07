@@ -51,7 +51,6 @@ def profile_summary(profile: UserProfile) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-
 async def tool_get_profile(args: dict[str, Any], deps: AgentDeps, phase: str) -> dict[str, Any]:
     profile = await deps.profile_repo.get_profile()
     summary = profile_summary(profile)
@@ -182,5 +181,3 @@ async def tool_propose_profile_update(
         "used": ["profile"],
         "summary": (f"Drafted {len(changes)} profile change(s); review before saving."),
     }
-
-

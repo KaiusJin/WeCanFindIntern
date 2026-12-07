@@ -87,9 +87,7 @@ class TaskScheduler:
         self._started = True
         for entry in self._tasks.values():
             if entry.status.enabled and entry.handle is None:
-                entry.handle = asyncio.create_task(
-                    self._run_loop(entry), name=f"task:{entry.name}"
-                )
+                entry.handle = asyncio.create_task(self._run_loop(entry), name=f"task:{entry.name}")
 
     async def stop(self) -> None:
         self._started = False

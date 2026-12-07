@@ -144,9 +144,7 @@ def test_index_queue_excludes_rows_that_reached_retry_limit():
         async def read(self, fn):
             return fn(FakeConn())
 
-    report = asyncio.run(
-        RecommendationIndexer(FakeStore()).index_pending(limit=20, max_attempts=3)
-    )
+    report = asyncio.run(RecommendationIndexer(FakeStore()).index_pending(limit=20, max_attempts=3))
 
     query, params = executed[0]
     assert "q.attempts < ?" in query

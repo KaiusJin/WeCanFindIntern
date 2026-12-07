@@ -227,9 +227,7 @@ def _extract_education(lines: list[str]) -> list[EducationEntry]:
                 degree=degree_match.group(0).strip() if degree_match else None,
                 major=major_match.group(1).strip() if major_match else None,
                 specialization=(
-                    specialization_match.group(1).strip()
-                    if specialization_match
-                    else None
+                    specialization_match.group(1).strip() if specialization_match else None
                 ),
                 graduation_date_text=(("Expected " if expected else "") + years[-1])
                 if years

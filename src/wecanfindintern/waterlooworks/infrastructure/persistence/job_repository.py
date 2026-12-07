@@ -508,8 +508,8 @@ class WaterlooWorksJobRepository:
                     cursor_salary,
                     cursor_relevance,
                 ) = _decode_cursor(cursor)
-                effective_cursor_sort = "relevance" if relevance_sort else (
-                    "newest" if sort == "relevance" else sort
+                effective_cursor_sort = (
+                    "relevance" if relevance_sort else ("newest" if sort == "relevance" else sort)
                 )
                 if cursor_sort != effective_cursor_sort:
                     raise ValueError("WaterlooWorks pagination cursor does not match sort order")
@@ -517,8 +517,7 @@ class WaterlooWorksJobRepository:
                     if cursor_relevance is None:
                         raise ValueError("Invalid WaterlooWorks relevance cursor")
                     select_predicates.append(
-                        f"({_WW_FTS_RANK_EXPR} < ? OR "
-                        f"({_WW_FTS_RANK_EXPR} = ? AND j.rowid < ?))"
+                        f"({_WW_FTS_RANK_EXPR} < ? OR ({_WW_FTS_RANK_EXPR} = ? AND j.rowid < ?))"
                     )
                     select_params.extend([cursor_relevance, cursor_relevance, cursor_rowid])
                 elif sort == "deadline_asc":
@@ -598,9 +597,7 @@ class WaterlooWorksJobRepository:
         if has_more and page_rows:
             last = page_rows[-1]
             cursor_sort_mode = (
-                "relevance"
-                if relevance_sort
-                else ("newest" if sort == "relevance" else sort)
+                "relevance" if relevance_sort else ("newest" if sort == "relevance" else sort)
             )
             next_cursor = _encode_cursor(
                 int(last["pagination_rowid"]),

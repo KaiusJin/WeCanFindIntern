@@ -96,11 +96,13 @@ def purge_expired() -> int:
     cutoff = _cutoff_iso()
     try:
         return _cache_store.write_sync(
-            lambda conn: conn.execute(
-                "DELETE FROM llm_cache WHERE created_at < ?;",
-                (cutoff,),
-            ).rowcount
-            or 0,
+            lambda conn: (
+                conn.execute(
+                    "DELETE FROM llm_cache WHERE created_at < ?;",
+                    (cutoff,),
+                ).rowcount
+                or 0
+            ),
             priority=WRITE_PRIORITY_BACKGROUND,
         )
     except (sqlite3.Error, RuntimeError):

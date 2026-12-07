@@ -157,9 +157,7 @@ def test_tracker_v3_fields_and_bulk_contract():
     )
     assert request.source == TrackerSource.OTHER
 
-    bulk = TrackerBulkUpdateRequest(
-        ids=[uuid4(), uuid4()], stage=ApplicationStage.APPLIED
-    )
+    bulk = TrackerBulkUpdateRequest(ids=[uuid4(), uuid4()], stage=ApplicationStage.APPLIED)
     assert len(bulk.ids) == 2
     assert bulk.stage == ApplicationStage.APPLIED
 

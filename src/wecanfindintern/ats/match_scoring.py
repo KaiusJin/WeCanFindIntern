@@ -27,11 +27,53 @@ PREFERRED_MARKERS = (
 )
 REQUIRED_MARKERS = ("required", "must", "need", "minimum", "qualification")
 STOPWORDS = {
-    "and", "the", "with", "for", "that", "this", "from", "you", "your", "our",
-    "are", "will", "have", "has", "into", "using", "work", "role", "team", "job",
-    "years", "experience", "skills", "ability", "including", "about", "who", "but",
-    "not", "all", "can", "their", "they", "we", "an", "a", "of", "to", "in", "on",
-    "is", "be", "as", "or", "at", "by", "it",
+    "and",
+    "the",
+    "with",
+    "for",
+    "that",
+    "this",
+    "from",
+    "you",
+    "your",
+    "our",
+    "are",
+    "will",
+    "have",
+    "has",
+    "into",
+    "using",
+    "work",
+    "role",
+    "team",
+    "job",
+    "years",
+    "experience",
+    "skills",
+    "ability",
+    "including",
+    "about",
+    "who",
+    "but",
+    "not",
+    "all",
+    "can",
+    "their",
+    "they",
+    "we",
+    "an",
+    "a",
+    "of",
+    "to",
+    "in",
+    "on",
+    "is",
+    "be",
+    "as",
+    "or",
+    "at",
+    "by",
+    "it",
 }
 TOKEN_PATTERN = re.compile(r"[a-z][a-z0-9+#.]{2,}")
 NUMBER_WORDS = {
@@ -386,12 +428,8 @@ def score_job_match(resume_text: str, job_description: str) -> JobMatchResult:
     preferred_score, preferred_evidence = _skill_dimension(
         requirements, resume_text, preferred=True, maximum=15
     )
-    experience_score, experience_evidence = _experience_dimension(
-        resume_text, job_description
-    )
-    education_score, education_evidence = _education_dimension(
-        resume_text, job_description
-    )
+    experience_score, experience_evidence = _experience_dimension(resume_text, job_description)
+    education_score, education_evidence = _education_dimension(resume_text, job_description)
     role_score, role_evidence = _role_dimension(resume_text, job_description)
     similarity = _cosine_similarity(resume_text, job_description)
     semantic_score = _score_item(
@@ -440,18 +478,13 @@ def score_job_match(resume_text: str, job_description: str) -> JobMatchResult:
     assessed = [item for item in breakdown if item.status != "unavailable"]
     earned = sum(item.earned for item in assessed)
     maximum = sum(item.maximum for item in assessed)
-    score = (
-        round(100 * earned / maximum)
-        if maximum and substantive_signal_available
-        else None
-    )
+    score = round(100 * earned / maximum) if maximum and substantive_signal_available else None
     matched = [item for item in evidence_items if item.status == "matched"]
     partial = [item for item in evidence_items if item.status == "partial"]
     missing = [item for item in evidence_items if item.status == "missing"]
     unknowns = [item for item in evidence_items if item.status == "unknown"]
     suggestions = [
-        f"If accurate, add concrete resume evidence for {item.requirement}."
-        for item in missing[:5]
+        f"If accurate, add concrete resume evidence for {item.requirement}." for item in missing[:5]
     ]
     if unknowns:
         suggestions.append(
@@ -472,13 +505,7 @@ def score_job_match(resume_text: str, job_description: str) -> JobMatchResult:
             "or experience requirements to calculate a defensible match score."
         )
     else:
-        level = (
-            "Strong match"
-            if score >= 80
-            else "Partial match"
-            if score >= 55
-            else "Low match"
-        )
+        level = "Strong match" if score >= 80 else "Partial match" if score >= 55 else "Low match"
         summary = (
             f"Matched {len(matched)} of {len(evidence_items)} assessed signals; "
             f"{len(missing)} gap(s) and {len(unknowns)} unknown(s) remain."

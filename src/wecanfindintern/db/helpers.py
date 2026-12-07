@@ -208,9 +208,7 @@ def _load_fts5_vocab(conn: sqlite3.Connection, vocab_table: str) -> list[str]:
         if cached and (now - cached[0]) < _VOCAB_CACHE_TTL_SECONDS:
             return cached[1]
     try:
-        rows = conn.execute(
-            f"SELECT term FROM {vocab_table} WHERE length(term) >= 3;"
-        ).fetchall()
+        rows = conn.execute(f"SELECT term FROM {vocab_table} WHERE length(term) >= 3;").fetchall()
     except sqlite3.OperationalError:
         return []
     terms = [str(row["term"] if isinstance(row, dict) else row[0]) for row in rows]

@@ -42,15 +42,11 @@ def build_profile_query(profile: UserProfile, preferences: dict[str, str]) -> st
     if skills:
         sections.append("Skills: " + ", ".join(skills[:100]))
     for work in profile.work_experience[:8]:
-        value = " ".join(
-            part for part in (work.title or "", work.description or "") if part
-        )
+        value = " ".join(part for part in (work.title or "", work.description or "") if part)
         if value:
             sections.append("Work experience: " + value[:1500])
     for project in profile.projects[:8]:
-        value = " ".join(
-            part for part in (project.name, project.description or "") if part
-        )
+        value = " ".join(part for part in (project.name, project.description or "") if part)
         if value:
             sections.append("Project: " + value[:1500])
     for education in profile.education[:4]:

@@ -118,9 +118,7 @@ def _timeout(timeout_seconds: float) -> float:
 # ---------------------------------------------------------------------------
 
 
-def _claude_command(
-    executable: str, *, model: str, system_prompt: str, stream: bool
-) -> list[str]:
+def _claude_command(executable: str, *, model: str, system_prompt: str, stream: bool) -> list[str]:
     command = [
         executable,
         "-p",
@@ -460,9 +458,7 @@ def _stream_pieces(provider: str, line: str) -> Iterator[str]:
                     yield item["text"]
             elif kind == "turn.failed":
                 error = event.get("error") or {}
-                raise CliProviderError(
-                    f"Codex CLI failed: {error.get('message') or 'turn failed'}"
-                )
+                raise CliProviderError(f"Codex CLI failed: {error.get('message') or 'turn failed'}")
             elif kind == "error":
                 raise CliProviderError(f"Codex CLI failed: {_codex_error_text(event)}")
 

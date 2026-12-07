@@ -52,9 +52,7 @@ class BackgroundJobSyncService:
         catalog_store: SqliteStore,
         on_synced: Callable[[], None] | None = None,
     ) -> None:
-        self.interval_seconds = max(
-            300, int(os.getenv("WCFI_JOB_SYNC_INTERVAL_SECONDS", "14400"))
-        )
+        self.interval_seconds = max(300, int(os.getenv("WCFI_JOB_SYNC_INTERVAL_SECONDS", "14400")))
         self.manifest_url = manifest_url
         self.lock_path = lock_path
         self.catalog_store = catalog_store

@@ -74,7 +74,7 @@ def test_cover_letter_runs_writer_and_reviewer_ai(monkeypatch):
     responses = iter(
         [
             '{"cover_letter":"Dear Hiring Manager,\\n\\nI built APIs with Python.'
-            '\\n\\nI also completed a data project.\\n\\nThank you for considering '
+            "\\n\\nI also completed a data project.\\n\\nThank you for considering "
             'my application.\\n\\nSincerely,\\nJane Doe","hr_info":{}}',
             '{"approved":true,"summary":"All candidate claims are supported.",'
             '"issues":[],"unsupported_claims":[]}',

@@ -65,9 +65,7 @@ def test_pdf_readiness_reports_evidence_and_full_mode():
 
 def test_text_only_readiness_does_not_claim_pdf_layout_analysis():
     result = score_parsing_readiness(RESUME)
-    reading_order = next(
-        item for item in result.breakdown if item.category == "reading_order"
-    )
+    reading_order = next(item for item in result.breakdown if item.category == "reading_order")
 
     assert result.mode == "text_only"
     assert result.confidence == "limited"
@@ -100,12 +98,8 @@ def test_separate_ats_scores_are_deterministic():
 
 def test_missing_requirements_are_unknown_or_unavailable_not_invented():
     result = score_job_match(RESUME, "Join our collaborative software team.")
-    education = next(
-        item for item in result.breakdown if item.category == "education"
-    )
-    experience = next(
-        item for item in result.breakdown if item.category == "experience"
-    )
+    education = next(item for item in result.breakdown if item.category == "education")
+    experience = next(item for item in result.breakdown if item.category == "experience")
 
     assert education.status == "unavailable"
     assert experience.status == "unavailable"
@@ -133,12 +127,8 @@ def test_adding_genuine_skill_evidence_cannot_reduce_match_score():
 
 def test_preferred_skills_are_scored_separately_from_required_skills():
     result = score_job_match(RESUME, MATCHING_JD)
-    required = next(
-        item for item in result.breakdown if item.category == "required_skills"
-    )
-    preferred = next(
-        item for item in result.breakdown if item.category == "preferred_skills"
-    )
+    required = next(item for item in result.breakdown if item.category == "required_skills")
+    preferred = next(item for item in result.breakdown if item.category == "preferred_skills")
 
     assert required.maximum == 35
     assert preferred.maximum == 15
@@ -147,9 +137,7 @@ def test_preferred_skills_are_scored_separately_from_required_skills():
 
 def test_degree_variants_match_bachelor_of_wording():
     result = score_job_match(RESUME, MATCHING_JD)
-    education = next(
-        item for item in result.breakdown if item.category == "education"
-    )
+    education = next(item for item in result.breakdown if item.category == "education")
 
     assert education.earned == education.maximum
     assert any(item.requirement_type == "education" for item in result.matched)
@@ -157,9 +145,7 @@ def test_degree_variants_match_bachelor_of_wording():
 
 def test_written_year_requirement_is_scored():
     result = score_job_match(RESUME, UNRELATED_JD)
-    experience = next(
-        item for item in result.breakdown if item.category == "experience"
-    )
+    experience = next(item for item in result.breakdown if item.category == "experience")
 
     assert experience.maximum == 20
     assert any(item.requirement == "5+ years of experience" for item in result.partial_matches)
@@ -179,25 +165,21 @@ def test_match_score_calibration_cases(case):
 def test_dates_do_not_count_as_a_phone_number():
     no_phone = RESUME.replace("+1 519 555 0100 | ", "")
     result = score_parsing_readiness(no_phone, page_texts=[no_phone])
-    contact = next(
-        item for item in result.breakdown if item.category == "contact_parsing"
-    )
+    contact = next(item for item in result.breakdown if item.category == "contact_parsing")
 
     assert not any("Phone number" in evidence for evidence in contact.evidence)
 
 
 def test_repeated_wide_gaps_reduce_pdf_reading_order_score():
-    multi_column = RESUME + "\n" + "\n".join(
-        f"Left column {index}          Right column {index}" for index in range(20)
+    multi_column = (
+        RESUME
+        + "\n"
+        + "\n".join(f"Left column {index}          Right column {index}" for index in range(20))
     )
     clean = score_parsing_readiness(RESUME, page_texts=[RESUME])
     risky = score_parsing_readiness(multi_column, page_texts=[multi_column])
-    clean_order = next(
-        item for item in clean.breakdown if item.category == "reading_order"
-    )
-    risky_order = next(
-        item for item in risky.breakdown if item.category == "reading_order"
-    )
+    clean_order = next(item for item in clean.breakdown if item.category == "reading_order")
+    risky_order = next(item for item in risky.breakdown if item.category == "reading_order")
 
     assert risky_order.earned < clean_order.earned
     assert any("multi-column" in issue for issue in risky.issues)

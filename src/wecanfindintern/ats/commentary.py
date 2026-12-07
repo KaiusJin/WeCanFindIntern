@@ -70,8 +70,7 @@ def generate_ats_score_commentary(
         return AtsScoreCommentaryResponse(
             ok=False,
             error=(
-                "AI feedback could not be generated right now. "
-                "Your ATS score is still available."
+                "AI feedback could not be generated right now. Your ATS score is still available."
             ),
         )
 

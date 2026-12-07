@@ -99,7 +99,7 @@ def _unwrap(data: object, schema: type[BaseModel]) -> object:
     """Accept ``{"<SchemaName>": {...}}`` and single-key wrappers some models add."""
 
     if isinstance(data, dict) and len(data) == 1:
-        (key, value), = data.items()
+        ((key, value),) = data.items()
         if isinstance(value, dict) and key not in schema.model_fields:
             return value
     return data

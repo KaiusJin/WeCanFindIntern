@@ -116,9 +116,7 @@ def test_summarize_trend_computes_improvement():
             "answer_count": answers,
         }
 
-    trend = summarize_trend(
-        [row(60, 3, 0), row(0, 0, 1), row(75, 3, 2)]
-    )
+    trend = summarize_trend([row(60, 3, 0), row(0, 0, 1), row(75, 3, 2)])
     assert trend["session_count"] == 3
     assert trend["answered_sessions"] == 2
     assert trend["answer_count"] == 6
@@ -150,9 +148,7 @@ class FakeWhisperModel:
         self._duration = duration
 
     def transcribe(self, path, vad_filter=True):
-        segments = [
-            SimpleNamespace(text=f" {segment} ") for segment in self._segments
-        ]
+        segments = [SimpleNamespace(text=f" {segment} ") for segment in self._segments]
         info = SimpleNamespace(language=self._language, duration=self._duration)
         return iter(segments), info
 
@@ -368,5 +364,3 @@ def test_missing_score_defaults_to_zero_not_passed():
         )
     assert response.ok
     assert response.score == 0
-
-

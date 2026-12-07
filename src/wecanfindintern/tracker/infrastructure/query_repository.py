@@ -111,9 +111,7 @@ class TrackerQueryRepository:
         row = await self.store.read(_read)
         return decode_application(row) if row else None
 
-    async def get_application_for_public_job(
-        self, job_id: UUID
-    ) -> TrackedApplication | None:
+    async def get_application_for_public_job(self, job_id: UUID) -> TrackedApplication | None:
         def _read(conn: sqlite3.Connection) -> dict[str, Any] | None:
             return conn.execute(
                 f"""SELECT {APPLICATION_COLUMNS} FROM application_tracker

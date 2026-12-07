@@ -43,6 +43,7 @@ __all__ = [
     "unique_preserving_order",
 ]
 
+
 class JobClassification(BaseModel):
     opportunity_type: OpportunityType
     schedule_types: list[ScheduleType] = Field(default_factory=list)

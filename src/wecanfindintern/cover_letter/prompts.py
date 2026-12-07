@@ -48,10 +48,20 @@ METADATA
 - Date: {date_str}
 
 REVISION CONTEXT
-{("This is a revision. Fix the Reviewer AI feedback below and do not repeat "
-  "unsupported claims." + chr(10) + revision_feedback + chr(10) +
-  "Previous draft:" + chr(10) + previous_draft)
- if previous_draft else "This is the first draft."}
+{
+        (
+            "This is a revision. Fix the Reviewer AI feedback below and do not repeat "
+            "unsupported claims."
+            + chr(10)
+            + revision_feedback
+            + chr(10)
+            + "Previous draft:"
+            + chr(10)
+            + previous_draft
+        )
+        if previous_draft
+        else "This is the first draft."
+    }
 
 CANDIDATE HEADER DATA (use for the header/signature only, not as evidence of qualifications)
 - Name: {user_info.full_name or "Applicant"}

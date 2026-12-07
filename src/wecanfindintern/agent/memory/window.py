@@ -32,9 +32,7 @@ def select_window(
     for message in reversed(ordered):
         if len(selected) >= max_turns:
             break
-        candidate, candidate_tokens, was_clipped = clip_message(
-            message, message_max_tokens
-        )
+        candidate, candidate_tokens, was_clipped = clip_message(message, message_max_tokens)
         within_budget = total + candidate_tokens <= max_tokens
         if not within_budget and len(selected) >= min_turns:
             break
@@ -60,9 +58,7 @@ def clip_message(
     tokens = message.token_count or estimate_tokens(message.content)
     if tokens <= message_max_tokens:
         return message, tokens, False
-    keep_chars = max(
-        1, int(len(message.content) * (message_max_tokens / max(1, tokens)))
-    )
+    keep_chars = max(1, int(len(message.content) * (message_max_tokens / max(1, tokens))))
     clipped_content = message.content[:keep_chars].rstrip() + CLIP_MARKER
     clipped = MemoryMessage(
         id=message.id,

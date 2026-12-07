@@ -10,9 +10,7 @@ from wecanfindintern.tracker.models import TrackedApplication, TrackedExternalJo
 from wecanfindintern.tracker.repository import TrackerRepository
 from wecanfindintern.waterlooworks.integrations.tracker import waterlooworks_tracker_fields
 
-waterlooworks_tracker_router = APIRouter(
-    prefix="/api/v1/tracker", tags=["Application Tracker"]
-)
+waterlooworks_tracker_router = APIRouter(prefix="/api/v1/tracker", tags=["Application Tracker"])
 
 
 def _tracker_repo(request: Request) -> TrackerRepository:
@@ -29,11 +27,7 @@ async def get_waterlooworks_bookmarks(
     repo: TrackerRepoDep,
 ) -> list[TrackedExternalJobState]:
     rows = await repo.list_tracked_external_states()
-    return [
-        TrackedExternalJobState(**row)
-        for row in rows
-        if row.get("source") == "waterloo_work"
-    ]
+    return [TrackedExternalJobState(**row) for row in rows if row.get("source") == "waterloo_work"]
 
 
 @waterlooworks_tracker_router.put(
@@ -54,9 +48,7 @@ async def bookmark_waterlooworks_job(
 
 
 @waterlooworks_tracker_router.delete("/bookmarks/waterlooworks/{source_job_id}")
-async def unbookmark_waterlooworks_job(
-    source_job_id: str, repo: TrackerRepoDep
-) -> dict[str, Any]:
+async def unbookmark_waterlooworks_job(source_job_id: str, repo: TrackerRepoDep) -> dict[str, Any]:
     deleted, stage = await repo.unbookmark_waterlooworks_job(source_job_id)
     if deleted:
         return {"success": True, "deleted": True}

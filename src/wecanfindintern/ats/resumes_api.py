@@ -19,9 +19,7 @@ async def extract_pdf_upload(file: UploadFile) -> dict[str, Any]:
     try:
         content = await file.read(MAX_PDF_BYTES + 1)
         extracted = extract_pdf_text(file.filename, file.content_type, content)
-        readiness = score_parsing_readiness(
-            extracted.text, page_texts=list(extracted.page_texts)
-        )
+        readiness = score_parsing_readiness(extracted.text, page_texts=list(extracted.page_texts))
         basics = parse_resume_text(extracted.text).basics
         return {
             "ok": True,
@@ -32,10 +30,7 @@ async def extract_pdf_upload(file: UploadFile) -> dict[str, Any]:
                 "email": basics.email or "",
                 "phone": basics.phone or "",
                 "linkedin": (
-                    basics.linkedin_url
-                    or basics.github_url
-                    or basics.portfolio_url
-                    or ""
+                    basics.linkedin_url or basics.github_url or basics.portfolio_url or ""
                 ),
             },
             "parsing_readiness": readiness.model_dump(mode="json"),

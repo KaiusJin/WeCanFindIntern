@@ -91,9 +91,7 @@ async def create_tracked_application(
 
 
 @router.get("/{application_id}", response_model=TrackedApplication)
-async def get_tracked_application(
-    application_id: UUID, repo: TrackerRepoDep
-) -> TrackedApplication:
+async def get_tracked_application(application_id: UUID, repo: TrackerRepoDep) -> TrackedApplication:
     item = await repo.get_application(application_id)
     if not item:
         raise HTTPException(status_code=404, detail="Tracked application not found")
@@ -114,18 +112,14 @@ async def update_tracked_application(
 
 
 @router.delete("/{application_id}")
-async def delete_tracked_application(
-    application_id: UUID, repo: TrackerRepoDep
-) -> dict[str, bool]:
+async def delete_tracked_application(application_id: UUID, repo: TrackerRepoDep) -> dict[str, bool]:
     if not await repo.delete_application(application_id):
         raise HTTPException(status_code=404, detail="Tracked application not found")
     return {"ok": True}
 
 
 @router.get("/{application_id}/events", response_model=list[TrackerEvent])
-async def list_tracker_events(
-    application_id: UUID, repo: TrackerRepoDep
-) -> list[TrackerEvent]:
+async def list_tracker_events(application_id: UUID, repo: TrackerRepoDep) -> list[TrackerEvent]:
     if not await repo.get_application(application_id):
         raise HTTPException(status_code=404, detail="Tracked application not found")
     return await repo.list_events(application_id)
