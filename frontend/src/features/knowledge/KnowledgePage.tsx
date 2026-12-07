@@ -2,7 +2,8 @@ import { GlassButton, GlassCard } from "@zakisheriff/liquid-glass";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../shared/lib/http";
 import { renderMarkdown } from "../../shared/lib/markdown";
-import { navigate, useTabEnter } from "../../shared/lib/navigation";
+import { emit } from "../../shared/events";
+import { useTabEnter } from "../../shared/lib/navigation";
 import { showToast } from "../../shared/ui/feedback";
 import { Icon } from "../../shared/ui/Icon";
 import { requireAiConfig } from "../settings";
@@ -107,9 +108,9 @@ export function KnowledgePage() {
     if (!config || rebuilding) return;
     setRebuilding(true);
     try {
-      await startWikiBuild(config, "full");
+      const started = await startWikiBuild(config, "full");
       showToast("Started Wiki rebuild in AI Assistant.", { variant: "info" });
-      navigate("tab-agent");
+      emit("assistant:open-session", { sessionId: started.session_id });
     } catch (err) {
       showToast(errorMessage(err, "Could not start Wiki rebuild."), { variant: "error" });
     } finally {

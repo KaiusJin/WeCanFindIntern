@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import date, timedelta
 from typing import Any, TypedDict
 from uuid import UUID
@@ -21,7 +22,9 @@ from wecanfindintern.agent.runtime.events import (
 )
 from wecanfindintern.agent.runtime.interrupts import ask
 from wecanfindintern.agent.runtime.llm import structured
-from wecanfindintern.catalog.models import JobListFilters
+from wecanfindintern.agent.workflows.recall import normalize_candidate, recall_jobs
+from wecanfindintern.domain.roles import resolve_role_family, role_search_query
+from wecanfindintern.domain.roles import role_family as title_family
 from wecanfindintern.growth.domain.gaps import assess_gaps
 from wecanfindintern.growth.domain.matrix import (
     build_requirement_matrix,
@@ -45,7 +48,28 @@ from wecanfindintern.growth.prompts import (
     generate_plan_user_prompt,
 )
 from wecanfindintern.growth.public import GrowthFacade
+from wecanfindintern.knowledge.domain.profile_skills import merge_profile_skills
 from wecanfindintern.knowledge.public import KnowledgeFacade
+
+ROLE_SAMPLE_SIZE = 20
+
+
+async def sample_role_jobs(deps: Any, role_text: str) -> list[dict[str, Any]]:
+    """Up to 20 postings for a role: text search first, then the family's title words."""
+
+    family = resolve_role_family(role_text)
+    jobs = await recall_jobs(deps, query=role_text, limit=30, with_description=True)
+    if len(jobs) < ROLE_SAMPLE_SIZE and family != "other":
+        seen = {(job["source"], job["job_id"]) for job in jobs}
+        extra = await recall_jobs(
+            deps, query=role_search_query([family]), limit=30, with_description=True
+        )
+        jobs += [job for job in extra if (job["source"], job["job_id"]) not in seen]
+    if family != "other":
+        in_family = [job for job in jobs if title_family(job.get("title")) == family]
+        if len(in_family) >= 3:
+            jobs = in_family
+    return jobs[:ROLE_SAMPLE_SIZE]
 
 
 class GapPlanState(TypedDict, total=False):
@@ -101,39 +125,33 @@ async def resolve_target(state: GapPlanState, runtime: Runtime[RunContext]) -> G
             if source == "waterloo_work" and deps.waterlooworks is not None:
                 item = await deps.waterlooworks.get_job(jid)
                 if item:
-                    jobs.append({**item, "source": "waterloo_work", "job_id": jid})
-            else:
+                    jobs.append(normalize_candidate({**item, "job_id": jid}, "waterloo_work"))
+                    continue
+            elif source == "public":
                 detail = None
                 try:
                     detail = await deps.job_repo.get_job(UUID(jid))
                 except ValueError:
                     detail = None
                 if detail is not None:
-                    jobs.append(
-                        {**detail.model_dump(mode="json"), "source": "public", "job_id": jid}
-                    )
-                elif ref.get("jd") or ref.get("title"):
-                    jobs.append(
-                        {
-                            "job_id": jid,
-                            "source": source,
-                            "title": ref.get("title") or "Target Role",
-                            "company_name": ref.get("company") or "",
-                            "description": ref.get("jd") or "",
-                            "skill_tags": ref.get("skill_tags") or [],
-                        }
-                    )
+                    jobs.append(normalize_candidate(detail.model_dump(mode="json"), "public"))
+                    continue
+            if ref.get("jd") or ref.get("title"):
+                jobs.append(
+                    {
+                        "job_id": jid,
+                        "source": source,
+                        "title": ref.get("title") or "Target Role",
+                        "company": ref.get("company") or "",
+                        "description": ref.get("jd") or "",
+                        "skill_tags": ref.get("skill_tags") or [],
+                    }
+                )
         target_kind = "job" if len(jobs) <= 1 else "job_set"
     else:
         target_kind = "role_family"
         role_family = role_family or "software engineer intern"
-        page = await deps.job_repo.list_jobs(JobListFilters(search=role_family, limit=20))
-        for row in page.items[:20]:
-            detail = await deps.job_repo.get_job(row.id)
-            if detail is not None:
-                jobs.append(
-                    {**detail.model_dump(mode="json"), "source": "public", "job_id": str(row.id)}
-                )
+        jobs = await sample_role_jobs(deps, role_family)
         job_refs = [
             {"source": j["source"], "job_id": j["job_id"], "title": j.get("title", "")}
             for j in jobs
@@ -151,6 +169,15 @@ async def resolve_target(state: GapPlanState, runtime: Runtime[RunContext]) -> G
 async def extract_and_assess(state: GapPlanState, runtime: Runtime[RunContext]) -> GapPlanState:
     language = state.get("language", "en")
     jobs = state.get("jobs") or []
+    if not jobs:
+        emit_text(
+            say(
+                language,
+                "没有找到可用于分析的岗位样本。换一个岗位名称，或先同步岗位数据后再试。",
+                "No postings were found to analyse. Try another role name, or sync jobs first.",
+            )
+        )
+        return {"only_gap": True, "result": {"status": "no_jobs"}}
     emit_step(
         "extract_requirements",
         say(language, "抽取岗位需求并评估差距", "Extracting requirements & assessing gaps"),
@@ -188,7 +215,12 @@ async def extract_and_assess(state: GapPlanState, runtime: Runtime[RunContext]) 
     matrix = build_requirement_matrix(list(per_job))
 
     knowledge = _knowledge(runtime)
-    skill_graph = await knowledge.get_skill_graph() if knowledge is not None else []
+    profile = await runtime.context.deps.profile_repo.get_profile()
+    skill_graph = (
+        await knowledge.effective_skills(profile)
+        if knowledge is not None
+        else merge_profile_skills([], profile)
+    )
     wiki_version = await knowledge.repo.wiki_version() if knowledge is not None else 0
     gaps, readiness = assess_gaps(matrix, skill_graph)
 
@@ -245,6 +277,16 @@ async def extract_and_assess(state: GapPlanState, runtime: Runtime[RunContext]) 
             "sample_size": len(jobs),
             "gaps": [g.model_dump(mode="json") for g in report.gaps[:10]],
         },
+    )
+    top = [g.display for g in gaps if g.severity > 0][:4]
+    emit_text(
+        say(
+            language,
+            f"基于 {len(jobs)} 个岗位样本，你的准备度约为 {readiness:.0f}%。"
+            + (f"最需要补强：{'、'.join(top)}。" if top else "目前没有明显的技能缺口。"),
+            f"Across {len(jobs)} sample posting(s), your readiness is about {readiness:.0f}%. "
+            + (f"Biggest gaps: {', '.join(top)}." if top else "No clear skill gaps right now."),
+        )
     )
     emit_step(
         "extract_requirements",
@@ -305,12 +347,36 @@ def plan_constraints(state: GapPlanState) -> GapPlanState:
     return {"constraints": answers}
 
 
+_ZH_DIGITS = {
+    "一": 1,
+    "两": 2,
+    "二": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+
+
 def _parse_float(raw: Any, default: float, lo: float, hi: float) -> float:
-    try:
-        val = float(str(raw).strip().split()[0])
-        return max(lo, min(hi, val))
-    except Exception:
-        return default
+    """First number in free text: '10', '10h', '8 hours', '十二小时', '两周'."""
+
+    text = str(raw or "").strip()
+    match = re.search(r"\d+(?:\.\d+)?", text)
+    if match:
+        return max(lo, min(hi, float(match.group())))
+    zh = re.search(r"([一两二三四五六七八九]?)(十?)([一二三四五六七八九]?)", text)
+    if zh and any(zh.groups()):
+        tens, ten, ones = zh.groups()
+        value = (_ZH_DIGITS.get(tens, 1) * 10 if ten else _ZH_DIGITS.get(tens, 0)) + (
+            _ZH_DIGITS.get(ones, 0)
+        )
+        if value:
+            return max(lo, min(hi, float(value)))
+    return default
 
 
 async def generate_plan(state: GapPlanState, runtime: Runtime[RunContext]) -> GapPlanState:

@@ -1,7 +1,8 @@
 import { GlassButton, GlassCard } from "@zakisheriff/liquid-glass";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../shared/lib/http";
-import { navigate, useTabEnter } from "../../shared/lib/navigation";
+import { emit } from "../../shared/events";
+import { useTabEnter } from "../../shared/lib/navigation";
 import { showToast } from "../../shared/ui/feedback";
 import { Icon } from "../../shared/ui/Icon";
 import { requireAiConfig } from "../settings";
@@ -88,11 +89,11 @@ export function GrowthPage() {
     const config = requireAiConfig();
     if (!config) return;
     try {
-      await startGrowthWorkflow("gap_plan", config, {
+      const started = await startGrowthWorkflow("gap_plan", config, {
         role_family: roleInput.trim() || "software engineer intern",
       });
       showToast("Started Gap Analysis & Growth Plan in AI Assistant.", { variant: "info" });
-      navigate("tab-agent");
+      emit("assistant:open-session", { sessionId: started.session_id });
     } catch (err) {
       showToast(errorMessage(err, "Could not start gap analysis."), { variant: "error" });
     }
@@ -102,13 +103,13 @@ export function GrowthPage() {
     const config = requireAiConfig();
     if (!config) return;
     try {
-      await startGrowthWorkflow("plan_checkin", config, {
+      const started = await startGrowthWorkflow("plan_checkin", config, {
         plan_id: checkin.plan_id,
         checkin_id: checkin.id,
         week_index: checkin.week_index,
       });
       showToast("Started Weekly Check-in in AI Assistant.", { variant: "info" });
-      navigate("tab-agent");
+      emit("assistant:open-session", { sessionId: started.session_id });
     } catch (err) {
       showToast(errorMessage(err, "Could not start check-in."), { variant: "error" });
     }

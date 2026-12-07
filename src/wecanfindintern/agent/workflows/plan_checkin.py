@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -18,6 +19,16 @@ from wecanfindintern.growth.prompts import replan_system_prompt, replan_user_pro
 from wecanfindintern.growth.public import GrowthFacade
 from wecanfindintern.knowledge.models import ClaimDraft
 from wecanfindintern.knowledge.public import KnowledgeFacade
+
+
+def current_week(start_date: str, today: date | None = None) -> int:
+    """1-based plan week that contains ``today``."""
+
+    try:
+        start = date.fromisoformat(str(start_date)[:10])
+    except ValueError:
+        return 1
+    return max(1, ((today or date.today()) - start).days // 7 + 1)
 
 
 class PlanCheckinState(TypedDict, total=False):
@@ -61,14 +72,17 @@ async def summarize_progress(
     done = [t for t in plan.tasks if t.status == "done"]
     skipped = [t for t in plan.tasks if t.status == "skipped"]
     todo = [t for t in plan.tasks if t.status in {"todo", "doing"}]
-    week_index = int(state.get("week_index") or 1)
+    week_index = int(state.get("week_index") or 0) or current_week(plan.start_date)
     remaining_weeks = sorted({t.week_index for t in todo if t.week_index >= week_index}) or [
         week_index + 1
     ]
     rate = round(100.0 * len(done) / max(len(plan.tasks), 1), 1)
-    summary = (
-        f"Plan '{plan.title}': {len(done)}/{len(plan.tasks)} tasks completed ({rate}%), "
-        f"{len(skipped)} skipped, {len(todo)} remaining."
+    summary = say(
+        language,
+        f"计划「{plan.title}」第 {week_index} 周：已完成 {len(done)}/{len(plan.tasks)} 项"
+        f"（{rate}%），跳过 {len(skipped)} 项，剩余 {len(todo)} 项。",
+        f"Plan '{plan.title}', week {week_index}: {len(done)}/{len(plan.tasks)} tasks "
+        f"completed ({rate}%), {len(skipped)} skipped, {len(todo)} remaining.",
     )
     emit_text(summary)
     emit_step(

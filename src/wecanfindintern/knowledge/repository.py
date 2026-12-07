@@ -190,6 +190,14 @@ class KnowledgeRepository:
                 "updated_at = ? WHERE id = ?",
                 (status, new_stmt, new_attrs, now, claim_id),
             )
+            if status == "active":
+                # An accepted claim replaces the older active fact about the same subject.
+                conn.execute(
+                    "UPDATE knowledge_claims SET status = 'superseded', superseded_by = ?, "
+                    "updated_at = ? WHERE kind = ? AND subject_key = ? AND status = 'active' "
+                    "AND id != ?",
+                    (claim_id, now, row["kind"], row["subject_key"], claim_id),
+                )
             return conn.execute(
                 "SELECT * FROM knowledge_claims WHERE id = ?", (claim_id,)
             ).fetchone()
@@ -201,17 +209,13 @@ class KnowledgeRepository:
 
     async def list_pages(self) -> list[KnowledgePage]:
         def _query(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-            return conn.execute(
-                "SELECT * FROM knowledge_pages ORDER BY slug ASC"
-            ).fetchall()
+            return conn.execute("SELECT * FROM knowledge_pages ORDER BY slug ASC").fetchall()
 
         return [_page_from_row(row) for row in await self._store.read(_query)]
 
     async def get_page(self, slug: str) -> KnowledgePage | None:
         def _query(conn: sqlite3.Connection) -> dict[str, Any] | None:
-            return conn.execute(
-                "SELECT * FROM knowledge_pages WHERE slug = ?", (slug,)
-            ).fetchone()
+            return conn.execute("SELECT * FROM knowledge_pages WHERE slug = ?", (slug,)).fetchone()
 
         row = await self._store.read(_query)
         return _page_from_row(row) if row else None
@@ -285,9 +289,7 @@ class KnowledgeRepository:
                     now,
                 ),
             )
-            return conn.execute(
-                "SELECT * FROM knowledge_pages WHERE id = ?", (page_id,)
-            ).fetchone()
+            return conn.execute("SELECT * FROM knowledge_pages WHERE id = ?", (page_id,)).fetchone()
 
         row = await self._store.write(_write)
         return _page_from_row(row)
@@ -418,9 +420,7 @@ class KnowledgeRepository:
         for row in rows:
             text_lower = row["text"].lower()
             kw_score = (
-                sum(1 for t in tokens if t in text_lower) / max(len(tokens), 1)
-                if tokens
-                else 0.0
+                sum(1 for t in tokens if t in text_lower) / max(len(tokens), 1) if tokens else 0.0
             )
             vec_score = 0.0
             if q_arr is not None and q_norm > 0 and row["embedding"]:
@@ -448,9 +448,7 @@ class KnowledgeRepository:
 
     async def get_meta(self, key: str, default: Any = None) -> Any:
         def _query(conn: sqlite3.Connection) -> dict[str, Any] | None:
-            return conn.execute(
-                "SELECT value FROM knowledge_meta WHERE key = ?", (key,)
-            ).fetchone()
+            return conn.execute("SELECT value FROM knowledge_meta WHERE key = ?", (key,)).fetchone()
 
         row = await self._store.read(_query)
         return _loads(row["value"], default) if row else default

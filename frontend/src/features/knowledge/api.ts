@@ -1,5 +1,6 @@
 import { getJson, sendJson } from "../../shared/lib/http";
 import type { AiConfig } from "../settings";
+import { preferredLanguage } from "../../shared/lib/language";
 
 export type KnowledgePage = {
   id: string;
@@ -77,5 +78,5 @@ export const startWikiBuild = (
   sendJson<{ turn_id: string; session_id: string }>(
     `/api/v1/agent/workflows/start/${encodeURIComponent(workflowName)}`,
     "POST",
-    { ...config, input: { mode } },
+    { ...config, input: { mode }, language: preferredLanguage() },
   );

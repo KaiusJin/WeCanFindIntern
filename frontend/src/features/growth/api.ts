@@ -1,5 +1,6 @@
 import { getJson, sendJson } from "../../shared/lib/http";
 import type { AiConfig } from "../settings";
+import { preferredLanguage } from "../../shared/lib/language";
 
 export type GapItem = {
   skill_key: string;
@@ -91,5 +92,5 @@ export const startGrowthWorkflow = (
   sendJson<{ turn_id: string; session_id: string }>(
     `/api/v1/agent/workflows/start/${encodeURIComponent(workflowName)}`,
     "POST",
-    { ...config, input },
+    { ...config, input, language: preferredLanguage() },
   );

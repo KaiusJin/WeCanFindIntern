@@ -95,6 +95,30 @@ def test_matrix_and_gap_readiness_and_evidence_cap() -> None:
     assert [r.skill_key for r in fb] == ["react", "typescript"]
 
 
+def test_alternative_requirements_accept_any_listed_skill() -> None:
+    matrix = build_requirement_matrix(
+        [
+            [
+                RequirementItem(
+                    skill_key="programming languages",
+                    display=(
+                        "Experience coding in Java, C++, Python, JavaScript, or similar languages"
+                    ),
+                    must=True,
+                ),
+                RequirementItem(skill_key="java and go", display="Java and Go", must=True),
+            ]
+        ]
+    )
+    skills = [KnowledgeSkill(skill_key="python", display="Python", level=2, evidence_count=1)]
+    gaps, _ = assess_gaps(matrix, skills)
+    by_key = {g.skill_key: g for g in gaps}
+    assert by_key["programming languages"].current_level == 2
+    assert by_key["programming languages"].gap == 0
+    # Without an alternatives marker, naming other skills does not count.
+    assert by_key["java and go"].current_level == 0
+
+
 def test_plan_validation_trim_and_daily_selection() -> None:
     matrix = build_requirement_matrix(
         [[RequirementItem(skill_key="kubernetes", display="Kubernetes", must=True)]]

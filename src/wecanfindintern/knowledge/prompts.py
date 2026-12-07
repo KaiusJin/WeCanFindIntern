@@ -21,8 +21,24 @@ def extract_claims_system_prompt() -> str:
     )
 
 
-def extract_claims_user_prompt(source_label: str, text: str) -> str:
-    return f"Source: {source_label}\n\nContent:\n{text[:12000]}"
+def extract_claims_user_prompt(
+    source_label: str, text: str, known: list[dict[str, str]] | None = None
+) -> str:
+    prompt = f"Source: {source_label}\n\nContent:\n{text[:12000]}"
+    if known:
+        prompt += (
+            "\n\nAlready known facts (JSON). Do not extract a fact again if it says the same"
+            " thing in other words. When the content changes a known fact, reuse its"
+            " subject_key.\n" + json.dumps(known, ensure_ascii=False)[:6000]
+        )
+    return prompt
+
+
+def known_claims_for_prompt(claims: list[Any], limit: int = 80) -> list[dict[str, str]]:
+    return [
+        {"kind": c.kind, "subject_key": c.subject_key, "statement": c.statement}
+        for c in claims[:limit]
+    ]
 
 
 def draft_page_system_prompt() -> str:

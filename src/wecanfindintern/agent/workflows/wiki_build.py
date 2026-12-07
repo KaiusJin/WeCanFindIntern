@@ -19,6 +19,7 @@ from wecanfindintern.agent.runtime.events import (
 )
 from wecanfindintern.agent.runtime.interrupts import ask
 from wecanfindintern.agent.runtime.llm import structured
+from wecanfindintern.domain.skills import skill_key
 from wecanfindintern.knowledge.domain.coverage import assess_coverage
 from wecanfindintern.knowledge.domain.profile_sync import propose_profile_sync
 from wecanfindintern.knowledge.domain.reconcile import reconcile_claims
@@ -33,8 +34,10 @@ from wecanfindintern.knowledge.prompts import (
     draft_page_user_prompt,
     extract_claims_system_prompt,
     extract_claims_user_prompt,
+    known_claims_for_prompt,
 )
 from wecanfindintern.knowledge.public import KnowledgeFacade
+from wecanfindintern.profile.models import ProfilePayload
 
 MAX_QA_ROUNDS = 3
 
@@ -50,6 +53,7 @@ class WikiBuildState(TypedDict, total=False):
     conflicts: list[dict[str, Any]]
     gaps: list[dict[str, Any]]
     answers: dict[str, Any]
+    asked: list[str]
     draft_pages: list[dict[str, Any]]
     review_decision: dict[str, Any]
     sync_changes: list[dict[str, Any]]
@@ -143,7 +147,9 @@ async def extract_claims(state: WikiBuildState, runtime: Runtime[RunContext]) ->
             runtime.context.deps,
             ExtractedClaimsBatch,
             system=extract_claims_system_prompt(),
-            user=extract_claims_user_prompt(src["label"], src["text"]),
+            user=extract_claims_user_prompt(
+                src["label"], src["text"], known_claims_for_prompt(combined_existing)
+            ),
             tier="fast",
         )
         source_type = "profile" if src["label"] == "profile" else "user_statement"
@@ -180,7 +186,11 @@ async def assess_coverage_node(
         conflicts=conflicts,
         skipped_gaps=skipped,
         max_questions=5,
+        language=state.get("language", "en"),
     )
+    # Never ask the same question twice in one build.
+    asked = set(state.get("asked") or [])
+    gaps = [g for g in gaps if g.id not in asked]
     # In incremental mode with no conflicts, only ask if there are high-importance gaps
     if state.get("mode") == "incremental" and not conflicts:
         gaps = [g for g in gaps if g.importance >= 9]
@@ -216,24 +226,31 @@ async def ingest_answers(state: WikiBuildState, runtime: Runtime[RunContext]) ->
     facade = _knowledge(runtime)
     payload = state.get("answers") or {}
     raw_answers = payload.get("answers") or {}
-    skipped = payload.get("skipped") or []
+    if not isinstance(raw_answers, dict):
+        raw_answers = {}
+    asked_now = [str(g["id"]) for g in state.get("gaps") or []]
+    answered = {str(qid) for qid, ans in raw_answers.items() if str(ans).strip()}
+    # An unanswered question counts as skipped, so it is not asked again for a while.
+    skipped = {str(s) for s in payload.get("skipped") or []} | (set(asked_now) - answered)
     if skipped:
-        await facade.record_skipped_gaps([str(s) for s in skipped])
+        await facade.record_skipped_gaps(sorted(skipped))
+    free_text = str(payload.get("text") or "").strip()
 
-    sources: list[dict[str, str]] = []
-    if isinstance(raw_answers, dict):
-        lines = [
-            f"- ({qid}): {str(ans).strip()}"
-            for qid, ans in raw_answers.items()
-            if str(ans).strip()
-        ]
-        if lines:
-            sources.append({"label": "user_statement", "text": "\n".join(lines)})
+    questions = {str(g["id"]): g.get("question", "") for g in state.get("gaps") or []}
+    lines = [
+        f"- Q: {questions.get(str(qid), qid)}\n  A: {str(ans).strip()}"
+        for qid, ans in raw_answers.items()
+        if str(ans).strip() and str(qid) not in skipped
+    ]
+    if not lines and free_text and not answered:
+        lines = [f"- {free_text}"]
+    sources = [{"label": "user_statement", "text": "\n".join(lines)}] if lines else []
 
     return {
         "round": int(state.get("round") or 0) + 1,
         "sources": sources,
         "conflicts": [],
+        "asked": sorted(set(state.get("asked") or []) | set(asked_now)),
     }
 
 
@@ -252,8 +269,8 @@ async def draft_pages(state: WikiBuildState, runtime: Runtime[RunContext]) -> Wi
     valid_ids = {c.id for c in active_claims}
 
     groups = _page_groups(active_claims)
-    # In incremental mode, only redraft pages touched by new claims
-    if state.get("mode") == "incremental" and run_claims:
+    # In incremental mode, only redraft pages touched by new claims (none if nothing new)
+    if state.get("mode") == "incremental":
         touched_slugs = {slug for slug, _, _, _ in _page_groups(run_claims)}
         groups = [g for g in groups if g[0] in touched_slugs]
 
@@ -347,6 +364,15 @@ async def commit(state: WikiBuildState, runtime: Runtime[RunContext]) -> WikiBui
         return {"sync_changes": [], "result": {"status": "rejected", "pages_updated": 0}}
 
     run_claims = [KnowledgeClaim.model_validate(c) for c in state.get("new_claims") or []]
+    if not pages and not run_claims:
+        emit_text(
+            say(
+                language,
+                "这次没有发现可以写进 Wiki 的新信息。",
+                "Nothing new to add to your Wiki this time.",
+            )
+        )
+        return {"sync_changes": [], "result": {"status": "nothing_new", "pages_updated": 0}}
     superseded = [(pair[0], pair[1]) for pair in state.get("superseded") or []]
     await facade.repo.save_claims(run_claims, superseded)
 
@@ -425,9 +451,7 @@ def propose_profile_sync_node(state: WikiBuildState) -> WikiBuildState:
     return {"sync_decision": decision}
 
 
-async def apply_profile_sync(
-    state: WikiBuildState, runtime: Runtime[RunContext]
-) -> WikiBuildState:
+async def apply_profile_sync(state: WikiBuildState, runtime: Runtime[RunContext]) -> WikiBuildState:
     language = state.get("language", "en")
     changes = state.get("sync_changes") or []
     decision = state.get("sync_decision") or {}
@@ -450,10 +474,18 @@ async def apply_profile_sync(
         return {}
     payload = profile.model_dump(mode="json")
     skills_list = list(payload.get("skills") or [])
-    skills_list.append({"category": "From Knowledge Wiki", "items": new_skills})
+    existing = {skill_key(str(entry.get("name") or "")) for entry in skills_list}
+    added: list[str] = []
+    for name in new_skills:
+        key = skill_key(name)
+        if key and key not in existing:
+            existing.add(key)
+            skills_list.append({"name": name})
+            added.append(name)
+    if not added:
+        return {}
     payload["skills"] = skills_list
-    from wecanfindintern.profile.models import ProfilePayload
-
+    new_skills = added
     await profile_repo.save_profile(ProfilePayload.model_validate(payload))
     emit_card("action_result", {"action": "update_profile", "data": {"added_skills": new_skills}})
     emit_text(
@@ -482,18 +514,12 @@ def build() -> StateGraph:
     graph.add_edge(START, "collect_sources")
     graph.add_edge("collect_sources", "extract_claims")
     graph.add_edge("extract_claims", "assess_coverage")
-    graph.add_conditional_edges(
-        "assess_coverage", _after_coverage, ["ask_user", "draft_pages"]
-    )
+    graph.add_conditional_edges("assess_coverage", _after_coverage, ["ask_user", "draft_pages"])
     graph.add_edge("ask_user", "ingest_answers")
-    graph.add_conditional_edges(
-        "ingest_answers", _after_ingest, ["extract_claims", "draft_pages"]
-    )
+    graph.add_conditional_edges("ingest_answers", _after_ingest, ["extract_claims", "draft_pages"])
     graph.add_conditional_edges("draft_pages", _after_draft, ["review", "commit"])
     graph.add_edge("review", "commit")
-    graph.add_conditional_edges(
-        "commit", _after_commit, ["propose_profile_sync", END]
-    )
+    graph.add_conditional_edges("commit", _after_commit, ["propose_profile_sync", END])
     graph.add_edge("propose_profile_sync", "apply_profile_sync")
     graph.add_edge("apply_profile_sync", END)
     return graph

@@ -8,6 +8,46 @@ from wecanfindintern.knowledge.models import ClaimConflict, CoverageGap, Knowled
 
 SKIP_COOLDOWN_DAYS = 30
 
+# Chinese copy for the fixed questions; English is written inline below.
+_ZH: dict[str, tuple[str, str]] = {
+    "overview:identity": (
+        "用一句话介绍你的背景和目前所处阶段？",
+        "用于岗位匹配和求职信的开头概述。",
+    ),
+    "goals:target": (
+        "你的目标岗位、地点和实习学期是什么？",
+        "用于范围内推荐和差距分析。",
+    ),
+    "skills:core": (
+        "你最核心的技术技能有哪些？各自熟练到什么程度？",
+        "用于构建技能图谱、匹配度和准备度评分。",
+    ),
+    "experience:metrics": (
+        "「{statement}」带来了什么可量化的影响、规模或主要技术成果？",
+        "具体数据能让差距分析和简历要点更有说服力。",
+    ),
+    "work_style:preferences": (
+        "你对工作方式有什么偏好或限制吗（签证、远程/到岗、通勤）？",
+        "用于过滤不符合你条件的岗位。",
+    ),
+    "conflict": (
+        "关于 {subject} 有两条不同的信息：「{old}」和「{new}」，哪一条是准确的？",
+        "解决冲突的事实能让你的 Wiki 保持准确。",
+    ),
+}
+
+
+def _localize(gap: CoverageGap, language: str, **values: str) -> CoverageGap:
+    if language != "zh":
+        return gap
+    key = "experience:metrics" if gap.field == "metrics" else gap.id
+    if gap.field == "conflict":
+        key = "conflict"
+    copy = _ZH.get(key)
+    if copy is None:
+        return gap
+    return gap.model_copy(update={"question": copy[0].format(**values), "why": copy[1]})
+
 
 def _is_skipped(gap_id: str, skipped: dict[str, str], now: datetime) -> bool:
     raw = skipped.get(gap_id)
@@ -28,6 +68,7 @@ def assess_coverage(
     conflicts: list[ClaimConflict] | None = None,
     skipped_gaps: dict[str, str] | None = None,
     max_questions: int = 5,
+    language: str = "en",
 ) -> list[CoverageGap]:
     """Identify missing required Wiki fields and unresolved conflicts, ranked by importance."""
 
@@ -150,4 +191,19 @@ def assess_coverage(
             )
 
     gaps.sort(key=lambda g: (-g.importance, g.id))
-    return gaps[:max_questions]
+    statements = {claim.subject_key: claim.statement[:80] for claim in active}
+    by_conflict = {conflict.id: conflict for conflict in conflicts or []}
+    localized = []
+    for gap in gaps[:max_questions]:
+        conflict = by_conflict.get(gap.id)
+        localized.append(
+            _localize(
+                gap,
+                language,
+                statement=statements.get(gap.subject_key, ""),
+                subject=gap.subject_key,
+                old=conflict.existing_statement if conflict else "",
+                new=conflict.incoming_statement if conflict else "",
+            )
+        )
+    return localized

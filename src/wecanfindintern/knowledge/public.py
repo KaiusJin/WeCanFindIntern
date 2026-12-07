@@ -8,7 +8,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from wecanfindintern.db.sqlite import SqliteStore
-from wecanfindintern.knowledge.domain.reconcile import materialize_skills, reconcile_claims
+from wecanfindintern.knowledge.domain.profile_skills import merge_profile_skills
+from wecanfindintern.knowledge.domain.reconcile import (
+    materialize_skills,
+    normalize_subject_key,
+    reconcile_claims,
+)
 from wecanfindintern.knowledge.models import (
     ClaimDraft,
     ClaimSourceType,
@@ -22,6 +27,7 @@ from wecanfindintern.knowledge.models import (
 from wecanfindintern.knowledge.prompts import (
     extract_claims_system_prompt,
     extract_claims_user_prompt,
+    known_claims_for_prompt,
 )
 from wecanfindintern.knowledge.repository import KnowledgeRepository
 from wecanfindintern.llm.config import LlmConfig
@@ -53,6 +59,11 @@ class KnowledgeFacade:
     async def get_skill_graph(self) -> list[KnowledgeSkill]:
         return await self.repo.list_skills()
 
+    async def effective_skills(self, profile: Any) -> list[KnowledgeSkill]:
+        """Wiki skill graph plus Profile skills the Wiki does not cover yet."""
+
+        return merge_profile_skills(await self.repo.list_skills(), profile)
+
     async def candidate_summary(self, max_tokens: int = 600) -> str:
         """Compact overview + top 20 skills + goals for routing and recommendations."""
 
@@ -83,9 +94,7 @@ class KnowledgeFacade:
         char_budget = max(200, max_tokens * 4)
         return text[:char_budget]
 
-    async def candidate_query_vector(
-        self, config: EmbeddingConfig | None
-    ) -> list[float] | None:
+    async def candidate_query_vector(self, config: EmbeddingConfig | None) -> list[float] | None:
         if config is None:
             return None
         summary = await self.candidate_summary(max_tokens=600)
@@ -307,9 +316,9 @@ class KnowledgeFacade:
             return
         try:
             schema = ExtractedClaimsBatch.model_json_schema()
-            system = (
-                extract_claims_system_prompt()
-                + f"\n\nReturn JSON matching schema:\n{schema}"
+            system = extract_claims_system_prompt() + f"\n\nReturn JSON matching schema:\n{schema}"
+            known = await self.repo.list_claims(status="active") + await self.repo.list_claims(
+                status="pending"
             )
             res = await asyncio.to_thread(
                 complete_json,
@@ -318,12 +327,20 @@ class KnowledgeFacade:
                 api_key=llm.api_key,
                 api_base=llm.api_base,
                 system_prompt=system,
-                user_prompt=extract_claims_user_prompt(f"chat:{session_id}", text),
+                user_prompt=extract_claims_user_prompt(
+                    f"chat:{session_id}", text, known_claims_for_prompt(known)
+                ),
                 response_format=json_response_format(llm.provider),
                 timeout_seconds=60.0,
                 use_cache=False,
             )
             parsed = ExtractedClaimsBatch.model_validate(res.data)
+            waiting = {(c.kind, c.subject_key) for c in known if c.status == "pending"}
+            parsed.claims = [
+                d
+                for d in parsed.claims
+                if (d.kind, normalize_subject_key(d.kind, d.subject_key)) not in waiting
+            ]
             if parsed.claims:
                 await self.add_claims(
                     parsed.claims,

@@ -260,6 +260,23 @@ def test_wiki_build_workflow_incremental_ask_review_and_commit(
             t3 = await manager.start(session.id, "resume", approve_work)
             await manager.wait(t3.id)
 
+            # 4. Accept the Profile sync proposal -> Python lands in Profile skills
+            wf3 = await repo.waiting_workflow(session.id)
+            assert wf3 is not None and wf3.waiting is not None
+            assert wf3.waiting["kind"] == "approval"
+
+            async def sync_work(sink):
+                ctx = RunContext(deps=deps, repo=repo, session_id=session.id)
+                outcome = await driver.resume(
+                    ctx, wf3, wf3.waiting["interrupt_id"], {"approve_all": True}, sink
+                )
+                assert outcome.status == "completed", outcome.error
+
+            t4 = await manager.start(session.id, "resume", sync_work)
+            await manager.wait(t4.id)
+            profile = await ProfileRepository(db.user).get_profile()
+            assert [skill.name for skill in profile.skills] == ["Python"]
+
             pages = await facade.list_pages()
             skills = await facade.get_skill_graph()
             assert len(pages) >= 1
@@ -271,6 +288,80 @@ def test_wiki_build_workflow_incremental_ask_review_and_commit(
             await db.close()
 
     asyncio.run(scenario())
+
+
+def test_wiki_build_with_nothing_new_redrafts_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drafted: list[str] = []
+
+    def fake_call(_config, system, _user, _timeout, _use_cache):
+        if "extract structured factual claims" in system.lower():
+            return SimpleNamespace(data={"claims": []})
+        drafted.append(system)
+        return SimpleNamespace(data={"title": "x", "body_md": "x", "claim_ids": []})
+
+    monkeypatch.setattr(runtime_llm, "_call", fake_call)
+
+    async def scenario() -> None:
+        db = _make_db(tmp_path)
+        await db.open()
+        checkpoints = CheckpointStore(tmp_path / "ckpt.sqlite3")
+        await checkpoints.open()
+        try:
+            facade = KnowledgeFacade(db.user)
+            # An existing Wiki with identity + an overview page.
+            await facade.add_claims(
+                [
+                    ClaimDraft(
+                        kind="identity",
+                        subject_key="identity:summary",
+                        statement="CS student",
+                        confidence=1.0,
+                    )
+                ],
+                source_type="user_statement",
+            )
+            await facade.commit_pages(
+                [{"slug": "overview", "kind": "overview", "title": "Overview", "body_md": "CS"}]
+            )
+            repo = AgentRepository(db.user)
+            deps = AgentDeps(
+                job_repo=JobReadRepository(db.catalog),
+                tracker_repo=TrackerRepository(db.user),
+                profile_repo=ProfileRepository(db.user),
+                waterlooworks=None,
+                llm=_fake_tiers(),
+                services={"knowledge": facade},
+            )
+            driver = WorkflowDriver(workflow_registry(), checkpoints)
+            manager = TurnManager(repo)
+            session = await repo.create_session(title="Wiki")
+            outcomes = []
+
+            async def work(sink):
+                ctx = RunContext(deps=deps, repo=repo, session_id=session.id)
+                outcomes.append(
+                    await driver.start(
+                        ctx, "wiki_build", {"mode": "incremental", "user_text": "hello"}, sink
+                    )
+                )
+
+            turn = await manager.start(session.id, "start", work)
+            await manager.wait(turn.id)
+            assert outcomes[0].status == "completed"
+            assert outcomes[0].result["status"] == "nothing_new"
+            assert drafted == []
+        finally:
+            await checkpoints.close()
+            await db.close()
+
+    asyncio.run(scenario())
+
+
+def test_coverage_questions_are_localized() -> None:
+    gaps = assess_coverage([], language="zh", max_questions=2)
+    assert gaps[0].question.startswith("用一句话")
 
 
 # --------------------------------------------------------------------------- REST API tests
