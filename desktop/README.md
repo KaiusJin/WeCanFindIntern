@@ -38,4 +38,7 @@ npm --prefix frontend run build
 npm --prefix desktop run make                     # installer
 ```
 
+Use Node 22, as the release workflow does. Under newer Node versions
+`electron-forge package` stops while unpacking Electron and still exits 0.
+
 `.github/workflows/desktop-release.yml` builds releases.

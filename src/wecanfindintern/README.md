@@ -19,17 +19,22 @@ FastAPI service that powers the web UI and the desktop app. All data is local SQ
 | `ats` | Resume parsing-readiness score and resume-to-job match |
 | `cover_letter` | Cover letter generation and DOCX/PDF export |
 | `interview` | Mock interview questions, answer analysis, local transcription, history |
-| `agent` | AI Assistant: planning, tools, approvals, memory |
+| `knowledge` | Knowledge Wiki: reviewed facts, pages, skill graph |
+| `growth` | Gap analysis, growth plans, daily tasks, weekly check-ins |
+| `feedback` | Interaction events, explicit preferences, learned affinities |
+| `agent` | AI Assistant: background turns, actions, LangGraph workflows, memory |
 | `desktop` | Sidecar entry point used by Electron |
 
 Each package has its own `README.md`.
 
 ## Boundaries
 
-- Feature packages (`agent`, `ats`, `catalog`, `cover_letter`, `interview`, `profile`,
-  `recommendations`, `tracker`, `waterlooworks`) talk to each other only through
-  public modules such as `facade.py`, `integrations/`, or package exports.
+- Feature packages (`agent`, `ats`, `catalog`, `cover_letter`, `feedback`, `growth`,
+  `interview`, `knowledge`, `profile`, `recommendations`, `tracker`, `waterlooworks`)
+  talk to each other only through public modules such as `facade.py`, `integrations/`, or package exports.
 - `db`, `llm`, and `platform` never import feature packages.
+- `feedback` learns from Tracker through `tracker.*` events on the event bus,
+  not by importing `tracker`.
 - The package graph has no cycles.
 - `scripts/dev/check_backend_boundaries.py` enforces these rules in CI.
 

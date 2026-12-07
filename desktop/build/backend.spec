@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
 
 project_root = Path(SPEC).resolve().parents[2]
 
@@ -20,6 +20,24 @@ for package in ("ctranslate2", "faster_whisper", "onnxruntime"):
     datas += package_datas
     binaries += package_binaries
     hiddenimports += package_hiddenimports
+
+# LangGraph ships namespace packages (langgraph.checkpoint.*) and its checkpoint
+# serializer re-imports state types by module path, so static analysis alone
+# misses modules that only load when a paused workflow resumes.
+for package in ("langgraph", "wecanfindintern"):
+    hiddenimports += collect_submodules(
+        package, filter=lambda name: ".tests" not in name and not name.endswith(".conftest")
+    )
+for distribution in (
+    "langgraph",
+    "langgraph-checkpoint",
+    "langgraph-checkpoint-sqlite",
+    "langchain-core",
+):
+    datas += copy_metadata(distribution)
+
+# Location normalization reads the GeoNames city index at runtime.
+datas += collect_data_files("geonamescache")
 
 analysis = Analysis(
     [str(project_root / "src" / "wecanfindintern" / "desktop" / "server.py")],

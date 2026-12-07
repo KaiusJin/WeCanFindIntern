@@ -61,8 +61,19 @@ The AI Assistant can search jobs, analyze complete job descriptions, compare up
 to five roles, recommend opportunities, prepare Profile changes, and work with
 the Tracker. Routine Tracker additions and stage changes happen directly;
 permanent Tracker removal and Profile replacement show an exact preview and wait
-for approval. Gemini, OpenAI, DeepSeek, GLM, Qwen, and local Ollama share one
-provider boundary.
+for approval. Longer flows such as building the Knowledge Wiki, analyzing gaps,
+or refining recommendations pause to ask questions and resume where they left
+off, even after the app restarts. Gemini, OpenAI, DeepSeek, GLM, Qwen, local
+Ollama, and the local Codex and Claude Code CLIs share one provider boundary.
+
+## Learns who you are and what you want
+
+The Knowledge Wiki keeps reviewed facts about your experience and skills as
+readable pages; nothing enters it without your approval. Gap analysis compares
+those skills with real postings for a target role and turns the gaps into a
+weekly growth plan with daily tasks and check-ins. Recommendations learn from
+what you view, save, apply to, and say you want more or less of, and you can
+see, pin, or ban anything they learned.
 
 ## Product areas
 
@@ -76,7 +87,10 @@ provider boundary.
 | Job Match | Deterministic resume-to-job matching with requirements, gaps, eligibility evidence, and transparent scoring |
 | Cover Letter | Writer/Reviewer generation loop with grounding checks and DOCX/PDF export |
 | Interview Coach | Streaming question generation, local transcription, structured answer analysis, history, and trends |
-| AI Assistant | Job search, deep analysis, comparisons, recommendations, controlled actions, audit history, and layered memory |
+| AI Assistant | Job search, deep analysis, comparisons, recommendations, controlled actions, resumable workflows, and conversation memory |
+| Knowledge Wiki | Reviewed facts, editable pages with history, a skill graph, and Profile sync |
+| Growth | Gap analysis for a job or role, weekly growth plans, daily tasks, and weekly check-ins |
+| Preferences | Explicit career preferences plus learned insights you can pin, ban, or reset |
 
 ## Local-first delivery
 
