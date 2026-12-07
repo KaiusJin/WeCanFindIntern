@@ -36,7 +36,6 @@ SCALAR_FEATURES: tuple[str, ...] = (
     "location",
     "region",
     "work_mode",
-    "opportunity_type",
     "term",
 )
 

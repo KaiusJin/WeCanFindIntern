@@ -88,9 +88,7 @@ class TrackerRepository:
     async def get_application(self, public_id: UUID) -> TrackedApplication | None:
         return await self.queries.get_application(public_id)
 
-    async def get_application_for_public_job(
-        self, job_id: UUID
-    ) -> TrackedApplication | None:
+    async def get_application_for_public_job(self, job_id: UUID) -> TrackedApplication | None:
         return await self.queries.get_application_for_public_job(job_id)
 
     async def get_application_for_external_job(
@@ -173,9 +171,7 @@ class TrackerRepository:
             event_bus.publish_nowait("tracker.application_created", self._event_payload(created))
         return created
 
-    async def unbookmark_waterlooworks_job(
-        self, source_job_id: str
-    ) -> tuple[bool, str | None]:
+    async def unbookmark_waterlooworks_job(self, source_job_id: str) -> tuple[bool, str | None]:
         existing = await self.queries.get_application_for_external_job(
             "waterlooworks", source_job_id
         )
@@ -249,10 +245,34 @@ class TrackerRepository:
         *,
         stage: ApplicationStage | None = None,
     ) -> int:
-        return await self.commands.bulk_update(ids, stage=stage)
+        before = await self._snapshots(ids) if stage is not None else {}
+        count = await self.commands.bulk_update(ids, stage=stage)
+        if stage is not None:
+            for public_id, existing in before.items():
+                if existing.stage == stage:
+                    continue
+                updated = await self.queries.get_application(public_id)
+                if updated is not None:
+                    event_bus.publish_nowait("tracker.stage_changed", self._event_payload(updated))
+        return count
 
     async def bulk_delete(self, ids: list[UUID]) -> int:
-        return await self.commands.bulk_delete(ids)
+        before = await self._snapshots(ids)
+        count = await self.commands.bulk_delete(ids)
+        for public_id, existing in before.items():
+            if await self.queries.get_application(public_id) is None:
+                event_bus.publish_nowait(
+                    "tracker.application_deleted", self._event_payload(existing)
+                )
+        return count
+
+    async def _snapshots(self, ids: list[UUID]) -> dict[UUID, TrackedApplication]:
+        snapshots: dict[UUID, TrackedApplication] = {}
+        for public_id in ids:
+            application = await self.queries.get_application(public_id)
+            if application is not None:
+                snapshots[public_id] = application
+        return snapshots
 
     async def delete_application(self, public_id: UUID) -> bool:
         existing = await self.queries.get_application(public_id)

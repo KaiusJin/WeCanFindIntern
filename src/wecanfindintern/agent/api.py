@@ -29,6 +29,7 @@ from wecanfindintern.agent.models import (
     AgentWorkflowStartRequest,
 )
 from wecanfindintern.agent.runtime.context import RunContext
+from wecanfindintern.agent.runtime.events import language_of
 from wecanfindintern.agent.runtime.manager import TurnBusyError
 from wecanfindintern.llm.embeddings import EmbeddingConfig
 from wecanfindintern.platform.sse import async_event_sse
@@ -51,6 +52,15 @@ async def _workflow_or_404(repo, workflow_id: UUID) -> AgentWorkflow:
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
     return workflow
+
+
+async def _session_language(repo, workflow: AgentWorkflow) -> str:
+    """The language the user last wrote in, else the language of the workflow title."""
+
+    for message in reversed(await repo.list_messages(workflow.session_id, limit=20)):
+        if message.role == "user" and message.content.strip():
+            return language_of(message.content)
+    return language_of(workflow.title or "")
 
 
 def _busy(error: TurnBusyError) -> HTTPException:
@@ -167,6 +177,7 @@ async def resume_workflow(
     deps = build_agent_deps(request, payload, llm_required=False)
     driver = get_workflow_driver(request)
     ctx = RunContext(deps=deps, repo=repo, session_id=workflow.session_id)
+    language = payload.language or await _session_language(repo, workflow)
 
     async def work(sink) -> None:
         await handle_resume(
@@ -176,7 +187,7 @@ async def resume_workflow(
             workflow=workflow,
             interrupt_id=payload.interrupt_id,
             value=payload.value,
-            language=payload.language,
+            language=language,
         )
 
     try:
@@ -189,9 +200,7 @@ async def resume_workflow(
 
 
 @agent_router.post("/workflows/{workflow_id}/cancel", response_model=AgentWorkflow)
-async def cancel_workflow(
-    workflow_id: UUID, repo: AgentRepoDep, request: Request
-) -> AgentWorkflow:
+async def cancel_workflow(workflow_id: UUID, repo: AgentRepoDep, request: Request) -> AgentWorkflow:
     workflow = await _workflow_or_404(repo, workflow_id)
     if workflow.status in {"completed", "failed", "cancelled"}:
         return workflow
@@ -232,6 +241,16 @@ async def start_workflow(
 
 
 # --------------------------------------------------------------------------- embeddings
+
+
+@agent_router.get("/embedding-status")
+async def embedding_status(request: Request) -> dict[str, Any]:
+    """How far job indexing and embedding have got with the current model."""
+
+    indexer = getattr(request.app.state, "recommendation_indexer", None)
+    if indexer is None:
+        return {"state": "unavailable"}
+    return await indexer.status()
 
 
 @agent_router.put("/embedding-config")

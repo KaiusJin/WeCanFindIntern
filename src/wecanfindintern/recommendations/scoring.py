@@ -89,7 +89,8 @@ def expand_skill_terms(skills: set[str]) -> set[str]:
     terms: set[str] = set()
     for skill in skills:
         base = normalize_for_matching(skill)
-        if not base:
+        # A "skill" with no letters (e.g. "33") is noise and would match any number in a title.
+        if not base or not any(char.isalpha() for char in base):
             continue
         terms.add(base)
         terms.update(SKILL_ALIASES.get(base, ()))
@@ -117,9 +118,7 @@ def _term_pattern(term: str) -> re.Pattern[str]:
         else:
             # Custom boundaries so terms like "c++", "c#", ".net" still match
             # as whole terms while "go" never matches inside "google".
-            pattern = re.compile(
-                rf"(?<![\w#+.]){re.escape(term)}(?![\w#+.])", re.IGNORECASE
-            )
+            pattern = re.compile(rf"(?<![\w#+.]){re.escape(term)}(?![\w#+.])", re.IGNORECASE)
         _PATTERN_CACHE[term] = pattern
     return pattern
 
@@ -167,9 +166,7 @@ def score_candidate(
 
     tag_overlap = sorted(terms & job_tag_terms)
     title_matches = _match_terms(terms, candidate.get("title") or "")
-    requirement_matches = _match_terms(
-        terms, " ".join(candidate.get("requirement_tags") or [])
-    )
+    requirement_matches = _match_terms(terms, " ".join(candidate.get("requirement_tags") or []))
     description_matches = _match_terms(terms, candidate.get("description") or "")
 
     components: dict[str, int] = {
@@ -203,9 +200,13 @@ def score_candidate(
         components["location_preference"] = MAX_LOCATION_PREFERENCE_SCORE
     preferred_mode = preferences.get("WORK_MODE", "").strip().lower()
     actual_mode = (candidate.get("work_mode") or "").strip().lower()
-    if preferred_mode and preferred_mode != "any" and (
-        actual_mode == preferred_mode
-        or (preferred_mode == "onsite" and actual_mode in {"onsite", "in_person"})
+    if (
+        preferred_mode
+        and preferred_mode != "any"
+        and (
+            actual_mode == preferred_mode
+            or (preferred_mode == "onsite" and actual_mode in {"onsite", "in_person"})
+        )
     ):
         components["work_mode_preference"] = MAX_WORK_MODE_PREFERENCE_SCORE
 
@@ -216,13 +217,9 @@ def score_candidate(
         "co_op",
         "new_grad",
         "apprenticeship",
-    } or bool(
-        re.search(r"\b(?:intern(?:ship)?|co[ -]?op)\b", title, re.IGNORECASE)
-    )
+    } or bool(re.search(r"\b(?:intern(?:ship)?|co[ -]?op)\b", title, re.IGNORECASE))
     desired = {value.strip().lower() for value in desired_opportunity_types or set()}
-    if (desired and opportunity_type in desired) or (
-        early_career and is_early_career_opportunity
-    ):
+    if (desired and opportunity_type in desired) or (early_career and is_early_career_opportunity):
         components["opportunity_fit"] = WEIGHT_OPPORTUNITY_FIT
     if early_career and EARLY_CAREER_TITLE_PATTERN.search(title):
         components["early_career_role"] = WEIGHT_EARLY_CAREER_ROLE
@@ -253,8 +250,7 @@ def score_candidate(
 
     deadline_urgent = False
     deadline = _parse_date(
-        candidate.get("application_deadline_date")
-        or candidate.get("application_deadline")
+        candidate.get("application_deadline_date") or candidate.get("application_deadline")
     )
     if deadline is not None and 0 <= (deadline - today).days <= DEADLINE_URGENT_DAYS:
         deadline_urgent = True
@@ -290,8 +286,7 @@ def score_candidate(
 def is_expired(candidate: dict[str, Any], *, today: date | None = None) -> bool:
     today = today or datetime.now(UTC).date()
     deadline = _parse_date(
-        candidate.get("application_deadline_date")
-        or candidate.get("application_deadline")
+        candidate.get("application_deadline_date") or candidate.get("application_deadline")
     )
     return deadline is not None and deadline < today
 

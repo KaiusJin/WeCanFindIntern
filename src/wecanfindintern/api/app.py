@@ -62,6 +62,7 @@ DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 WEB_DIR = Path(os.getenv("WCFI_WEB_DIR", str(DEFAULT_WEB_DIR)))
 logger = logging.getLogger(__name__)
 
+
 class _BackupRequest(BaseModel):
     destination: str
 
@@ -83,6 +84,9 @@ def _resolve_desktop_sync_config(
         )
     lock = Path(user_data).expanduser().resolve() / "runtime" / "job-sync.lock"
     return resolved_manifest, lock
+
+
+EMBED_STEP_LIMIT = 256
 
 
 def _make_recommendation_index_task(
@@ -110,19 +114,22 @@ def _make_recommendation_index_task(
                 waterloo_cursor = waterloo_page.get("next_cursor")
                 if not waterloo_page.get("has_more") or not waterloo_cursor:
                     break
-        embed_report = await indexer.embed_missing_primary_chunks(limit=100)
+        embed_report = await indexer.embed_missing_primary_chunks(limit=EMBED_STEP_LIMIT)
         iteration += 1
         return {
             "scanned": report.scanned,
             "updated": report.updated,
             "chunks_embedded": report.chunks_embedded + embed_report.chunks_embedded,
+            "embed_backlog": embed_report.chunks_embedded >= EMBED_STEP_LIMIT,
         }
 
     def _next_interval(status: ScheduledTaskStatus) -> float:
         if status.last_error:
             return 30.0
         result = status.last_result if isinstance(status.last_result, dict) else {}
-        return 2.0 if int(result.get("scanned", 0)) >= 100 else 30.0
+        # Keep going quickly while documents or embeddings are still behind.
+        busy = int(result.get("scanned", 0)) >= 100 or bool(result.get("embed_backlog"))
+        return 2.0 if busy else 30.0
 
     return _step, _next_interval
 
@@ -185,9 +192,7 @@ def create_app(
         event_bus.subscribe("tracker.application_deleted", feedback.handle_tracker_event)
         event_bus.subscribe("tracker.stage_changed", feedback.handle_tracker_event)
         embedding_config = EmbeddingConfig.from_env()
-        embedder = (
-            EmbeddingGateway(embedding_config) if embedding_config is not None else None
-        )
+        embedder = EmbeddingGateway(embedding_config) if embedding_config is not None else None
         app.state.recommendation_indexer = RecommendationIndexer(
             database.catalog,
             embedder=embedder,

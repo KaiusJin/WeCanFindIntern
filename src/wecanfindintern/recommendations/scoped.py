@@ -31,7 +31,6 @@ class SearchScope(BaseModel):
     title_keywords: list[str] = Field(default_factory=list)
     locations: list[str] = Field(default_factory=list)
     work_modes: list[Literal["remote", "hybrid", "onsite"]] = Field(default_factory=list)
-    opportunity_types: list[str] = Field(default_factory=list)
     terms: list[str] = Field(default_factory=list)
     excluded_companies: list[str] = Field(default_factory=list)
     posted_within_days: int | None = Field(default=None, ge=1, le=365)
@@ -57,7 +56,6 @@ def validate_scope(scope: SearchScope) -> tuple[SearchScope, list[str]]:
             "title_keywords": [k.strip().lower() for k in scope.title_keywords if k.strip()],
             "locations": [loc.strip().lower() for loc in scope.locations if loc.strip()],
             "work_modes": list(dict.fromkeys(scope.work_modes)),
-            "opportunity_types": [o.strip().lower() for o in scope.opportunity_types if o.strip()],
             "terms": [t.strip().lower() for t in scope.terms if t.strip()],
             "excluded_companies": [
                 c.strip().lower() for c in scope.excluded_companies if c.strip()
@@ -84,7 +82,6 @@ def merge_scopes(
         role_families=list(hard.get("target_roles") or []),
         locations=list(hard.get("locations") or []),
         work_modes=[w for w in (hard.get("work_modes") or []) if w in VALID_WORK_MODES],
-        opportunity_types=list(hard.get("opportunity_types") or []),
         terms=list(hard.get("terms") or []),
         excluded_companies=list(hard.get("excluded_companies") or []),
     )
@@ -99,7 +96,6 @@ def merge_scopes(
             "title_keywords",
             "locations",
             "work_modes",
-            "opportunity_types",
             "terms",
         ):
             val = getattr(layer, field_name)
@@ -158,10 +154,9 @@ def matches_hard_scope(
         if not any(loc in loc_haystack for loc in scope.locations):
             return False
 
-    if scope.work_modes and feats.work_mode not in scope.work_modes:
-        return False
-
-    if scope.opportunity_types and feats.opportunity_type not in scope.opportunity_types:
+    # Many postings never state a work mode; keep those rather than hide them.
+    known_mode = feats.work_mode not in ("", "unknown")
+    if scope.work_modes and known_mode and feats.work_mode not in scope.work_modes:
         return False
 
     if scope.terms and not any(t in feats.term for t in scope.terms):
@@ -206,6 +201,58 @@ def _skill_base_score(
     return round(wiki_score, 2), matched
 
 
+def learned_adjustment(
+    feats: Any,
+    model: LearnedFeedbackModel,
+    *,
+    explicit_features: set[str] | frozenset[str] = frozenset(),
+    boosts: Mapping[tuple[str, str], float] | None = None,
+) -> tuple[float, str | None, bool]:
+    """Score points (-15..15) from learned affinities, a reason, and role uncertainty.
+
+    Features the user set explicitly are left to their preferences (§5.6).
+    """
+
+    values: list[float] = []
+    uncertain = False
+    best: tuple[float, str] | None = None
+    for feat_name, feat_val in (
+        ("company", feats.company),
+        ("role_family", feats.role_family),
+        ("location", feats.location),
+        ("region", feats.region),
+        ("work_mode", feats.work_mode),
+    ):
+        if not feat_val:
+            continue
+        if boosts and (feat_name, feat_val) in boosts:
+            values.append(boosts[(feat_name, feat_val)])
+        if feat_name in explicit_features:
+            continue
+        if feat_name == "role_family" and model.counts.get(feat_name, {}).get(feat_val, 0) < 3:
+            uncertain = True
+        aff = model.affinities.get(feat_name, {}).get(feat_val)
+        if aff is not None:
+            values.append(aff)
+            if aff > 0.25 and (best is None or aff > best[0]):
+                best = (aff, f"Matches your interest in {feat_val}")
+    points = 15.0 * (sum(values) / len(values)) if values else 0.0
+    return points, (best[1] if best else None), uncertain
+
+
+def is_banned(feats: Any, model: LearnedFeedbackModel) -> bool:
+    for feat, value in model.banned:
+        if feat == "company" and feats.company == value:
+            return True
+        if feat == "role_family" and feats.role_family == value:
+            return True
+        if feat == "work_mode" and feats.work_mode == value:
+            return True
+        if feat == "location" and value and value in feats.location:
+            return True
+    return False
+
+
 def rank_candidates_v5(
     candidates: list[dict[str, Any]],
     *,
@@ -231,7 +278,6 @@ def rank_candidates_v5(
         "target_roles": "role_family",
         "locations": "location",
         "work_modes": "work_mode",
-        "opportunity_types": "opportunity_type",
         "terms": "term",
     }
     for pref in preferences or []:
@@ -256,33 +302,10 @@ def rank_candidates_v5(
             feats.skills, skills, existing_base=job.get("match_score")
         )
 
-        # Learned affinity (excluding features covered by explicit preferences)
-        aff_vals: list[float] = []
-        uncertain = False
-        best_aff_reason: tuple[float, str] | None = None
-        for feat_name, feat_val in (
-            ("company", feats.company),
-            ("role_family", feats.role_family),
-            ("location", feats.location),
-            ("region", feats.region),
-            ("work_mode", feats.work_mode),
-        ):
-            if not feat_val:
-                continue
-            if (feat_name, feat_val) in boosts:
-                aff_vals.append(boosts[(feat_name, feat_val)])
-            if feat_name in explicit_features:
-                continue
-            n = model.counts.get(feat_name, {}).get(feat_val, 0)
-            if feat_name == "role_family" and n < 3:
-                uncertain = True
-            aff = model.affinities.get(feat_name, {}).get(feat_val)
-            if aff is not None:
-                aff_vals.append(aff)
-                if aff > 0.25 and (best_aff_reason is None or aff > best_aff_reason[0]):
-                    best_aff_reason = (aff, f"Matches your interest in {feat_val}")
-
-        learned = 15.0 * (sum(aff_vals) / len(aff_vals)) if aff_vals else 0.0
+        learned, best_reason, uncertain = learned_adjustment(
+            feats, model, explicit_features=explicit_features, boosts=boosts
+        )
+        best_aff_reason = (1.0, best_reason) if best_reason else None
 
         # Soft explicit preference bonus (+8)
         explicit_bonus = 0.0

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +25,13 @@ from wecanfindintern.recommendations.vector_cache import (
 )
 
 DOCUMENT_BATCH_SIZE = 50
+
+logger = logging.getLogger(__name__)
+
+# The primary chunk starts with title, company, skills and location, then the full
+# description. Embedding cost grows with length, and the opening carries the role
+# signal, so only this many characters are embedded (about 40% less text overall).
+EMBED_TEXT_CHARS = 1500
 
 
 @dataclass(slots=True)
@@ -158,6 +166,9 @@ class RecommendationIndexer:
         self.page_size = page_size
         self.embedding_batch_size = embedding_batch_size
         self._on_config_updated = on_config_updated
+        self.last_error: str | None = None
+        self.last_error_at: str | None = None
+        self.last_embedded_at: str | None = None
 
     def bind_trigger(self, callback: Callable[[], None]) -> None:
         """Register a scheduler wakeup callback invoked when embedding config changes."""
@@ -171,9 +182,64 @@ class RecommendationIndexer:
         if current == config:
             return False
         self.embedder = EmbeddingGateway(config) if config is not None else None
+        self.last_error = self.last_error_at = None
         if self._on_config_updated is not None:
             self._on_config_updated()
         return True
+
+    def _record_error(self, error: Exception) -> None:
+        message = f"{type(error).__name__}: {error}"[:500]
+        if message != self.last_error:
+            logger.warning("Embedding failed (%s): %s", self._config_label(), message)
+        self.last_error = message
+        self.last_error_at = utc_now_iso()
+
+    def _config_label(self) -> str:
+        cfg = self.embedder.config if self.embedder is not None else None
+        return f"{cfg.provider}/{cfg.model}/{cfg.dimensions}" if cfg else "none"
+
+    async def status(self) -> dict[str, Any]:
+        """Progress of document indexing and embedding for the current model."""
+
+        cfg = self.embedder.config if self.embedder is not None else None
+
+        def _read(conn: sqlite3.Connection) -> dict[str, Any]:
+            documents = conn.execute(
+                "SELECT count(*) AS n FROM recommendation_chunks WHERE chunk_index = 0;"
+            ).fetchone()["n"]
+            queued = conn.execute(
+                "SELECT count(*) AS n FROM recommendation_index_queue;"
+            ).fetchone()["n"]
+            embedded = 0
+            if cfg is not None:
+                embedded = conn.execute(
+                    """SELECT count(*) AS n FROM recommendation_chunks c
+                    JOIN recommendation_chunk_embeddings e ON e.chunk_id = c.id
+                    WHERE c.chunk_index = 0 AND e.provider = ? AND e.model = ?
+                      AND e.dimensions = ?;""",
+                    (cfg.provider, cfg.model, cfg.dimensions),
+                ).fetchone()["n"]
+            return {"documents": documents, "queued": queued, "embedded": embedded}
+
+        counts = await self.store.read(_read)
+        if cfg is None:
+            state = "not_configured"
+        elif self.last_error:
+            state = "error"
+        elif counts["queued"] or counts["embedded"] < counts["documents"]:
+            state = "indexing"
+        else:
+            state = "ready"
+        return {
+            "state": state,
+            "provider": cfg.provider if cfg else None,
+            "model": cfg.model if cfg else None,
+            "dimensions": cfg.dimensions if cfg else None,
+            **counts,
+            "last_error": self.last_error,
+            "last_error_at": self.last_error_at,
+            "last_embedded_at": self.last_embedded_at,
+        }
 
     async def _bump_corpus_version(self) -> None:
         now = utc_now_iso()
@@ -279,9 +345,7 @@ class RecommendationIndexer:
             await self._bump_corpus_version()
         return report
 
-    async def index_pending(
-        self, *, limit: int = 100, max_attempts: int = 5
-    ) -> IndexReport:
+    async def index_pending(self, *, limit: int = 100, max_attempts: int = 5) -> IndexReport:
         """Process retryable queue entries in small batches without blocking the writer."""
 
         report = IndexReport()
@@ -367,6 +431,7 @@ class RecommendationIndexer:
                 report.embedding_errors += len(pending_embeddings)
 
         if completed_job_ids:
+
             def _clear_queue(conn: sqlite3.Connection) -> None:
                 conn.executemany(
                     "DELETE FROM recommendation_index_queue WHERE public_job_id = ?;",
@@ -442,9 +507,7 @@ class RecommendationIndexer:
             priority=WRITE_PRIORITY_BACKGROUND,
         )
 
-    async def embed_missing_primary_chunks(
-        self, *, limit: int | None = None
-    ) -> IndexReport:
+    async def embed_missing_primary_chunks(self, *, limit: int | None = None) -> IndexReport:
         """Embed the designated primary chunk for documents missing that vector."""
 
         report = IndexReport()
@@ -466,7 +529,7 @@ class RecommendationIndexer:
                         SELECT 1 FROM recommendation_chunk_embeddings e
                         WHERE e.chunk_id = c.id AND e.provider = ? AND e.model = ?
                           AND e.dimensions = ?
-                    ) ORDER BY c.id LIMIT ?;""",
+                    ) ORDER BY c.id DESC LIMIT ?;""",
                     (cfg.provider, cfg.model, cfg.dimensions, lim),
                 ).fetchall()
 
@@ -509,9 +572,15 @@ class RecommendationIndexer:
         for start in range(0, len(chunks), self.embedding_batch_size):
             batch = chunks[start : start + self.embedding_batch_size]
             # External AI embedding call strictly outside any SQLite transaction.
-            vectors = await asyncio.to_thread(
-                embedder.embed_texts, [text for _, text in batch]
-            )
+            try:
+                vectors = await asyncio.to_thread(
+                    embedder.embed_texts, [text[:EMBED_TEXT_CHARS] for _, text in batch]
+                )
+            except Exception as error:
+                self._record_error(error)
+                raise
+            self.last_error = self.last_error_at = None
+            self.last_embedded_at = utc_now_iso()
             now = utc_now_iso()
             rows_to_write = [
                 (
@@ -543,7 +612,5 @@ class RecommendationIndexer:
                 )
                 return len(payload)
 
-            embedded += await self.store.write(
-                _write_vectors, priority=WRITE_PRIORITY_BACKGROUND
-            )
+            embedded += await self.store.write(_write_vectors, priority=WRITE_PRIORITY_BACKGROUND)
         return embedded

@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 from openai import OpenAI
@@ -18,6 +26,62 @@ DEFAULT_MODELS = {
     "Ollama": "qwen3-embedding:0.6b",
 }
 DEFAULT_DIMENSIONS = 768
+
+logger = logging.getLogger(__name__)
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_OLLAMA_APP = Path("/Applications/Ollama.app")
+_launch_lock = threading.Lock()
+_last_launch = 0.0
+
+
+def _ollama_ready(base: str) -> bool:
+    try:
+        return httpx.get(f"{base}/api/version", timeout=2.0).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def ensure_local_ollama(base: str, *, wait_seconds: float = 30.0) -> bool:
+    """Start the Ollama installed on this computer when it is not running.
+
+    Only for a local address; tried at most once a minute. Returns True when
+    Ollama answers afterwards.
+    """
+
+    global _last_launch
+    if urlparse(base).hostname not in _LOCAL_HOSTS:
+        return False
+    with _launch_lock:
+        if _ollama_ready(base):
+            return True
+        if time.monotonic() - _last_launch < 60:
+            return False
+        _last_launch = time.monotonic()
+        if sys.platform == "darwin" and _OLLAMA_APP.exists():
+            command = ["open", "-g", "-a", str(_OLLAMA_APP)]
+        elif executable := shutil.which("ollama"):
+            command = [executable, "serve"]
+        else:
+            return False
+        logger.info("Ollama is not running; starting it with %s", command[0])
+        try:
+            subprocess.Popen(  # noqa: S603 - fixed command, no user input
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            logger.warning("Could not start Ollama", exc_info=True)
+            return False
+        deadline = time.monotonic() + wait_seconds
+        while time.monotonic() < deadline:
+            if _ollama_ready(base):
+                return True
+            time.sleep(1.0)
+        return False
 
 
 def _provider_name(value: str | None) -> str:
@@ -81,9 +145,7 @@ class EmbeddingConfig:
         return cls(
             provider=provider,
             model=os.getenv("RECOMMEND_EMBEDDING_MODEL", DEFAULT_MODELS[provider]),
-            dimensions=int(
-                os.getenv("RECOMMEND_EMBEDDING_DIMENSIONS", str(DEFAULT_DIMENSIONS))
-            ),
+            dimensions=int(os.getenv("RECOMMEND_EMBEDDING_DIMENSIONS", str(DEFAULT_DIMENSIONS))),
             api_key=key,
             api_base=os.getenv("RECOMMEND_EMBEDDING_API_BASE") or default_base,
         )
@@ -170,17 +232,37 @@ class EmbeddingGateway:
         return [item["values"] for item in response.json().get("embeddings", [])]
 
     def _ollama(self, texts: list[str]) -> list[list[float]]:
-        with httpx.Client(timeout=60.0) as client:
-            response = client.post(
-                f"{self.config.api_base}/api/embed",
-                json={
-                    "model": self.config.model,
-                    "input": texts,
-                    "dimensions": self.config.dimensions,
-                    "truncate": True,
-                },
-            )
-            response.raise_for_status()
+        base = str(self.config.api_base)
+        payload = {
+            "model": self.config.model,
+            "input": texts,
+            "dimensions": self.config.dimensions,
+            "truncate": True,
+        }
+        try:
+            response = httpx.post(f"{base}/api/embed", json=payload, timeout=60.0)
+        except httpx.ConnectError as error:
+            if not ensure_local_ollama(base):
+                raise RuntimeError(
+                    f"Ollama is not running at {base}. Open Ollama and try again."
+                ) from error
+            response = httpx.post(f"{base}/api/embed", json=payload, timeout=60.0)
+        if response.status_code >= 400:
+            try:
+                detail = response.json().get("error") or response.text
+            except ValueError:
+                detail = response.text
+            if "exceeds embedding length" in str(detail):
+                raise RuntimeError(
+                    f"{self.config.model} cannot produce {self.config.dimensions} dimensions "
+                    f"({detail}). Lower the dimensions in Settings → Embeddings."
+                )
+            if response.status_code == 404 and "not found" in str(detail).lower():
+                raise RuntimeError(
+                    f"Ollama does not have {self.config.model}. "
+                    f"Run: ollama pull {self.config.model}"
+                )
+            raise RuntimeError(f"Ollama error {response.status_code}: {str(detail)[:300]}")
         return response.json().get("embeddings", [])
 
     def _validate_and_normalize(self, vector: list[float]) -> list[float]:

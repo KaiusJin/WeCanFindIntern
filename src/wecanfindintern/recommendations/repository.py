@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+import numpy as np
+
 from wecanfindintern.catalog.models import JobListItem
 from wecanfindintern.catalog.projection import JOB_SELECT, job_list_item
 from wecanfindintern.db.helpers import build_fts5_query, in_clause, loads_json
@@ -61,9 +63,7 @@ class RecommendationRepository:
         row = await self.store.read(_read)
         return f"{row['corpus_version']}:{row['updated_at']}" if row else "0"
 
-    async def has_embeddings(
-        self, config: EmbeddingConfig, *, source: str | None = None
-    ) -> bool:
+    async def has_embeddings(self, config: EmbeddingConfig, *, source: str | None = None) -> bool:
         if not await self.available():
             return False
 
@@ -187,9 +187,7 @@ class RecommendationRepository:
         for rank, row in enumerate(lexical, start=1):
             job_id = row["source_job_id"]
             fused[job_id] += 1.0 / (RRF_K + rank)
-            evidence[job_id].update(
-                lexical_rank=rank, lexical_score=float(row["score"] or 0)
-            )
+            evidence[job_id].update(lexical_rank=rank, lexical_score=float(row["score"] or 0))
         for rank, row in enumerate(semantic, start=1):
             job_id = row["source_job_id"]
             fused[job_id] += SEMANTIC_RRF_WEIGHT / (RRF_K + rank)
@@ -224,7 +222,6 @@ class RecommendationRepository:
             row = by_id.get(job_id)
             if row is None:
                 continue
-            metadata = loads_json(row["metadata"], {}) or {}
             retrieval = evidence[job_id]
             retrieval["rrf_score"] = fused[job_id]
             sources = []
@@ -234,28 +231,122 @@ class RecommendationRepository:
                 sources.append("vector")
             results.append(
                 {
-                    "source_job_id": job_id,
-                    "title": row["title"],
-                    "organization": metadata.get("company"),
-                    "division": metadata.get("division") or row["role_family"],
-                    "location_text": metadata.get("location"),
-                    "work_mode": metadata.get("work_mode"),
-                    "opportunity_type": metadata.get("opportunity_type"),
-                    "date_posted": metadata.get("date_posted"),
-                    "application_deadline": metadata.get("application_deadline"),
-                    "application_deadline_date": metadata.get(
-                        "application_deadline_date"
-                    ),
-                    "application_url": metadata.get("application_url"),
-                    "boards": metadata.get("boards") or [],
-                    "description": row["document_text"][:3000],
-                    "skill_tags": loads_json(row["normalized_skills"], []) or [],
-                    "requirement_tags": loads_json(row["requirement_tags"], []) or [],
+                    **_waterloo_document_item(row),
                     "retrieval": retrieval,
                     "retrieval_sources": sources,
                 }
             )
         return results
+
+    async def semantic_recall(
+        self,
+        *,
+        source: str,
+        query_embedding: list[float],
+        embedding_config: EmbeddingConfig,
+        limit: int,
+        filters: RecommendationFilters | None = None,
+        min_similarity: float = 0.0,
+    ) -> list[dict[str, Any]]:
+        """Vector-only recall: nearest indexed jobs to ``query_embedding``.
+
+        Public jobs come back as catalog list items, WaterlooWorks jobs in the
+        ``recall_waterloo`` shape; each carries ``semantic_score``.
+        """
+
+        if not query_embedding or not await self.available():
+            return []
+        hits = await self._semantic_source(
+            source, query_embedding, embedding_config, filters=filters
+        )
+        scores = {
+            str(hit["source_job_id"]): float(hit["semantic_score"] or 0.0)
+            for hit in hits
+            if float(hit["semantic_score"] or 0.0) >= min_similarity
+        }
+        ranked_ids = list(scores)[:limit]
+        if not ranked_ids:
+            return []
+        if source == "public":
+            details = await self._load_public_details(ranked_ids)
+            by_id = {str(row["job_id"]): row for row in details}
+            items = {
+                job_id: {
+                    **job_list_item(by_id[job_id]).model_dump(mode="json"),
+                    "description": by_id[job_id]["description_excerpt"],
+                }
+                for job_id in ranked_ids
+                if job_id in by_id
+            }
+        else:
+            clause, params = in_clause(ranked_ids)
+
+            def _read(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+                return conn.execute(
+                    f"""SELECT source_job_id, title, role_family, normalized_skills,
+                              requirement_tags, document_text, metadata
+                    FROM recommendation_documents
+                    WHERE source = ? AND source_job_id IN {clause};""",
+                    [source, *params],
+                ).fetchall()
+
+            items = {
+                str(row["source_job_id"]): _waterloo_document_item(row)
+                for row in await self.store.read(_read)
+            }
+        return [
+            {**items[job_id], "semantic_score": scores[job_id]}
+            for job_id in ranked_ids
+            if job_id in items
+        ]
+
+    async def document_embeddings(
+        self,
+        keys: list[tuple[str, str]],
+        embedding_config: EmbeddingConfig,
+    ) -> dict[tuple[str, str], list[float]]:
+        """Indexed embeddings (first chunk) of the given ``(source, source_job_id)`` jobs."""
+
+        wanted = list(dict.fromkeys((str(s), str(j)) for s, j in keys if s and j))
+        if not wanted or not await self.available():
+            return {}
+        expected_bytes = embedding_config.dimensions * 4
+        out: dict[tuple[str, str], list[float]] = {}
+        for source in sorted({s for s, _ in wanted}):
+            ids = [j for s, j in wanted if s == source]
+            clause, params = in_clause(ids)
+
+            def _read(
+                conn: sqlite3.Connection,
+                source: str = source,
+                clause: str = clause,
+                params: list[Any] = params,
+            ) -> list[dict[str, Any]]:
+                return conn.execute(
+                    f"""SELECT d.source_job_id, e.embedding
+                    FROM recommendation_chunk_embeddings e
+                    JOIN recommendation_chunks c ON c.id = e.chunk_id
+                    JOIN recommendation_documents d ON d.id = c.document_id
+                    WHERE e.provider = ? AND e.model = ? AND e.dimensions = ?
+                      AND c.chunk_index = 0
+                      AND d.source = ? AND d.source_job_id IN {clause};""",
+                    [
+                        embedding_config.provider,
+                        embedding_config.model,
+                        embedding_config.dimensions,
+                        source,
+                        *params,
+                    ],
+                ).fetchall()
+
+            for row in await self.store.read(_read):
+                blob = row["embedding"]
+                if isinstance(blob, (bytes, bytearray, memoryview)) and (
+                    len(blob) == expected_bytes
+                ):
+                    vector = np.frombuffer(bytes(blob), dtype="<f4").astype(np.float32)
+                    out[(source, str(row["source_job_id"]))] = vector.tolist()
+        return out
 
     async def _lexical_source(
         self,
@@ -276,9 +367,7 @@ class RecommendationRepository:
             cleaned = re.sub(r"[^\w#+. -]+", " ", value.lower()).strip()
             if cleaned and cleaned not in phrases:
                 phrases.append(cleaned)
-        raw_search = " OR ".join(
-            f'"{phrase}"' if " " in phrase else phrase for phrase in phrases
-        )
+        raw_search = " OR ".join(f'"{phrase}"' if " " in phrase else phrase for phrase in phrases)
         fts_query = build_fts5_query(raw_search, default_operator="OR") if raw_search else ""
         if not fts_query and not normalized_skills:
             return []
@@ -331,10 +420,7 @@ class RecommendationRepository:
                 key=lambda item: (item[1][0], item[1][1]),
                 reverse=True,
             )[:LEXICAL_LIMIT]
-            return [
-                {"source_job_id": jid, "score": score}
-                for jid, (score, _) in ranked
-            ]
+            return [{"source_job_id": jid, "score": score} for jid, (score, _) in ranked]
 
         return await self.store.read(_read)
 
@@ -388,6 +474,29 @@ class RecommendationRepository:
         return await self.store.read(lambda conn: conn.execute(sql, params).fetchall())
 
 
+def _waterloo_document_item(row: Any) -> dict[str, Any]:
+    """A WaterlooWorks recommendation document in the ``list_jobs`` item shape."""
+
+    metadata = loads_json(row["metadata"], {}) or {}
+    return {
+        "source_job_id": row["source_job_id"],
+        "title": row["title"],
+        "organization": metadata.get("company"),
+        "division": metadata.get("division") or row["role_family"],
+        "location_text": metadata.get("location"),
+        "work_mode": metadata.get("work_mode"),
+        "opportunity_type": metadata.get("opportunity_type"),
+        "date_posted": metadata.get("date_posted"),
+        "application_deadline": metadata.get("application_deadline"),
+        "application_deadline_date": metadata.get("application_deadline_date"),
+        "application_url": metadata.get("application_url"),
+        "boards": metadata.get("boards") or [],
+        "description": row["document_text"][:3000],
+        "skill_tags": loads_json(row["normalized_skills"], []) or [],
+        "requirement_tags": loads_json(row["requirement_tags"], []) or [],
+    }
+
+
 def _document_filter_sql(
     alias: str, filters: RecommendationFilters | None
 ) -> tuple[str, list[Any]]:
@@ -434,12 +543,8 @@ def _ranked_ids_with_lexical_floor(
 ) -> list[str]:
     """Keep strong exact recall while semantic retrieval broadens the candidate set."""
 
-    lexical_available = sum(
-        row["source_job_id"] not in excluded for row in lexical
-    )
-    floor_count = min(
-        lexical_available, max(1, round(limit * LEXICAL_FLOOR_RATIO))
-    )
+    lexical_available = sum(row["source_job_id"] not in excluded for row in lexical)
+    floor_count = min(lexical_available, max(1, round(limit * LEXICAL_FLOOR_RATIO)))
     ranked: list[str] = []
     seen = set(excluded)
     for row in lexical:

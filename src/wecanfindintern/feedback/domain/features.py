@@ -26,9 +26,27 @@ def _extract_skills(job: Mapping[str, Any]) -> list[str]:
     return seen[:20]
 
 
+def _location(job: Mapping[str, Any]) -> tuple[str, str]:
+    """(display text, region) for flat strings or the catalog's location object."""
+
+    raw = job.get("location")
+    if isinstance(raw, Mapping):
+        text = raw.get("text") or ", ".join(
+            str(part) for part in (raw.get("city"), raw.get("region_code")) if part
+        )
+        return _clean(text), _clean(raw.get("region_code"))
+    text = job.get("location_text") or raw or job.get("city")
+    return _clean(text), _clean(job.get("region_code") or job.get("region") or job.get("province"))
+
+
 def _extract_term(job: Mapping[str, Any]) -> str:
     if job.get("term"):
         return _clean(job["term"])
+    recruiting = job.get("recruiting_term")
+    if isinstance(recruiting, Mapping):
+        return _clean(recruiting.get("display_name"))
+    if job.get("application_term"):
+        return _clean(job["application_term"])
     season = _clean(job.get("recruiting_season"))
     year = str(job.get("recruiting_year") or "").strip()
     if year and season:
@@ -43,9 +61,13 @@ def extract_job_features(job: Mapping[str, Any] | None) -> JobFeatureSnapshot:
         return JobFeatureSnapshot()
     title = str(job.get("title") or "")
     opp_type = _clean(job.get("opportunity_type"))
-    company = _clean(job.get("company_normalized") or job.get("company_name") or job.get("company"))
-    location = _clean(job.get("location_text") or job.get("location") or job.get("city"))
-    region = _clean(job.get("region_code") or job.get("region"))
+    company = _clean(
+        job.get("company_normalized")
+        or job.get("company_name")
+        or job.get("company")
+        or job.get("organization")
+    )
+    location, region = _location(job)
     work_mode = _clean(job.get("work_mode"))
     return JobFeatureSnapshot(
         company=company,

@@ -12,6 +12,8 @@ from uuid import UUID
 from wecanfindintern.catalog.models import JobDetail, JobListFilters, JobListItem
 from wecanfindintern.domain.classification import normalize_for_matching
 from wecanfindintern.domain.location import clean_location_display
+from wecanfindintern.feedback.domain.features import extract_job_features
+from wecanfindintern.feedback.domain.learner import LearnedFeedbackModel
 from wecanfindintern.llm.config import LlmConfig
 from wecanfindintern.llm.embeddings import (
     EmbeddingConfig,
@@ -38,10 +40,17 @@ from wecanfindintern.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
+from wecanfindintern.recommendations.scoped import is_banned, learned_adjustment
 from wecanfindintern.recommendations.scoring import ScoredCandidate
 from wecanfindintern.waterlooworks.domain.boards import resolve_waterloo_opportunity_type
 
-RECOMMENDATION_RANKING_VERSION = "recommend.v4"
+RECOMMENDATION_RANKING_VERSION = "recommend.v5"
+
+_PREFERENCE_FEATURES = {
+    "TARGET_ROLES": "role_family",
+    "TARGET_LOCATIONS": "location",
+    "WORK_MODE": "work_mode",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,12 +150,21 @@ async def recommend_jobs(
     recommendation_repo: RecommendationRepository | None = None,
     embedding_config: EmbeddingConfig | None = None,
     llm_config: LlmConfig | None = None,
+    wiki_skills: tuple[str, ...] = (),
+    feedback_model: LearnedFeedbackModel | None = None,
+    feedback_version: str = "",
 ) -> dict[str, Any]:
-    """Recall, score, diversify, and optionally LLM-rerank recommended jobs."""
+    """Recall, score, diversify, and optionally LLM-rerank recommended jobs.
+
+    ``wiki_skills`` extend the Profile skills; ``feedback_model`` adds learned
+    affinity points and drops banned companies or roles.
+    """
 
     started = time.perf_counter()
     library_version = await _load_library_version(job_repo, recommendation_repo)
     skills = extract_profile_skills(profile, lowercase=True)
+    skills |= {skill.strip().lower() for skill in wiki_skills if skill and skill.strip()}
+    model = feedback_model or LearnedFeedbackModel()
     effective_preferences = dict(preferences)
     if request.target_roles:
         effective_preferences["TARGET_ROLES"] = ", ".join(request.target_roles)
@@ -164,9 +182,7 @@ async def recommend_jobs(
         ).encode("utf-8")
     ).hexdigest()
     resolved_embedding_config = (
-        embedding_config or EmbeddingConfig.from_env()
-        if request.use_semantic_retrieval
-        else None
+        embedding_config or EmbeddingConfig.from_env() if request.use_semantic_retrieval else None
     )
     cache_key = build_cache_key(
         profile_updated_at=profile.updated_at.isoformat(),
@@ -181,6 +197,8 @@ async def recommend_jobs(
             "locations": request.locations,
             "work_modes": request.work_modes,
             "opportunity_types": request.opportunity_types,
+            "wiki_skills": sorted(skills),
+            "feedback_version": feedback_version,
         },
         embedding_profile=(
             resolved_embedding_config.version if resolved_embedding_config else "lexical"
@@ -221,9 +239,7 @@ async def recommend_jobs(
             if resolved_embedding_config is not None:
                 readiness = await asyncio.gather(
                     *(
-                        recommendation_repo.has_embeddings(
-                            resolved_embedding_config, source=source
-                        )
+                        recommendation_repo.has_embeddings(resolved_embedding_config, source=source)
                         for source in requested_sources
                     )
                 )
@@ -350,9 +366,7 @@ async def recommend_jobs(
                     ),
                     query_embedding=(embedding if embedding_ready.get("waterloo_work") else None),
                     embedding_config=(
-                        resolved_embedding_config
-                        if embedding_ready.get("waterloo_work")
-                        else None
+                        resolved_embedding_config if embedding_ready.get("waterloo_work") else None
                     ),
                     limit=min(candidate_limit, 200),
                     filters=retrieval_filters,
@@ -411,8 +425,14 @@ async def recommend_jobs(
     rank_started = time.perf_counter()
     ranked: list[dict[str, Any]] = []
     early_career = is_early_career_profile(profile)
+    explicit_features = {
+        feature for key, feature in _PREFERENCE_FEATURES.items() if effective_preferences.get(key)
+    }
     for candidate in candidates:
         if not candidate.get("job_id") or is_expired(candidate):
+            continue
+        features = extract_job_features(candidate)
+        if is_banned(features, model):
             continue
         location_text = normalize_for_matching(candidate.get("location") or "")
         if request.target_roles and not target_role_matches(
@@ -439,10 +459,15 @@ async def recommend_jobs(
             desired_opportunity_types=set(request.opportunity_types),
         )
         pref_matches = _preference_matches(effective_preferences, candidate)
+        learned_points, learned_reason, _ = learned_adjustment(
+            features, model, explicit_features=explicit_features
+        )
         ranked.append(
             {
                 **candidate,
-                "score": scored.score,
+                "score": round(scored.score + learned_points, 2),
+                "learned_points": round(learned_points, 2),
+                "learned_reason": learned_reason,
                 "matched_skills": scored.matched_skills[:12],
                 "signals": scored.signals,
                 "preference_matches": pref_matches,
@@ -503,13 +528,15 @@ async def recommend_jobs(
         matched = candidate["matched_skills"]
         reasons = []
         if matched:
-            reasons.append("Matches profile skills: " + ", ".join(matched))
+            reasons.append("Matches your skills: " + ", ".join(matched))
         else:
             reasons.append(
                 "Semantic or role relevance found, but direct skill evidence is limited."
             )
         for match in candidate.get("preference_matches") or []:
             reasons.append(f"Matches your stated preference: {match}")
+        if candidate.get("learned_reason"):
+            reasons.append(candidate["learned_reason"])
         if candidate.get("llm_reason"):
             reasons.append(candidate["llm_reason"])
         if not candidate["description_available"]:
@@ -594,7 +621,9 @@ async def recommend_jobs(
         },
         "used": used,
         "summary": (
-            f"Recommended {len(recommendations)} job(s) based on {len(skills)} profile skills."
+            f"Recommended {len(recommendations)} job(s) based on {len(skills)} Profile and "
+            f"Wiki skills"
+            + (f" and {model.event_count} feedback events." if model.event_count else ".")
         ),
         "for_llm": "\n".join(
             f"- [{r['source']}:{r['job_id']}] {r['title']} at {r['company'] or 'unknown'} | "
