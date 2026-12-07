@@ -10,8 +10,9 @@ const { loadWindowStyle, saveWindowStyle, windowMaterial, windowTitleBar } = req
 const AI_SECRET_NAMES = ["deepseekKey", "geminiKey", "openaiKey", "glmKey", "qwenKey"];
 
 if (require("electron-squirrel-startup")) app.quit();
+adoptOldUserData();
 if (process.platform === "win32") {
-  app.setAppUserModelId("com.squirrel.WeCanFindIntern.WeCanFindIntern");
+  app.setAppUserModelId("com.squirrel.RoleFlux.RoleFlux");
 }
 app.enableSandbox();
 
@@ -27,6 +28,30 @@ let shutdownStarted = false;
 let shutdownPromise;
 let restoreSelection;
 
+// The app was renamed from WeCanFindIntern. On the first run under the new name, move the old data
+// folder's contents in so jobs, the tracker and settings stay. Electron may already have made the new
+// folder, so this checks for the database rather than the folder.
+function adoptOldUserData() {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const current = app.getPath("userData");
+  const old = path.join(path.dirname(current), "WeCanFindIntern");
+  if (old === current || !fs.existsSync(path.join(old, "data", "user.sqlite3"))) return;
+  if (fs.existsSync(path.join(current, "data", "user.sqlite3"))) return;
+  try {
+    fs.mkdirSync(current, { recursive: true });
+    for (const name of fs.readdirSync(old)) {
+      if (name.startsWith("Singleton") || name === "Crashpad") continue;
+      const target = path.join(current, name);
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.renameSync(path.join(old, name), target);
+    }
+    fs.rmSync(old, { recursive: true, force: true });
+  } catch (error) {
+    console.error(`Could not move ${old} to ${current}:`, error);
+  }
+}
+
 function trustedExternalUrl(rawUrl) {
   try {
     const url = new URL(rawUrl);
@@ -39,7 +64,7 @@ function trustedExternalUrl(rawUrl) {
 function configureSession(origin, token) {
   const filter = { urls: [`${origin}/*`] };
   session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
-    details.requestHeaders["X-WeCanFindIntern-Token"] = token;
+    details.requestHeaders["X-RoleFlux-Token"] = token;
     callback({ requestHeaders: details.requestHeaders });
   });
   const allowsAudio = (permission, requestingOrigin, details = {}) => {
@@ -79,7 +104,7 @@ function createWindow(show) {
     backgroundColor: nativeBackdrop ? "#00000000" : nativeTheme.shouldUseDarkColors ? "#1a1c21" : "#f7f6f2",
     webPreferences: {
       preload: require("node:path").join(__dirname, "preload.js"),
-      additionalArguments: [`--wcfi-theme=${style.theme}`],
+      additionalArguments: [`--roleflux-theme=${style.theme}`],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -123,7 +148,7 @@ function trayImage() {
 async function requestJobSync(path, options = {}) {
   const response = await fetch(`${appOrigin}${path}`, {
     ...options,
-    headers: { ...options.headers, "X-WeCanFindIntern-Token": desktopToken },
+    headers: { ...options.headers, "X-RoleFlux-Token": desktopToken },
   });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.detail || "Desktop API request failed.");
@@ -140,9 +165,9 @@ function trayError(title) {
 
 function createTray() {
   tray = new Tray(trayImage());
-  tray.setToolTip("WeCanFindIntern — public job sync");
+  tray.setToolTip("RoleFlux — public job sync");
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Open WeCanFindIntern", click: () => mainWindow.show() },
+    { label: "Open RoleFlux", click: () => mainWindow.show() },
     { label: "Sync public jobs now", click: () => requestJobSync("/desktop/sync/run", { method: "POST" }).catch(trayError("Job sync failed")) },
     { label: "Back up database now", click: () => backups.create("manual").catch(trayError("Backup failed")) },
     { label: "Restore database backup…", click: () => chooseRestoreBackup().catch(trayError("Restore could not be scheduled")) },
@@ -191,10 +216,10 @@ function chooseRestoreBackup() {
 
 async function selectAndScheduleRestore() {
   const selection = await dialog.showOpenDialog(mainWindow, {
-    title: "Restore WeCanFindIntern database backup",
+    title: "Restore RoleFlux database backup",
     defaultPath: backups.paths.backups,
     properties: ["openFile"],
-    filters: [{ name: "WeCanFindIntern database backup", extensions: ["sqlite3"] }],
+    filters: [{ name: "RoleFlux database backup", extensions: ["sqlite3"] }],
   });
   if (selection.canceled || selection.filePaths.length !== 1) return { scheduled: false };
   if (!await confirmDatabaseRestore()) return { scheduled: false };
@@ -274,7 +299,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(startRuntime).catch((error) => {
     console.error(error);
     dialog.showErrorBox(
-      "WeCanFindIntern could not start",
+      "RoleFlux could not start",
       `${error.message}\n\nDiagnostic logs are stored in the app data logs folder.`,
     );
     quitting = true;

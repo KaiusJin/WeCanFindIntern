@@ -8,8 +8,8 @@ project_root = Path(SPEC).resolve().parents[2]
 
 datas = [
     (
-        str(project_root / "src" / "wecanfindintern" / "db" / "schemas"),
-        "wecanfindintern/db/schemas",
+        str(project_root / "src" / "roleflux" / "db" / "schemas"),
+        "roleflux/db/schemas",
     ),
 ]
 binaries = []
@@ -24,7 +24,7 @@ for package in ("ctranslate2", "faster_whisper", "onnxruntime"):
 # LangGraph ships namespace packages (langgraph.checkpoint.*) and its checkpoint
 # serializer re-imports state types by module path, so static analysis alone
 # misses modules that only load when a paused workflow resumes.
-for package in ("langgraph", "wecanfindintern"):
+for package in ("langgraph", "roleflux"):
     hiddenimports += collect_submodules(
         package, filter=lambda name: ".tests" not in name and not name.endswith(".conftest")
     )
@@ -40,7 +40,7 @@ for distribution in (
 datas += collect_data_files("geonamescache")
 
 analysis = Analysis(
-    [str(project_root / "src" / "wecanfindintern" / "desktop" / "server.py")],
+    [str(project_root / "src" / "roleflux" / "desktop" / "server.py")],
     pathex=[str(project_root), str(project_root / "src")],
     binaries=binaries,
     datas=datas,
@@ -61,7 +61,7 @@ exe = EXE(
     analysis.scripts,
     [],
     exclude_binaries=True,
-    name="wecanfindintern-backend",
+    name="roleflux-backend",
     console=True,
 )
 bundle = COLLECT(
@@ -70,5 +70,5 @@ bundle = COLLECT(
     analysis.datas,
     strip=False,
     upx=False,
-    name="wecanfindintern-backend",
+    name="roleflux-backend",
 )

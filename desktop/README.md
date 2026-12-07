@@ -24,7 +24,7 @@ Electron shell for macOS and Windows. It runs the packaged backend and shows the
 | `src/main.js` | Window, tray, IPC, startup and shutdown |
 | `src/backend.js` | Starts and stops the backend |
 | `src/backups.js`, `src/secrets.js`, `src/window-style.js`, `src/paths.js` | Features above |
-| `src/preload.js` | The `window.weCanFindInternDesktop` bridge for the UI |
+| `src/preload.js` | The `window.roleFluxDesktop` bridge for the UI |
 | `build/` | PyInstaller spec and backend build script |
 | `resources/` | Built backend binaries (not committed) |
 

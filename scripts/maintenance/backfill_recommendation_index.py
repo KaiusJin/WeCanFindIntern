@@ -8,14 +8,14 @@ import asyncio
 import json
 from dataclasses import asdict
 
-from wecanfindintern.db.pool import Database
-from wecanfindintern.llm.embeddings import (
+from roleflux.db.pool import Database
+from roleflux.llm.embeddings import (
     EmbeddingConfig,
     EmbeddingGateway,
 )
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.recommendations.indexer import RecommendationIndexer
-from wecanfindintern.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
+from roleflux.platform.config import Settings
+from roleflux.recommendations.indexer import RecommendationIndexer
+from roleflux.waterlooworks.integrations.catalog import load_waterloo_jobs_readonly
 
 
 async def run(*, limit: int | None, lexical_only: bool) -> None:

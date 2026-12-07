@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 /path/to/WeCanFindIntern.app" >&2
+  echo "Usage: $0 /path/to/RoleFlux.app" >&2
   exit 2
 fi
 
@@ -15,7 +15,7 @@ fi
 codesign --verify --deep --strict --verbose=2 "$app_path"
 signature_details="$(codesign --display --verbose=3 "$app_path" 2>&1)"
 
-if ! grep -Fq "Identifier=com.wecanfindintern.desktop" <<<"$signature_details"; then
+if ! grep -Fq "Identifier=com.roleflux.desktop" <<<"$signature_details"; then
   echo "Unexpected or missing macOS bundle identifier:" >&2
   echo "$signature_details" >&2
   exit 1

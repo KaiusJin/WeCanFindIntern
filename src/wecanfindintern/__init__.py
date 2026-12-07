@@ -1,1 +1,0 @@
-"""WeCanFindIntern application package."""

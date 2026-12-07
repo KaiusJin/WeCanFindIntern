@@ -1,9 +1,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("weCanFindInternDesktop", {
+contextBridge.exposeInMainWorld("roleFluxDesktop", {
   windowStyle: {
     titleBar: process.platform === "darwin" ? "inset" : process.platform === "win32" ? "overlay" : "system",
-    theme: process.argv.find((arg) => arg.startsWith("--wcfi-theme="))?.split("=")[1] || "system",
+    theme: process.argv.find((arg) => arg.startsWith("--roleflux-theme="))?.split("=")[1] || "system",
   },
   setWindowStyle: (key, value) => ipcRenderer.invoke("desktop:set-window-style", key, value),
   getSyncStatus: () => ipcRenderer.invoke("desktop:get-sync-status"),

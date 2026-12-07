@@ -1,11 +1,11 @@
-# WeCanFindIntern
+# RoleFlux
 
 > Discover better opportunities, understand your fit, and move every application
 > forward from one private career workspace.
 
 [Explore the product](https://wcfi.kaiusjin.com/)
 
-WeCanFindIntern brings internship, co-op, new-grad, and early-career job searching
+RoleFlux brings internship, co-op, new-grad, and early-career job searching
 into one focused workflow. It combines public job discovery, WaterlooWorks,
 candidate context, application preparation, interview practice, and progress
 tracking without turning a job search into a collection of disconnected tabs.
@@ -105,7 +105,7 @@ API contracts, and local SQLite databases.
 
 Each part of the code has a `README.md` next to it:
 
-- [Backend overview](src/wecanfindintern/README.md) — packages, boundaries, and how to run
+- [Backend overview](src/roleflux/README.md) — packages, boundaries, and how to run
 - [Frontend](frontend/README.md)
 - [Desktop app](desktop/README.md)
 - [Scripts](scripts/README.md)
@@ -119,7 +119,7 @@ handling, and retention policies.
 
 ## License
 
-WeCanFindIntern is licensed under the [GNU Affero General Public License,
+RoleFlux is licensed under the [GNU Affero General Public License,
 version 3 or later](LICENSE). Vendored and bundled third-party components retain
 their own license terms. Job, resume, and Profile data are not automatically
 licensed by the AGPL.

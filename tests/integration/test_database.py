@@ -6,13 +6,13 @@ from uuid import UUID
 
 import pytest
 
+from roleflux.catalog.features.browse_jobs.queries import JobReadRepository
+from roleflux.catalog.models import JobListFilters
+from roleflux.db.helpers import utc_now_iso
+from roleflux.llm.embeddings import EmbeddingConfig
+from roleflux.recommendations.repository import RecommendationRepository
+from roleflux.tracker.repository import TrackerRepository
 from tests.integration.conftest import seed_job
-from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.catalog.models import JobListFilters
-from wecanfindintern.db.helpers import utc_now_iso
-from wecanfindintern.llm.embeddings import EmbeddingConfig
-from wecanfindintern.recommendations.repository import RecommendationRepository
-from wecanfindintern.tracker.repository import TrackerRepository
 
 pytestmark = pytest.mark.db
 
@@ -232,7 +232,7 @@ def test_bookmark_copies_the_public_job_with_hourly_salary(
 
     database.catalog.write_sync(_update)
 
-    from wecanfindintern.catalog.facade import CatalogFacade
+    from roleflux.catalog.facade import CatalogFacade
 
     tracker = TrackerRepository(database.user, public_job_lookup=CatalogFacade(database.catalog))
     tracked = run(tracker.bookmark_job(UUID(job_id)))

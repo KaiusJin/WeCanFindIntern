@@ -22,12 +22,19 @@ async function writeSecrets(filePath, payload) {
   await fs.chmod(filePath, 0o600);
 }
 
+// A key saved under another app name (or keychain) cannot be read; treat it as unset so it can be entered again.
+function decrypt(value) {
+  if (!value) return "";
+  try {
+    return safeStorage.decryptString(Buffer.from(value, "base64"));
+  } catch {
+    return "";
+  }
+}
+
 async function getSecrets(userData, names) {
   const payload = await readSecrets(path.join(userData, "secrets.json"));
-  return Object.fromEntries(names.map((name) => [
-    name,
-    payload[name] ? safeStorage.decryptString(Buffer.from(payload[name], "base64")) : "",
-  ]));
+  return Object.fromEntries(names.map((name) => [name, decrypt(payload[name])]));
 }
 
 async function setSecrets(userData, values) {

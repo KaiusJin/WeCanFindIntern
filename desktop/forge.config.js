@@ -15,8 +15,8 @@ const extraResource = [
 module.exports = {
   packagerConfig: {
     asar: true,
-    executableName: "WeCanFindIntern",
-    appBundleId: "com.wecanfindintern.desktop",
+    executableName: "RoleFlux",
+    appBundleId: "com.roleflux.desktop",
     icon: path.join(__dirname, "assets", process.platform === "darwin" ? "icon.icns" : "icon.ico"),
     extraResource,
     ignore: [/^\/(build|assets|resources|out)(?:\/|$)/],
@@ -56,8 +56,8 @@ module.exports = {
     {
       name: "@electron-forge/maker-squirrel",
       config: {
-        name: "WeCanFindIntern",
-        setupExe: "WeCanFindInternSetup.exe",
+        name: "RoleFlux",
+        setupExe: "RoleFluxSetup.exe",
         setupIcon: path.join(__dirname, "assets", "icon.ico"),
       },
     },
@@ -76,8 +76,8 @@ module.exports = {
         path.join(__dirname, "resources", "public-job-manifest.txt"),
         path.join(
           __dirname,
-          "resources", "backend", nativeTarget, "wecanfindintern-backend",
-          `wecanfindintern-backend${executableSuffix}`,
+          "resources", "backend", nativeTarget, "roleflux-backend",
+          `roleflux-backend${executableSuffix}`,
         ),
       ];
       // Bundles use content hashes; validate exactly what the generated document loads.

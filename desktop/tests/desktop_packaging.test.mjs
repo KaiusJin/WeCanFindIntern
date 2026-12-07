@@ -42,7 +42,7 @@ test("macOS packaging seals the complete app with a certificate-free signature",
 
 test("the macOS disk image contains an English manual trust guide", () => {
   const dmgMaker = forgeConfig.makers.find((maker) => maker.name === "@electron-forge/maker-dmg");
-  const appPath = "/tmp/WeCanFindIntern.app";
+  const appPath = "/tmp/RoleFlux.app";
   const contents = dmgMaker.config.contents({ appPath });
   const guide = contents.find((entry) => entry.name === "First Launch Guide.txt");
 

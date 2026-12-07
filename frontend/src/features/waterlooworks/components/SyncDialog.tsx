@@ -52,7 +52,7 @@ export const SyncDialog = forwardRef<HTMLDivElement, Props>(function SyncDialog(
           <div className="settings-icon-badge" aria-hidden="true"><Icon name="campus" /></div>
           <div>
             <h3 id="ww-sync-dialog-title">Sync WaterlooWorks</h3>
-            <p className="settings-subtitle">Choose what to bring into WeCanFindIntern.</p>
+            <p className="settings-subtitle">Choose what to bring into RoleFlux.</p>
           </div>
         </div>
         <GlassButton id="ww-close-sync-dialog" popoverTarget="ww-sync-dialog" popoverTargetAction="hide" className="dialog-close"

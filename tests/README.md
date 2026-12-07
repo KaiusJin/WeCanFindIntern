@@ -5,10 +5,10 @@ Keep tests spanning multiple modules in the repository-level `tests/` directory.
 
 | Location | Ownership |
 |---|---|
-| `src/wecanfindintern/<module>/tests/` | Python module behavior, including route and repository tests using fakes |
-| `src/wecanfindintern/agent/memory/tests/` | Agent memory behavior |
-| `src/wecanfindintern/recommendations/tests/` | Recommendation indexing, retrieval, and scoring behavior |
-| `src/wecanfindintern/waterlooworks/tests/` | Local browser collection, SQLite storage, and application synchronization |
+| `src/roleflux/<module>/tests/` | Python module behavior, including route and repository tests using fakes |
+| `src/roleflux/agent/memory/tests/` | Agent memory behavior |
+| `src/roleflux/recommendations/tests/` | Recommendation indexing, retrieval, and scoring behavior |
+| `src/roleflux/waterlooworks/tests/` | Local browser collection, SQLite storage, and application synchronization |
 | `frontend/src/**/*.test.ts` | Web UI, stores, SSE/markdown parsers, and feature controllers |
 | `desktop/tests/` | Electron runtime and packaging |
 | `tests/integration/` | Cross-module flows and dual-SQLite integration |
@@ -17,7 +17,7 @@ Use `test_*.py` for Python tests, `*.test.ts` for frontend tests, and `*.test.mj
 under the owning test directory's `fixtures/` subdirectory. Place shared pytest
 fixtures in the nearest common ancestor's `conftest.py`.
 
-Pytest recursively discovers tests under `src/wecanfindintern` and `tests`.
+Pytest recursively discovers tests under `src/roleflux` and `tests`.
 Importlib mode supports repeated test filenames across modules, and the
 configured Python paths make application imports work without editing `sys.path`.
 Module test directories do not need `__init__.py` files.
@@ -32,7 +32,7 @@ Run from the repository root:
 .venv/bin/python -m pytest -m "not db"
 
 # One module, including tests in its nested modules
-.venv/bin/python -m pytest src/wecanfindintern/agent
+.venv/bin/python -m pytest src/roleflux/agent
 
 # Frontend and desktop checks
 npm --prefix frontend run check

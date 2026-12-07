@@ -12,12 +12,12 @@ import math
 import sys
 from collections import defaultdict
 
-from wecanfindintern.db.pool import Database
-from wecanfindintern.feedback.domain.learner import compute_affinities_and_competitiveness
-from wecanfindintern.feedback.models import InteractionEventRecord
-from wecanfindintern.feedback.repository import FeedbackRepository
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.recommendations.scoped import SearchScope, rank_candidates_v5
+from roleflux.db.pool import Database
+from roleflux.feedback.domain.learner import compute_affinities_and_competitiveness
+from roleflux.feedback.models import InteractionEventRecord
+from roleflux.feedback.repository import FeedbackRepository
+from roleflux.platform.config import Settings
+from roleflux.recommendations.scoped import SearchScope, rank_candidates_v5
 
 MIN_POSITIVE_EVENTS = 20
 

@@ -10,7 +10,7 @@ import {
   type AiConfig, type AiSettings, type SecretField, type SettingsField,
 } from "./model";
 
-const SETTINGS_STORAGE_KEY = "wecanfindintern_ai_settings_v3";
+const SETTINGS_STORAGE_KEY = "roleflux_ai_settings_v3";
 
 function secureBridge() {
   const desktop = desktopBridge();

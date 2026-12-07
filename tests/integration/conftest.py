@@ -6,11 +6,11 @@ import asyncio
 
 import pytest
 
-from wecanfindintern.catalog.features.browse_jobs.queries import invalidate_facets_cache
-from wecanfindintern.db.helpers import new_uuid, utc_now_iso
-from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
+from roleflux.catalog.features.browse_jobs.queries import invalidate_facets_cache
+from roleflux.db.helpers import new_uuid, utc_now_iso
+from roleflux.db.pool import DEFAULT_SCHEMA_DIR, Database
+from roleflux.platform.config import Settings
+from roleflux.recommendations.vector_cache import vector_matrix_cache
 
 SCHEMA_DIR = DEFAULT_SCHEMA_DIR
 
@@ -26,7 +26,7 @@ def event_loop():
 
 @pytest.fixture(scope="session")
 def database(event_loop, tmp_path_factory):
-    root = tmp_path_factory.mktemp("wcfi-sqlite-integration")
+    root = tmp_path_factory.mktemp("roleflux-sqlite-integration")
     settings = Settings(
         user_db_path=root / "user.sqlite3",
         catalog_db_path=root / "catalog.sqlite3",

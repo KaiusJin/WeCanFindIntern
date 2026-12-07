@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wecanfindintern"
+name = "roleflux"
 version = "1.1.0"
-description = "Local-first internship search, tracker, and AI career workbench for WeCanFindIntern"
+description = "Local-first internship search, tracker, and AI career workbench for RoleFlux"
 license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.10"
 dependencies = [
@@ -33,14 +33,14 @@ where = ["src"]
 exclude = ["*.tests", "*.tests.*"]
 
 [tool.setuptools.package-data]
-"wecanfindintern.db" = ["schemas/*.sql"]
+"roleflux.db" = ["schemas/*.sql"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["tests/*", "tests/**/*"]
 
 [tool.pytest.ini_options]
 addopts = "-q --import-mode=importlib"
-testpaths = ["src/wecanfindintern", "tests"]
+testpaths = ["src/roleflux", "tests"]
 pythonpath = [".", "src"]
 markers = [
   "db: integration tests exercising the dual-SQLite databases (deselected by default in unit step)",

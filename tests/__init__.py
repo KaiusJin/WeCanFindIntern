@@ -1,1 +1,1 @@
-"""Cross-module integration tests for WeCanFindIntern."""
+"""Cross-module integration tests for RoleFlux."""

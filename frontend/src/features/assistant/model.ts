@@ -98,7 +98,7 @@ export type ChatMessage = Message & {
   stopped?: boolean;
 };
 
-export const SESSION_STORAGE_KEY = "wecanfindintern_agent_session_v2";
+export const SESSION_STORAGE_KEY = "roleflux_agent_session_v2";
 export const MAX_ATTACHED_JOBS = 5;
 export const jobKey = (job: AgentJob) => `${job.source || "public"}:${job.job_id}`;
 export const contextKey = (job: JobContext) => `${job.source}:${job.id}`;
