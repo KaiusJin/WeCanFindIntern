@@ -4,10 +4,10 @@ import { desktopBridge } from "../../shared/lib/desktop";
 import { activeTab, navigate, type TabId } from "../../shared/lib/navigation";
 import { createStore } from "../../shared/lib/store";
 import { showSystemFault, showToast } from "../../shared/ui/feedback";
-import { putEmbeddingConfig } from "./api";
+import { getCliStatus, putEmbeddingConfig, startCliLogin, warmUpModel } from "./api";
 import {
-  aiConfigProblem, DEFAULT_SETTINGS, effectiveAiConfig, secretValues, SECRET_FIELDS, withoutSecrets,
-  type AiConfig, type AiSettings, type SecretField, type SettingsField,
+  aiConfigProblem, CLI_TEXT, DEFAULT_SETTINGS, effectiveAiConfig, isCliProvider, secretValues, SECRET_FIELDS, withoutSecrets,
+  type AiConfig, type CliProvider, type AiSettings, type SecretField, type SettingsField,
 } from "./model";
 
 const SETTINGS_STORAGE_KEY = "roleflux_ai_settings_v3";
@@ -59,6 +59,50 @@ export async function loadSettings(): Promise<void> {
 
   savedSettings.set(settings);
   await applyEmbeddingConfig(settings);
+  void prepareSelectedModel(settings);
+}
+
+/**
+ * Get only the selected chat model ready: load a local Ollama model, or offer
+ * to sign in to a CLI that is not signed in. Nothing else is started.
+ */
+async function prepareSelectedModel(settings: AiSettings): Promise<void> {
+  const config = effectiveAiConfig(settings);
+  if (config.provider === "Ollama" && config.model_name) {
+    await warmUpModel(config).catch((error) => console.warn("Model warm-up failed:", error));
+    return;
+  }
+  if (!isCliProvider(config.provider)) return;
+  const provider = config.provider;
+  const status = await getCliStatus().then((all) => all[provider]).catch(() => null);
+  if (!status?.installed || status.logged_in !== false) return;
+  showToast(`Sign in to ${CLI_TEXT[provider].name} to use it for AI features.`, {
+    title: `${CLI_TEXT[provider].name} is not signed in`,
+    action: { label: "Sign in", onClick: () => void signInToCli(provider) },
+  });
+}
+
+const SIGN_IN_POLL_MS = 2000;
+const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** Open the CLI's sign-in in a terminal and wait until it reports signed in. */
+export async function signInToCli(provider: CliProvider): Promise<boolean> {
+  try {
+    await startCliLogin(provider);
+  } catch (error) {
+    showToast(error, { title: "Sign-in could not start", variant: "error" });
+    return false;
+  }
+  const deadline = Date.now() + SIGN_IN_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, SIGN_IN_POLL_MS));
+    const status = await getCliStatus().then((all) => all[provider]).catch(() => null);
+    if (status?.logged_in) {
+      showToast(`${CLI_TEXT[provider].name} is signed in.`, { variant: "success" });
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Tell the backend which embedding model to use. */
@@ -100,6 +144,7 @@ export async function saveSettings(next: AiSettings): Promise<boolean> {
     return false;
   }
   if (!await applyEmbeddingConfig(next, { showError: true })) return false;
+  void prepareSelectedModel(next);
   return true;
 }
 

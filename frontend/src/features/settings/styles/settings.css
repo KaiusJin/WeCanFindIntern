@@ -170,3 +170,18 @@
   color: var(--danger, #d93a3a);
   overflow-wrap: anywhere;
 }
+
+.settings-cli-signin {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #2f6fed);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-cli-signin:hover {
+  text-decoration: underline;
+}

@@ -34,3 +34,13 @@ export type EmbeddingStatus = {
 export function getEmbeddingStatus(signal?: AbortSignal): Promise<EmbeddingStatus> {
   return getJson("/api/v1/agent/embedding-status", { failure: "Indexing status could not be loaded.", signal });
 }
+
+/** Open a terminal that runs the CLI's own sign-in command. */
+export function startCliLogin(provider: string): Promise<unknown> {
+  return sendJson("/api/v1/llm/cli-login", "POST", { provider }, { failure: "The sign-in window could not be opened." });
+}
+
+/** Load the selected local chat model ahead of the first message (Ollama only). */
+export function warmUpModel(config: { provider: string | null; model_name: string | null; api_base?: string | null }): Promise<unknown> {
+  return sendJson("/api/v1/llm/warmup", "POST", config, { failure: "The model could not be prepared." });
+}

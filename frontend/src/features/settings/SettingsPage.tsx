@@ -16,7 +16,7 @@ import {
   CLI_MODEL_FIELDS, CLI_TEXT, EMBEDDING_DEFAULTS, EMBEDDING_PROVIDERS, isCliProvider, isKeyless, KEY_FIELD_TEXT, keyFieldFor,
   MODEL_GROUPS, splitModelValue, type AiSettings, type CliProvider, type SettingsField,
 } from "./model";
-import { saveSettings, savedSettings, settingsAttention } from "./store";
+import { saveSettings, savedSettings, settingsAttention, signInToCli } from "./store";
 
 const sections = [
   { label: "AI model", icon: <Icon name="sparkles" /> },
@@ -42,9 +42,11 @@ function validUrl(value: string): boolean {
   }
 }
 
-/** Installed / signed-in state of the selected CLI, checked when it is chosen. */
+/** Installed / signed-in state of the selected CLI, with a sign-in button when needed. */
 function CliStatusLine({ provider }: { provider: CliProvider }) {
   const [status, setStatus] = useState<CliStatus | null | "error">(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [checks, setChecks] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setStatus(null);
@@ -52,15 +54,28 @@ function CliStatusLine({ provider }: { provider: CliProvider }) {
       .then((all) => { if (!cancelled) setStatus(all[provider] ?? "error"); })
       .catch(() => { if (!cancelled) setStatus("error"); });
     return () => { cancelled = true; };
-  }, [provider]);
+  }, [provider, checks]);
   const text = CLI_TEXT[provider];
+  async function signIn() {
+    setSigningIn(true);
+    await signInToCli(provider);
+    setSigningIn(false);
+    setChecks((value) => value + 1);
+  }
   let message: string;
   if (status === null) message = `Checking ${text.name}…`;
   else if (status === "error") message = `${text.name} status could not be checked.`;
-  else if (!status.installed) message = `${text.name} is not installed, or not on PATH. ${status.detail ?? ""}`.trim();
-  else if (status.logged_in === false) message = `${text.name} ${status.version ?? ""} is installed but not signed in. Run \`${text.login}\` in a terminal.`;
-  else message = `${text.name} ${status.version ?? ""} ready${status.logged_in ? " and signed in" : ""}.`;
-  return <p className="field-hint" id="setting-cli-status" aria-live="polite">{message}</p>;
+  else if (!status.installed) message = `${text.name} is not installed.`;
+  else if (status.logged_in === false) message = signingIn ? "Finish signing in in the terminal window…" : `${text.name} is not signed in.`;
+  else message = `${text.name} is ready.`;
+  return (
+    <p className="field-hint settings-cli-status" id="setting-cli-status" aria-live="polite">
+      {message}
+      {status !== null && status !== "error" && status.installed && status.logged_in === false && !signingIn && (
+        <button type="button" className="settings-cli-signin" onClick={() => void signIn()}>Sign in</button>
+      )}
+    </p>
+  );
 }
 
 function AiConfiguration() {
@@ -200,7 +215,6 @@ function AiConfiguration() {
               onChange={(event) => update({ [CLI_MODEL_FIELDS[cli]]: event.currentTarget.value }, "setting-cli-model")} />
             {errors.message("setting-cli-model")}
             <CliStatusLine provider={cli} />
-            <p className="field-hint">Runs the CLI on this computer with your own subscription. Each request starts the CLI, so replies are slower than an API key. Embeddings still use the Embeddings tab.</p>
           </div>
         )}
       </div>

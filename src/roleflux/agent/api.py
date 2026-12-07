@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from uuid import UUID
@@ -32,6 +33,7 @@ from roleflux.agent.runtime.context import RunContext
 from roleflux.agent.runtime.events import language_of
 from roleflux.agent.runtime.manager import TurnBusyError
 from roleflux.llm.embeddings import EmbeddingConfig
+from roleflux.llm.warmup import warm_ollama
 from roleflux.platform.sse import async_event_sse
 
 __all__ = ["agent_router", "configure_agent_embedding", "get_agent_repo"]
@@ -243,6 +245,9 @@ async def start_workflow(
 # --------------------------------------------------------------------------- embeddings
 
 
+_embedding_warmups: set[asyncio.Task[Any]] = set()
+
+
 @agent_router.get("/embedding-status")
 async def embedding_status(request: Request) -> dict[str, Any]:
     """How far job indexing and embedding have got with the current model."""
@@ -270,6 +275,13 @@ async def configure_agent_embedding(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     changed = activate_embedding_config(request, config)
+    if config.provider == "Ollama":
+        # Start Ollama and load the embedding model before indexing needs it.
+        task = asyncio.create_task(
+            asyncio.to_thread(warm_ollama, config.model, api_base=config.api_base, embedding=True)
+        )
+        _embedding_warmups.add(task)
+        task.add_done_callback(_embedding_warmups.discard)
     return {
         "configured": True,
         "changed": changed,
