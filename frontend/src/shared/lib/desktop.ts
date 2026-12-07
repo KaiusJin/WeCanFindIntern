@@ -19,5 +19,5 @@ export type DesktopSyncStatus = {
 };
 
 export function desktopBridge(): DesktopBridge | undefined {
-  return (window as unknown as { weCanFindInternDesktop?: DesktopBridge }).weCanFindInternDesktop;
+  return (window as unknown as { roleFluxDesktop?: DesktopBridge }).roleFluxDesktop;
 }

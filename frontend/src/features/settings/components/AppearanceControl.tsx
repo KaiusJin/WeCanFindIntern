@@ -18,7 +18,7 @@ export function AppearanceControl() {
       aria-label="Window appearance"
       onChange={(index) => {
         setSelected(index);
-        document.dispatchEvent(new CustomEvent("wcfi:appearance", { detail: appearanceModes[index] }));
+        document.dispatchEvent(new CustomEvent("roleflux:appearance", { detail: appearanceModes[index] }));
       }} />
   );
 }

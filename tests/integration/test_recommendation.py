@@ -4,17 +4,17 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from tests.integration.test_job_sync import apply, feed_row, query_catalog, reset_cursor
-from wecanfindintern.catalog.features.browse_jobs.queries import JobReadRepository
-from wecanfindintern.db.helpers import loads_json
-from wecanfindintern.recommendations.documents import DOCUMENT_VERSION
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig
-from wecanfindintern.recommendations.indexer import RecommendationIndexer
-from wecanfindintern.recommendations.repository import (
+from roleflux.catalog.features.browse_jobs.queries import JobReadRepository
+from roleflux.db.helpers import loads_json
+from roleflux.llm.embeddings import EmbeddingConfig
+from roleflux.recommendations.documents import DOCUMENT_VERSION
+from roleflux.recommendations.indexer import RecommendationIndexer
+from roleflux.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.tracker.repository import TrackerRepository
+from roleflux.tracker.repository import TrackerRepository
+from tests.integration.test_job_sync import apply, feed_row, query_catalog, reset_cursor
 
 pytestmark = pytest.mark.db
 
@@ -39,7 +39,7 @@ def test_public_feed_indexes_recalls_and_deletes_without_losing_bookmark(
     row["sources"][0]["direct_url"] = "https://example.com/apply"
     run(apply(database, [row, feed_row(excluded_id)], 1, snapshot=True))
 
-    from wecanfindintern.catalog.facade import CatalogFacade
+    from roleflux.catalog.facade import CatalogFacade
 
     tracker = TrackerRepository(database.user, public_job_lookup=CatalogFacade(database.catalog))
     bookmarked = run(tracker.bookmark_job(UUID(job_id)))

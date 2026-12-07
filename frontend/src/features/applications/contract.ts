@@ -6,7 +6,7 @@ import { createStore, useStore } from "../../shared/lib/store";
 export const contract = createStore<TrackerContract>({
   stages: { interested: "Interested", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" },
   sources: {
-    wecanfindintern: "WeCanFindIntern", linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor",
+    wecanfindintern: "RoleFlux", linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor",
     zip_recruiter: "ZipRecruiter", google: "Google Jobs", waterloo_work: "WaterlooWorks", other: "Other",
   },
 });

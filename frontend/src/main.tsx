@@ -2,6 +2,7 @@ import "./app/styles";
 import { setGlassQuality } from "@zakisheriff/liquid-glass";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
+import { initFeedbackTelemetry } from "./features/feedback";
 import { loadSettings } from "./features/settings";
 import { desktopBridge } from "./shared/lib/desktop";
 import { confirmDecision, showToast } from "./shared/ui/feedback";
@@ -21,4 +22,5 @@ desktop?.onRestoreConfirmation?.(() => confirmDecision({
 
 createRoot(document.getElementById("root")!).render(<App />);
 // AI features read the saved settings; load them right after the shell renders.
+initFeedbackTelemetry();
 void loadSettings();

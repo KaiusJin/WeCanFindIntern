@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from wecanfindintern.api.app import app
+from roleflux.api.app import app
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = ROOT / "frontend" / "src"

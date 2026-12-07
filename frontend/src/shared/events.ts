@@ -24,6 +24,8 @@ export interface AppEvents {
   "job:send-to": { target: CareerTarget; job: JobContext };
   /** The saved profile changed. */
   "profile:changed": void;
+  /** Show one Agent conversation (e.g. a workflow another page just started). */
+  "assistant:open-session": { sessionId: string };
 }
 
 type Listener<K extends keyof AppEvents> = (payload: AppEvents[K]) => void;

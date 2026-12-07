@@ -1,27 +1,80 @@
+import type { JobContext } from "../../shared/events";
 import { getJson, request, sendJson } from "../../shared/lib/http";
 import { readSseEvents } from "../../shared/lib/sse";
-import type { JobContext } from "../../shared/events";
 import type { AiConfig } from "../settings";
-import { buildContext, type Approval, type Memory, type Message, type Session, type StreamEvent, type ToolCall, type Turn } from "./model";
+import {
+  buildContext,
+  type AgentTurn,
+  type AgentWorkflow,
+  type Message,
+  type Session,
+  type TurnEvent,
+  type TurnStarted,
+} from "./model";
 
 export const listSessions = () => getJson<Session[]>("/api/v1/agent/sessions");
 export const createSession = () => sendJson<{ session: Session }>("/api/v1/agent/sessions", "POST");
-export const deleteSession = (id: string) => sendJson(`/api/v1/agent/sessions/${encodeURIComponent(id)}`, "DELETE");
+export const deleteSession = (id: string) =>
+  sendJson(`/api/v1/agent/sessions/${encodeURIComponent(id)}`, "DELETE");
+
 export async function loadConversation(id: string, signal: AbortSignal) {
-  const [messages, calls, approvals] = await Promise.all([
-    getJson<Message[]>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/messages`, { signal }),
-    getJson<ToolCall[]>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/tool-calls`, { signal }),
-    getJson<Approval[]>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/approvals`, { signal }),
+  const encoded = encodeURIComponent(id);
+  const [messages, workflows, runningTurn] = await Promise.all([
+    getJson<Message[]>(`/api/v1/agent/sessions/${encoded}/messages`, { signal }),
+    getJson<AgentWorkflow[]>(`/api/v1/agent/sessions/${encoded}/workflows?active=true`, { signal }),
+    getJson<AgentTurn | null>(`/api/v1/agent/sessions/${encoded}/turn`, { signal }),
   ]);
-  return { messages, calls, approvals };
+  return { messages, workflows, runningTurn };
 }
-export const loadMemories = (id: string, signal?: AbortSignal) => getJson<{ memories: Memory[] }>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/memory`, { signal });
-export const deleteMemory = (id: string) => sendJson(`/api/v1/agent/memories/${encodeURIComponent(id)}`, "DELETE");
-export const decideApproval = (id: string, approved: boolean) => sendJson<Turn>(`/api/v1/agent/approvals/${encodeURIComponent(id)}/decision`, "POST", { approved });
-export async function* streamMessage(id: string, content: string, config: AiConfig, attached: JobContext[], signal: AbortSignal) {
-  const response = await request(`/api/v1/agent/sessions/${encodeURIComponent(id)}/messages/stream`, {
-    method: "POST", signal, timeoutMs: 300000,
-    json: { ...config, content, context: buildContext(attached) },
-  });
-  yield* readSseEvents<StreamEvent>(response);
+
+export const sendMessage = (
+  sessionId: string,
+  content: string,
+  config: AiConfig,
+  attached: JobContext[],
+  signal?: AbortSignal,
+) =>
+  sendJson<TurnStarted>(
+    `/api/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`,
+    "POST",
+    { ...config, content, context: buildContext(attached) },
+    { signal },
+  );
+
+export const resumeWorkflow = (
+  workflowId: string,
+  interruptId: string,
+  value: Record<string, unknown>,
+  config?: AiConfig | null,
+  signal?: AbortSignal,
+) =>
+  sendJson<TurnStarted>(
+    `/api/v1/agent/workflows/${encodeURIComponent(workflowId)}/resume`,
+    "POST",
+    { ...(config || {}), interrupt_id: interruptId, value },
+    { signal },
+  );
+
+export const cancelWorkflow = (workflowId: string) =>
+  sendJson<AgentWorkflow>(
+    `/api/v1/agent/workflows/${encodeURIComponent(workflowId)}/cancel`,
+    "POST",
+  );
+
+export const cancelTurn = (turnId: string) =>
+  sendJson<{ cancelled: boolean }>(
+    `/api/v1/agent/turns/${encodeURIComponent(turnId)}/cancel`,
+    "POST",
+  );
+
+export async function* streamTurnEvents(
+  turnId: string,
+  after: number,
+  signal: AbortSignal,
+): AsyncGenerator<TurnEvent> {
+  const response = await request(
+    `/api/v1/agent/turns/${encodeURIComponent(turnId)}/events?after=${after}`,
+    { method: "GET", signal, timeoutMs: 300000 },
+  );
+  yield* readSseEvents<TurnEvent>(response);
 }

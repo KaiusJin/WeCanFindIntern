@@ -15,6 +15,8 @@ export type AiSettings = Record<SecretField, string> & {
   selectedModel: string;
   ollamaModel: string;
   ollamaBaseUrl: string;
+  codexModel: string;
+  claudeModel: string;
   embeddingProvider: string;
   embeddingModel: string;
   embeddingDimensions: number;
@@ -30,6 +32,8 @@ export const DEFAULT_SETTINGS: AiSettings = {
   qwenKey: "",
   ollamaModel: "",
   ollamaBaseUrl: "",
+  codexModel: "",
+  claudeModel: "",
   embeddingProvider: "Ollama",
   embeddingModel: "qwen3-embedding:0.6b",
   embeddingDimensions: 768,
@@ -50,8 +54,25 @@ export type AiConfig = {
 
 /** Settings field ids, used to point the user at the field that needs attention. */
 export type SettingsField =
-  | "setting-selected-model" | "setting-api-key" | "setting-ollama-model" | "setting-ollama-base-url"
+  | "setting-selected-model" | "setting-api-key" | "setting-ollama-model" | "setting-ollama-base-url" | "setting-cli-model"
   | "setting-embedding-provider" | "setting-embedding-model" | "setting-embedding-dimensions" | "setting-embedding-base-url";
+
+/** Local command-line agents that answer on the user's own subscription login. */
+export const CLI_PROVIDERS = ["CodexCLI", "ClaudeCodeCLI"] as const;
+export type CliProvider = (typeof CLI_PROVIDERS)[number];
+export const CLI_MODEL_FIELDS: Record<CliProvider, "codexModel" | "claudeModel"> = {
+  CodexCLI: "codexModel",
+  ClaudeCodeCLI: "claudeModel",
+};
+
+export function isCliProvider(provider: string | null | undefined): provider is CliProvider {
+  return (CLI_PROVIDERS as readonly string[]).includes(provider ?? "");
+}
+
+/** Providers that run without an API key. */
+export function isKeyless(provider: string | null | undefined): boolean {
+  return provider === "Ollama" || isCliProvider(provider);
+}
 
 export function splitModelValue(value: string): [string, string] {
   const index = value.indexOf(":");
@@ -82,6 +103,9 @@ export function effectiveAiConfig(settings: AiSettings): AiConfig {
   if (provider === "Ollama") {
     modelName = settings.ollamaModel || "";
     apiBase = settings.ollamaBaseUrl || null;
+  } else if (isCliProvider(provider)) {
+    // Blank means the model configured in the CLI itself.
+    modelName = settings[CLI_MODEL_FIELDS[provider]].trim();
   }
   const embeddingProvider = settings.embeddingProvider || "Ollama";
   const embeddingKeys: Record<string, string | null> = {
@@ -104,11 +128,12 @@ export function effectiveAiConfig(settings: AiSettings): AiConfig {
 
 /** The first problem that stops AI features from running, or null. */
 export function aiConfigProblem(config: AiConfig): { field: SettingsField; message: string } | null {
+  if (isCliProvider(config.provider)) return null;
   if (!config.provider || (!config.model_name && config.provider !== "Ollama")) {
     return { field: "setting-selected-model", message: "Choose an AI model." };
   }
   if (!config.model_name) return { field: "setting-ollama-model", message: "Enter the name of your local Ollama model." };
-  if (!config.api_key && config.provider !== "Ollama") {
+  if (!config.api_key && !isKeyless(config.provider)) {
     return { field: "setting-api-key", message: "Enter your " + config.provider + " API key." };
   }
   return null;
@@ -149,6 +174,10 @@ export const MODEL_GROUPS: { label: string; options: [string, string][] }[] = [
     ["OpenAI:gpt-5.4-mini", "GPT 5.4 Mini"],
   ] },
   { label: "Ollama (Local)", options: [["Ollama:", "Ollama (Local) — custom"]] },
+  { label: "Local CLI (your subscription)", options: [
+    ["CodexCLI:", "Codex CLI"],
+    ["ClaudeCodeCLI:", "Claude Code CLI"],
+  ] },
 ];
 
 export const EMBEDDING_PROVIDERS: [string, string][] = [
@@ -163,5 +192,12 @@ export const KEY_FIELD_TEXT: Record<string, { label: string; placeholder: string
   GLM: { label: "GLM API Key", placeholder: "Enter your GLM API key" },
   Qwen: { label: "Qwen API Key", placeholder: "Enter your Qwen API key (sk-...)" },
   Ollama: { label: "No API Key Needed", placeholder: "Local Ollama — no API key" },
+  CodexCLI: { label: "No API Key Needed", placeholder: "Uses your Codex CLI login" },
+  ClaudeCodeCLI: { label: "No API Key Needed", placeholder: "Uses your Claude Code login" },
   Gemini: { label: "Gemini API Key", placeholder: "Enter your Gemini API key (AIzaSy...)" },
+};
+
+export const CLI_TEXT: Record<CliProvider, { name: string; placeholder: string; login: string }> = {
+  CodexCLI: { name: "Codex CLI", placeholder: "Default from Codex config, e.g. gpt-5.5", login: "codex login" },
+  ClaudeCodeCLI: { name: "Claude Code CLI", placeholder: "Default from Claude Code, e.g. sonnet", login: "claude auth login" },
 };

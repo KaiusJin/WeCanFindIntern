@@ -132,3 +132,56 @@
     background: var(--surface) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   }
 }
+
+.embedding-status {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.embedding-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.embedding-status-head span {
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.embedding-status-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+.embedding-status-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.embedding-status-error {
+  margin: 0;
+  color: var(--danger, #d93a3a);
+  overflow-wrap: anywhere;
+}
+
+.settings-cli-signin {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #2f6fed);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-cli-signin:hover {
+  text-decoration: underline;
+}

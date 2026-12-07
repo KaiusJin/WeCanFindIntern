@@ -1,12 +1,12 @@
-WeCanFindIntern for macOS — First Launch Guide
+RoleFlux for macOS — First Launch Guide
 
 This release uses a certificate-free ad-hoc integrity signature and is not
 notarized by Apple. The first launch requires manual approval in macOS:
 
-1. Drag WeCanFindIntern.app into the Applications folder.
+1. Drag RoleFlux.app into the Applications folder.
 2. Try to open it once, then dismiss the macOS security warning.
 3. Open System Settings > Privacy & Security.
-4. In the Security section, find WeCanFindIntern and click Open Anyway.
+4. In the Security section, find RoleFlux and click Open Anyway.
 5. Enter your Mac login password and confirm. You can open the app normally
    afterward.
 

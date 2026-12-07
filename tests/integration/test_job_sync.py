@@ -7,9 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from wecanfindintern.catalog.features.sync_feed.package import JOB_FIELDS
-from wecanfindintern.catalog.features.sync_feed.sync import apply_package
-from wecanfindintern.db.helpers import new_uuid, utc_now_iso
+from roleflux.catalog.features.sync_feed.package import JOB_FIELDS
+from roleflux.catalog.features.sync_feed.sync import apply_package
+from roleflux.db.helpers import new_uuid, utc_now_iso
 
 pytestmark = pytest.mark.db
 

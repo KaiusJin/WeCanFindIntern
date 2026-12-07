@@ -8,7 +8,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "wecanfindintern"
+SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "roleflux"
 
 BOUNDED_CONTEXTS = frozenset(
     {
@@ -16,7 +16,10 @@ BOUNDED_CONTEXTS = frozenset(
         "ats",
         "catalog",
         "cover_letter",
+        "feedback",
+        "growth",
         "interview",
+        "knowledge",
         "profile",
         "recommendations",
         "tracker",
@@ -85,7 +88,7 @@ def check_boundaries(root: Path = SRC_ROOT) -> list[str]:
                     f"{rel}:{lineno}: domain module imports forbidden I/O/framework '{module}'"
                 )
 
-            if not module.startswith("wecanfindintern."):
+            if not module.startswith("roleflux."):
                 continue
             mod_parts = module.split(".")[1:]
             if not mod_parts:

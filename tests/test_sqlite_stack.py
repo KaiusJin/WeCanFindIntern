@@ -10,31 +10,31 @@ from uuid import UUID, uuid4
 
 import numpy as np
 
-from wecanfindintern.agent.memory.models import ConversationSummary
-from wecanfindintern.agent.memory.store import AgentMemoryStore
-from wecanfindintern.agent.repository import AgentRepository
-from wecanfindintern.catalog.features.browse_jobs.queries import (
+from roleflux.agent.memory.models import ConversationSummary
+from roleflux.agent.memory.store import AgentMemoryStore
+from roleflux.agent.repository import AgentRepository
+from roleflux.catalog.features.browse_jobs.queries import (
     JobReadRepository,
     invalidate_facets_cache,
 )
-from wecanfindintern.catalog.features.sync_feed.sync import apply_package
-from wecanfindintern.catalog.models import JobListFilters
-from wecanfindintern.db.pool import DEFAULT_SCHEMA_DIR, Database
-from wecanfindintern.interview.repository import InterviewRepository
-from wecanfindintern.llm import cache as llm_cache
-from wecanfindintern.platform.config import Settings
-from wecanfindintern.platform.scheduler import TaskScheduler
-from wecanfindintern.profile.models import ProfileBasics, ProfilePayload, SkillEntry
-from wecanfindintern.profile.repository import ProfileRepository
-from wecanfindintern.recommendations.embeddings import EmbeddingConfig
-from wecanfindintern.recommendations.indexer import RecommendationIndexer
-from wecanfindintern.recommendations.repository import (
+from roleflux.catalog.features.sync_feed.sync import apply_package
+from roleflux.catalog.models import JobListFilters
+from roleflux.db.pool import DEFAULT_SCHEMA_DIR, Database
+from roleflux.interview.repository import InterviewRepository
+from roleflux.llm import cache as llm_cache
+from roleflux.llm.embeddings import EmbeddingConfig
+from roleflux.platform.config import Settings
+from roleflux.platform.scheduler import TaskScheduler
+from roleflux.profile.models import ProfileBasics, ProfilePayload, SkillEntry
+from roleflux.profile.repository import ProfileRepository
+from roleflux.recommendations.indexer import RecommendationIndexer
+from roleflux.recommendations.repository import (
     RecommendationFilters,
     RecommendationRepository,
 )
-from wecanfindintern.recommendations.vector_cache import vector_matrix_cache
-from wecanfindintern.tracker.models import ApplicationStage, TrackerUpdateRequest
-from wecanfindintern.tracker.repository import TrackerRepository
+from roleflux.recommendations.vector_cache import vector_matrix_cache
+from roleflux.tracker.models import ApplicationStage, TrackerUpdateRequest
+from roleflux.tracker.repository import TrackerRepository
 
 SCHEMA_DIR = DEFAULT_SCHEMA_DIR
 
@@ -229,7 +229,7 @@ def test_full_dual_sqlite_stack_end_to_end(tmp_path: Path) -> None:
             assert "vector" in recalled[0]["retrieval_sources"]
 
             # 4. Cross-DB bookmark_job (catalog -> user) + tracker updates
-            from wecanfindintern.catalog.facade import CatalogFacade
+            from roleflux.catalog.facade import CatalogFacade
 
             tracker = TrackerRepository(db.user, public_job_lookup=CatalogFacade(db.catalog))
             bm = await tracker.bookmark_job(UUID(j1))

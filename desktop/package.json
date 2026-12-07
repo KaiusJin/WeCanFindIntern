@@ -1,9 +1,9 @@
 {
-  "name": "wecanfindintern-desktop",
-  "productName": "WeCanFindIntern",
+  "name": "roleflux-desktop",
+  "productName": "RoleFlux",
   "version": "1.1.0",
   "description": "Local-first job search and application workspace",
-  "author": "WeCanFindIntern",
+  "author": "RoleFlux",
   "license": "AGPL-3.0-or-later",
   "main": "src/main.js",
   "private": true,

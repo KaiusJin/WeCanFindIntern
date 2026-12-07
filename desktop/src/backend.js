@@ -15,16 +15,16 @@ class BackendSidecar {
 
   command() {
     if (this.app.isPackaged) {
-      const name = process.platform === "win32" ? "wecanfindintern-backend.exe" : "wecanfindintern-backend";
+      const name = process.platform === "win32" ? "roleflux-backend.exe" : "roleflux-backend";
       return {
-        executable: path.join(this.paths.backendBundle, "wecanfindintern-backend", name),
+        executable: path.join(this.paths.backendBundle, "roleflux-backend", name),
         args: [],
       };
     }
     const executable = process.platform === "win32"
       ? path.join(this.paths.projectRoot, ".venv", "Scripts", "python.exe")
       : path.join(this.paths.projectRoot, ".venv", "bin", "python");
-    return { executable, args: ["-m", "wecanfindintern.desktop.server"] };
+    return { executable, args: ["-m", "roleflux.desktop.server"] };
   }
 
   async start() {
@@ -37,10 +37,10 @@ class BackendSidecar {
     const stderrLog = fs.createWriteStream(path.join(this.paths.logs, "backend-stderr.log"), { flags: "a" });
     const environment = {
       ...process.env,
-      WCFI_DESKTOP_TOKEN: this.token,
-      WCFI_USER_DATA_DIR: this.paths.userData,
-      WCFI_RESOURCE_DIR: this.paths.resources,
-      WCFI_JOB_SYNC_ENABLED: "1",
+      ROLEFLUX_DESKTOP_TOKEN: this.token,
+      ROLEFLUX_USER_DATA_DIR: this.paths.userData,
+      ROLEFLUX_RESOURCE_DIR: this.paths.resources,
+      ROLEFLUX_JOB_SYNC_ENABLED: "1",
       PYTHONUNBUFFERED: "1",
     };
     if (!this.app.isPackaged) environment.PYTHONPATH = path.join(this.paths.projectRoot, "src");

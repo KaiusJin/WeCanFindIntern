@@ -23,7 +23,7 @@ function indexHtml(outputs) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>WeCanFindIntern</title>
+    <title>RoleFlux</title>
     <link rel="icon" href="/mark.svg" />
     <script src="/appearance.js"></script>
     <link rel="stylesheet" href="${asset(".css")}" />

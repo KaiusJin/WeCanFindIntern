@@ -1,11 +1,22 @@
 import { GlassMenu } from "@zakisheriff/liquid-glass";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { CareerTarget } from "../events";
 import { skillLabel } from "../lib/format";
 import { renderMarkdown } from "../lib/markdown";
+import { trackEvent, type DismissReason, type TelemetrySurface } from "../lib/telemetry";
+import { showToast } from "../ui/feedback";
 import { handleGlassMenuKey } from "../ui/glass-menu-keyboard";
 import { Icon } from "../ui/Icon";
-import { applyLinks, detailFields, type Posting } from "./model";
+import { applyLinks, detailFields, postingId, type Posting } from "./model";
+
+const DISMISS_REASONS: [DismissReason, string][] = [
+  ["role", "Wrong role / stack"],
+  ["location", "Location doesn't fit"],
+  ["seniority", "Seniority mismatch"],
+  ["company", "Not interested in company"],
+  ["work_mode", "Work mode mismatch"],
+  ["other", "Other reason"],
+];
 
 const TOOLS: [CareerTarget, string, string][] = [
   ["resume-match", "Job Match", "target"],
@@ -36,7 +47,39 @@ function ApplyAction({ posting }: { posting: Posting }) {
   );
 }
 
-export function JobDetail({ posting, bookmark, onSendTo }: { posting: Posting; bookmark: ReactNode; onSendTo: (target: CareerTarget) => void }) {
+export function JobDetail({
+  posting,
+  bookmark,
+  onSendTo,
+  surface,
+}: {
+  posting: Posting;
+  bookmark: ReactNode;
+  onSendTo: (target: CareerTarget) => void;
+  surface?: TelemetrySurface;
+}) {
+  const jobId = postingId(posting);
+  const jobSource = posting.kind === "waterlooworks" ? "waterloo_work" : "public";
+  const resolvedSurface: TelemetrySurface =
+    surface || (posting.kind === "waterlooworks" ? "waterlooworks_board" : "jobs_board");
+
+  useEffect(() => {
+    const openedAt = Date.now();
+    trackEvent({ event_type: "open", job_source: jobSource, job_id: jobId, surface: resolvedSurface });
+    return () => {
+      const dwellMs = Date.now() - openedAt;
+      if (dwellMs >= 3000) {
+        trackEvent({
+          event_type: "dwell",
+          job_source: jobSource,
+          job_id: jobId,
+          surface: resolvedSurface,
+          dwell_ms: dwellMs,
+        });
+      }
+    };
+  }, [jobId, jobSource, resolvedSurface]);
+
   const fields = detailFields(posting);
   const skills = fields.skills.map(skillLabel).filter(Boolean).join(", ");
   const description = posting.job.description ? renderMarkdown(posting.job.description) : "<p>No detailed description is available for this job.</p>";
@@ -58,6 +101,23 @@ export function JobDetail({ posting, bookmark, onSendTo }: { posting: Posting; b
           onSelect: () => onSendTo(target),
         }))} />
         {bookmark}
+        <PostingMenu
+          label="Not interested"
+          items={DISMISS_REASONS.map(([reason, label]) => ({
+            label,
+            icon: <Icon name="close" />,
+            onSelect: () => {
+              trackEvent({
+                event_type: "dismiss",
+                job_source: jobSource,
+                job_id: jobId,
+                surface: resolvedSurface,
+                reason,
+              });
+              showToast("Feedback recorded. We'll show fewer roles like this.", { variant: "info" });
+            },
+          }))}
+        />
       </div>
       <dl className="posting-facts">
         {fields.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value || "Not specified"}</dd></div>)}

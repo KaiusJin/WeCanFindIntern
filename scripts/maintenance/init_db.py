@@ -6,8 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from wecanfindintern.desktop.schema import initialize_database
-from wecanfindintern.platform.config import Settings
+from roleflux.desktop.schema import initialize_database
+from roleflux.platform.config import Settings
 
 
 def main() -> None:

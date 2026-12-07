@@ -214,7 +214,7 @@ export const ApplicationRecord = forwardRef<ApplicationRecordHandle, Props>(func
         <div role="tabpanel" aria-label="Details" hidden={section !== 0}>
           <ProgressFields mode="drawer" values={values} errors={errors} onChange={change} externalStatus={app.external_status} />
           <JobFields mode="drawer" values={values} errors={errors} onChange={change} locked={readonly}
-            notice={readonly ? `Job details from ${waterloo ? "WaterlooWorks" : "WeCanFindIntern"} are read-only.` : undefined} />
+            notice={readonly ? `Job details from ${waterloo ? "WaterlooWorks" : "RoleFlux"} are read-only.` : undefined} />
           <PostingFields mode="drawer" values={values} errors={errors} onChange={change} locked={readonly}
             open={postingOpen} onToggle={setPostingOpen}
             readonlyDescription={readonly ? (

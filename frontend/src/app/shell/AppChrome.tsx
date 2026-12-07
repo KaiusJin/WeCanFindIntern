@@ -102,9 +102,9 @@ function WindowToolbar() {
   return (
     <header className="window-toolbar">
       <div className="window-brand">
-        <a className="window-home" href="#public-jobs" aria-label="WeCanFindIntern home">
+        <a className="window-home" href="#public-jobs" aria-label="RoleFlux home">
           <img src="/mark.svg" width="27" height="27" alt="" />
-          <span>WeCanFindIntern</span>
+          <span>RoleFlux</span>
         </a>
       </div>
       <nav className="toolbar-navigator" aria-label="Main navigation">

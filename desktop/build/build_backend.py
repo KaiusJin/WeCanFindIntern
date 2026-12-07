@@ -51,8 +51,8 @@ def main() -> None:
     subprocess.run(command, cwd=project_root, env=environment, check=True)
     executable = (
         output_root
-        / "wecanfindintern-backend"
-        / ("wecanfindintern-backend.exe" if sys.platform == "win32" else "wecanfindintern-backend")
+        / "roleflux-backend"
+        / ("roleflux-backend.exe" if sys.platform == "win32" else "roleflux-backend")
     )
     if not executable.is_file():
         raise RuntimeError(f"PyInstaller did not produce {executable}")

@@ -56,7 +56,7 @@ class DatabaseBackups {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-WeCanFindIntern-Token": this.token,
+            "X-RoleFlux-Token": this.token,
           },
           body: JSON.stringify({ destination: temporaryPath }),
         });
