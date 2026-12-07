@@ -9,7 +9,9 @@ import { revealField, useFieldErrors } from "../../shared/ui/fieldErrors";
 import { handleGlassMenuKey } from "../../shared/ui/glass-menu-keyboard";
 import { PreferencesPanel } from "../feedback";
 import { AppearanceControl } from "./components/AppearanceControl";
-import { getCliStatus, type CliStatus } from "./api";
+import { EmbeddingStatusPanel } from "./components/EmbeddingStatus";
+import { confirmDecision } from "../../shared/ui/feedback";
+import { getCliStatus, getEmbeddingStatus, type CliStatus } from "./api";
 import {
   CLI_MODEL_FIELDS, CLI_TEXT, EMBEDDING_DEFAULTS, EMBEDDING_PROVIDERS, isCliProvider, isKeyless, KEY_FIELD_TEXT, keyFieldFor,
   MODEL_GROUPS, splitModelValue, type AiSettings, type CliProvider, type SettingsField,
@@ -83,6 +85,8 @@ function AiConfiguration() {
   }, [attention]);
 
   useTabLeave("tab-settings", () => {
+    // Unsaved edits are dropped when the user leaves Settings.
+    setDraft(draftFrom(savedSettings.get()));
     settingsAttention.set(null);
     setKeyVisible(false);
     errors.clearAll();
@@ -136,6 +140,7 @@ function AiConfiguration() {
       embeddingBaseUrl: draft.embeddingBaseUrl.trim(),
     };
     if (keyField) next[keyField] = draft[keyField].trim();
+    if (!await confirmEmbeddingChange(savedSettings.get(), next)) return;
     const resumeTab = settingsAttention.get()?.resumeTab ?? null;
     const succeeded = await feedback.run(() => saveSettings(next));
     if (succeeded && resumeTab) {
@@ -146,7 +151,12 @@ function AiConfiguration() {
 
   return (
     <>
-      <GlassNav className="preferences-tabs" aria-label="Settings sections" activeIndex={section} onChange={setSection} items={sections} />
+      <GlassNav className="preferences-tabs" aria-label="Settings sections" activeIndex={section} onChange={(next) => {
+        // Switching sections drops edits that were not saved.
+        setDraft(draftFrom(savedSettings.get()));
+        errors.clearAll();
+        setSection(next);
+      }} items={sections} />
       <div className="preferences-pane" role="tabpanel" aria-label="AI model" hidden={section !== 0}>
         <div className={errors.hostClass("setting-selected-model", "settings-picker")} data-field-control="" onKeyDown={handleGlassMenuKey}
           id="setting-selected-model-menu" tabIndex={-1}>
@@ -224,7 +234,7 @@ function AiConfiguration() {
           autoComplete="off" {...errors.field("setting-embedding-base-url")}
           onChange={(event) => update({ embeddingBaseUrl: event.currentTarget.value }, "setting-embedding-base-url")} />
         {errors.message("setting-embedding-base-url")}
-        <p className="field-hint">Ollama uses /api/embed. Gemini and OpenAI use the key saved for that provider.</p>
+        <EmbeddingStatusPanel active={section === 1} />
       </div>
       <footer className="preferences-footer">
         <GlassButton id="btn-save-settings" variant="tinted-filled" tint="var(--accent)" size="sm" icon={<Icon name="check" />}
@@ -234,6 +244,25 @@ function AiConfiguration() {
       </footer>
     </>
   );
+}
+
+/** Changing the embedding model re-embeds every job, so ask first. */
+async function confirmEmbeddingChange(saved: AiSettings, next: AiSettings): Promise<boolean> {
+  const changed = saved.embeddingProvider !== next.embeddingProvider
+    || saved.embeddingModel.trim() !== next.embeddingModel
+    || Number(saved.embeddingDimensions) !== next.embeddingDimensions;
+  if (!changed || !saved.embeddingModel.trim()) return true;
+  const total = await getEmbeddingStatus().then((status) => status.documents ?? 0).catch(() => 0);
+  const jobs = total ? `${total.toLocaleString()} jobs` : "all jobs";
+  const effort = next.embeddingProvider === "Ollama"
+    ? "This may take some time."
+    : `This may take some time and consume your ${next.embeddingProvider} API quota.`;
+  return confirmDecision({
+    title: "Change embedding model?",
+    message: `Changing the embedding model requires rebuilding the vector index for ${jobs}. ${effort}\n\n`
+      + "Existing embeddings will be preserved for future use.",
+    confirmLabel: "Change model",
+  });
 }
 
 export function SettingsPage() {

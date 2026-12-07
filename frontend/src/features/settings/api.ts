@@ -18,3 +18,19 @@ export type CliStatus = {
 export function getCliStatus(): Promise<Record<string, CliStatus>> {
   return getJson("/api/v1/llm/cli-status", { failure: "CLI status could not be checked." });
 }
+
+export type EmbeddingStatus = {
+  state: "not_configured" | "indexing" | "ready" | "error" | "unavailable";
+  provider?: string | null;
+  model?: string | null;
+  dimensions?: number | null;
+  documents?: number;
+  queued?: number;
+  embedded?: number;
+  last_error?: string | null;
+  last_embedded_at?: string | null;
+};
+
+export function getEmbeddingStatus(signal?: AbortSignal): Promise<EmbeddingStatus> {
+  return getJson("/api/v1/agent/embedding-status", { failure: "Indexing status could not be loaded.", signal });
+}
