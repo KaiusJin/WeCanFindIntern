@@ -5,110 +5,151 @@ from __future__ import annotations
 import re
 from typing import Any
 
-
-def comparison_reply(result: dict[str, Any], user_message: str) -> str:
-    """Render the compare tool's evidence without another model call."""
-
-    data = result.get("data") or {}
-    ranked = data.get("ranked_jobs") or []
-    if not ranked:
-        return (
-            "暂时没有足够的职位数据完成比较。"
-            if re.search(r"[\u4e00-\u9fff]", user_message)
-            else "There is not enough job data to complete the comparison."
-        )
-    winner = ranked[0]
-    title = winner.get("title") or "Untitled role"
-    company = winner.get("company") or "Unknown company"
-    score = winner.get("fit_score", 0)
-    matched = winner.get("matched_skills") or []
-    close_call = bool(data.get("close_call"))
-    confidence = data.get("confidence") or "low"
-
-    if re.search(r"[\u4e00-\u9fff]", user_message):
-        reasons = []
-        if matched:
-            reasons.append(f"与 Profile 技能直接匹配：{', '.join(matched[:8])}")
-        signals = winner.get("matched_signals") or {}
-        preference_labels = {
+_COMPARE_TEXT = {
+    "zh": {
+        "empty": "暂时没有足够的职位数据完成比较。",
+        "winner": (
+            "综合来看，**{title} — {company}** 更适合你（匹配度 {score}/100，置信度 {conf}）。"
+        ),
+        "tie": "这 {n} 个岗位的匹配度很接近（最高 {score}/100），没有明显的赢家。",
+        "why": "主要原因：",
+        "header": "| # | 岗位 | 地点 · 方式 | 截止 | 匹配度 | 说明 |",
+        "skills": "匹配技能：{skills}",
+        "no_skills": "暂无直接技能匹配",
+        "close": "差距很小；团队、薪酬、实习时间等信息可能改变最终选择。",
+        "thin": (
+            "你的 Profile 里可用的技能和经历很少，匹配度主要来自岗位标题和发布时间。"
+            "补充 Profile 后对比会更可靠。"
+        ),
+        "conf": {"high": "高", "medium": "中", "low": "低"},
+        "pref": {
             "role_preference": "目标岗位方向",
             "location_preference": "目标地点",
             "work_mode_preference": "办公模式偏好",
             "opportunity_fit": "实习或早期职业阶段",
             "early_career_role": "早期职业岗位级别",
-        }
-        matched_preferences = [
-            label for key, label in preference_labels.items() if signals.get(key)
-        ]
-        if matched_preferences:
-            reasons.append("符合偏好：" + "、".join(matched_preferences))
-        if not winner.get("expired") and len(ranked) > 1 and ranked[1].get("expired"):
-            reasons.append("第二名已经过期，而这个岗位仍可申请")
-        if not reasons:
-            reasons.append("它的综合匹配信号最高，但目前直接证据有限")
-        confidence_label = {"high": "高", "medium": "中", "low": "低"}.get(confidence, confidence)
-        lines = [
-            f"综合来看，**{title} — {company}** 更适合你"
-            f"（匹配度 {score}/100，置信度 {confidence_label}）。",
-            "",
-            "主要原因：",
-            *(f"- {reason}" for reason in reasons),
-            "",
-            "对比排名：",
-        ]
-        for row in ranked:
-            skills = ", ".join((row.get("matched_skills") or [])[:5]) or "暂无直接技能匹配"
-            lines.append(
-                f"- #{row.get('rank')} **{row.get('title') or 'Untitled role'} — "
-                f"{row.get('company') or 'Unknown company'}**：{row.get('fit_score', 0)}/100；"
-                f"{skills}"
-            )
-        if close_call:
-            lines.extend(["", "两个岗位差距很小；团队、薪酬等缺失信息可能改变最终选择。"])
-        return "\n".join(lines)
+        },
+        "pref_line": "符合偏好：{items}",
+        "skill_line": "与 Profile 技能直接匹配：{skills}",
+        "runner_expired": "其他岗位已经过期，而这个岗位仍可申请",
+        "fallback": "它的综合匹配信号最高，但目前直接证据有限",
+        "penalty": {"stale": "发布较久", "senior_role": "偏资深", "expired": "已截止"},
+        "none": "未注明",
+        "sep": "；",
+        "mode": {"remote": "远程", "hybrid": "混合", "onsite": "现场", "unknown": "方式未知"},
+    },
+    "en": {
+        "empty": "There is not enough job data to complete the comparison.",
+        "winner": (
+            "Overall, **{title} — {company}** is the better fit ({score}/100; {conf} confidence)."
+        ),
+        "tie": "These {n} jobs score about the same (best {score}/100); there is no clear winner.",
+        "why": "Why:",
+        "header": "| # | Role | Location · mode | Deadline | Fit | Notes |",
+        "skills": "skills: {skills}",
+        "no_skills": "no direct skill matches",
+        "close": "The gap is small; team, pay or term details could change the choice.",
+        "thin": (
+            "Your Profile has few skills or experiences to match, so scores mostly reflect the job "
+            "title and posting age. Filling in the Profile makes comparisons more reliable."
+        ),
+        "conf": {"high": "high", "medium": "medium", "low": "low"},
+        "pref": {
+            "role_preference": "target role",
+            "location_preference": "target location",
+            "work_mode_preference": "preferred work mode",
+            "opportunity_fit": "opportunity type",
+            "early_career_role": "early-career level",
+        },
+        "pref_line": "Preference matches: {items}",
+        "skill_line": "Direct Profile skill matches: {skills}",
+        "runner_expired": "the other roles are expired while this one is still open",
+        "fallback": "it has the strongest overall signals, but direct evidence is limited",
+        "penalty": {
+            "stale": "posted a while ago",
+            "senior_role": "senior level",
+            "expired": "expired",
+        },
+        "none": "not listed",
+        "sep": "; ",
+        "mode": {
+            "remote": "remote",
+            "hybrid": "hybrid",
+            "onsite": "on-site",
+            "unknown": "mode unknown",
+        },
+    },
+}
 
-    reasons = []
-    if matched:
-        reasons.append("Direct Profile skill matches: " + ", ".join(matched[:8]))
-    signals = winner.get("matched_signals") or {}
-    preference_labels = {
-        "role_preference": "target role",
-        "location_preference": "target location",
-        "work_mode_preference": "preferred work mode",
-        "opportunity_fit": "opportunity type",
-        "early_career_role": "early-career level",
-    }
-    matched_preferences = [label for key, label in preference_labels.items() if signals.get(key)]
-    if matched_preferences:
-        reasons.append("Preference matches: " + ", ".join(matched_preferences))
-    if not winner.get("expired") and len(ranked) > 1 and ranked[1].get("expired"):
-        reasons.append("The runner-up is expired while this role is still actionable")
-    if not reasons:
-        reasons.append("It has the strongest overall signals, but direct evidence is limited")
-    lines = [
-        f"Overall, **{title} — {company}** is the better fit "
-        f"({score}/100; {confidence} confidence).",
-        "",
-        "Why:",
-        *(f"- {reason}" for reason in reasons),
-        "",
-        "Ranking:",
-    ]
+
+def _cell(value: Any) -> str:
+    return str(value).replace("|", "/").replace("\n", " ").strip()
+
+
+def comparison_reply(result: dict[str, Any], user_message: str) -> str:
+    """Render the compare tool's evidence without another model call."""
+
+    text = _COMPARE_TEXT["zh" if re.search(r"[\u4e00-\u9fff]", user_message) else "en"]
+    data = result.get("data") or {}
+    ranked = data.get("ranked_jobs") or []
+    if not ranked:
+        return text["empty"]
+    winner = ranked[0]
+    score = winner.get("fit_score", 0)
+    tie = len(ranked) > 1 and all(row.get("fit_score", 0) == score for row in ranked)
+    if tie:
+        lines = [text["tie"].format(n=len(ranked), score=score)]
+    else:
+        conf = text["conf"].get(data.get("confidence") or "low", data.get("confidence") or "")
+        lines = [
+            text["winner"].format(
+                title=winner.get("title") or "Untitled role",
+                company=winner.get("company") or "Unknown company",
+                score=score,
+                conf=conf,
+            )
+        ]
+        reasons = []
+        matched = winner.get("matched_skills") or []
+        if matched:
+            reasons.append(text["skill_line"].format(skills=", ".join(matched[:8])))
+        signals = winner.get("matched_signals") or {}
+        prefs = [label for key, label in text["pref"].items() if signals.get(key)]
+        if prefs:
+            reasons.append(text["pref_line"].format(items="、".join(prefs)))
+        if not winner.get("expired") and all(row.get("expired") for row in ranked[1:]):
+            reasons.append(text["runner_expired"])
+        if not reasons:
+            reasons.append(text["fallback"])
+        lines += ["", text["why"], *(f"- {reason}" for reason in reasons)]
+
+    lines += ["", text["header"], "|---|---|---|---|---|---|"]
     for row in ranked:
-        skills = ", ".join((row.get("matched_skills") or [])[:5]) or "no direct skill matches"
+        notes = [text["penalty"].get(key, key) for key in (row.get("penalties") or {})]
+        if row.get("expired"):
+            notes.append(text["penalty"]["expired"])
+        skills = row.get("matched_skills") or []
+        notes.append(
+            text["skills"].format(skills=", ".join(skills[:4])) if skills else text["no_skills"]
+        )
+        place = " · ".join(
+            part
+            for part in (
+                row.get("location"),
+                text["mode"].get(str(row.get("work_mode") or "unknown"), row.get("work_mode")),
+            )
+            if part
+        )
         lines.append(
-            f"- #{row.get('rank')} **{row.get('title') or 'Untitled role'} — "
-            f"{row.get('company') or 'Unknown company'}**: {row.get('fit_score', 0)}/100; "
-            f"{skills}"
+            f"| {row.get('rank')} | {_cell(row.get('title') or 'Untitled role')} — "
+            f"{_cell(row.get('company') or '')} | {_cell(place)} | "
+            f"{_cell(row.get('application_deadline') or text['none'])} | "
+            f"{row.get('fit_score', 0)} | {_cell(text['sep'].join(notes))} |"
         )
-    if close_call:
-        lines.extend(
-            [
-                "",
-                "This is a close call; missing team or compensation details "
-                "could change the choice.",
-            ]
-        )
+    if data.get("close_call") and not tie:
+        lines += ["", text["close"]]
+    if not any(row.get("matched_skills") for row in ranked):
+        lines += ["", text["thin"]]
     return "\n".join(lines)
 
 
@@ -192,50 +233,10 @@ def analysis_reply(
             return
         lines.extend(["", f"**{heading}**", *(f"- {row}" for row in rows)])
 
-    def add_requirements(
-        lines: list[str], heading: str, values: Any, *, limit: int = 12
-    ) -> None:
-        rows = [row for row in (values or [])[:limit] if isinstance(row, dict)]
-        if not rows:
-            return
-        lines.extend(["", f"**{heading}**"])
-        for row in rows:
-            requirement = row.get("requirement") or (
-                "未命名要求" if chinese else "Unnamed requirement"
-            )
-            match = match_labels[language].get(
-                str(row.get("profile_match")), row.get("profile_match")
-            )
-            rationale = row.get("rationale") or ""
-            lines.append(
-                f"- **{requirement}**（{match}）"
-                if chinese
-                else f"- **{requirement}** ({match})"
-            )
-            if row.get("jd_evidence"):
-                lines.append(
-                    f"  - JD 证据：{row['jd_evidence']}"
-                    if chinese
-                    else f"  - JD evidence: {row['jd_evidence']}"
-                )
-            profile_evidence = row.get("profile_evidence") or []
-            if profile_evidence:
-                evidence = (
-                    "；".join(map(str, profile_evidence))
-                    if chinese
-                    else "; ".join(map(str, profile_evidence))
-                )
-                lines.append(
-                    f"  - Profile 证据：{evidence}"
-                    if chinese
-                    else f"  - Profile evidence: {evidence}"
-                )
-            if rationale:
-                lines.append(
-                    f"  - 分析：{rationale}"
-                    if chinese
-                    else f"  - Assessment: {rationale}"
-                )
+    def more(rows: list[str], total: int) -> None:
+        if total > len(rows):
+            extra = total - len(rows)
+            rows.append(f"另有 {extra} 项" if chinese else f"{extra} more")
 
     lines: list[str] = []
     if len(analyses) > 1:
@@ -271,8 +272,7 @@ def analysis_reply(
                 f"结构化匹配信号：{analysis['fit_score']}/100（不是录用概率）"
                 if chinese
                 else (
-                    f"Structured fit signal: {analysis['fit_score']}/100 "
-                    "(not a hiring probability)"
+                    f"Structured fit signal: {analysis['fit_score']}/100 (not a hiring probability)"
                 )
             )
 
@@ -283,69 +283,100 @@ def analysis_reply(
             lines,
             "核心职责" if chinese else "Core responsibilities",
             analysis.get("core_responsibilities"),
-        )
-        add_list(
-            lines,
-            "招聘重点" if chinese else "Hiring priorities",
-            analysis.get("hiring_priorities"),
+            limit=4,
         )
         add_list(
             lines,
             "Profile 匹配优势" if chinese else "Profile strengths",
             analysis.get("profile_strengths"),
-        )
-        add_requirements(
-            lines,
-            "Must-have 要求" if chinese else "Must-have requirements",
-            analysis.get("must_have_requirements"),
-        )
-        add_requirements(
-            lines,
-            "Preferred 要求" if chinese else "Preferred requirements",
-            analysis.get("preferred_requirements"),
-        )
-        add_requirements(
-            lines,
-            "隐含要求" if chinese else "Implicit requirements",
-            analysis.get("implicit_requirements"),
+            limit=5,
         )
 
-        gaps = [row for row in (analysis.get("gaps") or [])[:12] if isinstance(row, dict)]
+        kinds = {
+            "must_have_requirements": "必须" if chinese else "must",
+            "preferred_requirements": "加分" if chinese else "nice to have",
+            "implicit_requirements": "隐含" if chinese else "implied",
+        }
+        known_rows: list[str] = []
+        unknown_names: list[str] = []
+        for key, kind in kinds.items():
+            for row in analysis.get(key) or []:
+                if not isinstance(row, dict) or not row.get("requirement"):
+                    continue
+                match = str(row.get("profile_match") or "unknown")
+                if match == "unknown":
+                    unknown_names.append(str(row["requirement"]))
+                    continue
+                label = match_labels[language].get(match, match)
+                rationale = str(row.get("rationale") or "").strip()
+                sep = "：" if chinese else ": "
+                known_rows.append(
+                    f"**{row['requirement']}**（{kind} · {label}）"
+                    if chinese
+                    else f"**{row['requirement']}** ({kind} · {label})"
+                )
+                if rationale:
+                    known_rows[-1] += sep + rationale
+        if known_rows or unknown_names:
+            lines.extend(["", f"**{'要求对照' if chinese else 'Requirements'}**"])
+            lines.extend(f"- {row}" for row in known_rows[:8])
+            if unknown_names:
+                count = len(unknown_names)
+                lines.append(
+                    f"- 另有 {count} 项要求在 Profile 里暂无证据，补全 Profile 后再分析会更准。"
+                    if chinese
+                    else f"- {count} requirement(s) have no evidence in the Profile yet; "
+                    "fill in the Profile for a sharper analysis."
+                )
+
+        impacts = {
+            "zh": {"high": "影响大", "medium": "影响中等", "low": "影响小"},
+            "en": {"high": "high impact", "medium": "medium impact", "low": "low impact"},
+        }
+        gaps = [
+            row
+            for row in analysis.get("gaps") or []
+            if isinstance(row, dict) and row.get("gap") and row.get("impact") in impacts["en"]
+        ]
         if gaps:
             lines.extend(["", f"**{'差距' if chinese else 'Gaps'}**"])
-            for gap in gaps:
-                impact = gap.get("impact") or "unknown"
-                detail = gap.get("evidence") or ""
-                suffix = f"：{detail}" if chinese and detail else f": {detail}" if detail else ""
-                lines.append(f"- **{gap.get('gap') or '-'}** [{impact}]{suffix}")
+            for gap in gaps[:5]:
+                lines.append(
+                    f"- {gap['gap']}（{impacts[language][gap['impact']]}）"
+                    if chinese
+                    else f"- {gap['gap']} ({impacts[language][gap['impact']]})"
+                )
 
         risks = analysis.get("risks") or {}
-        risk_rows = [
-            (key, risks.get(key))
-            for key in ("seniority", "work_authorization", "location", "deadline")
-            if isinstance(risks.get(key), dict)
-        ]
-        if risk_rows:
-            lines.extend(["", f"**{'风险检查' if chinese else 'Risk checks'}**"])
-            for key, risk in risk_rows:
-                status_text = f"{risk.get('status', 'unknown')}/{risk.get('severity', 'unknown')}"
-                finding = risk.get("finding") or ""
-                evidence = risk.get("evidence") or ""
-                line = (
-                    f"- **{risk_labels[language][key]}** [{status_text}]：{finding}"
+        concerns: list[str] = []
+        unclear: list[str] = []
+        for key in ("seniority", "work_authorization", "location", "deadline"):
+            risk = risks.get(key)
+            if not isinstance(risk, dict):
+                continue
+            if risk.get("status") == "concern":
+                concerns.append(
+                    f"**{risk_labels[language][key]}**：{risk.get('finding') or ''}"
                     if chinese
-                    else f"- **{risk_labels[language][key]}** [{status_text}]: {finding}"
+                    else f"**{risk_labels[language][key]}**: {risk.get('finding') or ''}"
                 )
-                if evidence:
-                    line += f"（证据：{evidence}）" if chinese else f" (Evidence: {evidence})"
-                lines.append(line)
+            elif risk.get("status") == "unknown":
+                unclear.append(risk_labels[language][key])
+        if concerns or unclear:
+            lines.extend(["", f"**{'风险' if chinese else 'Risks'}**"])
+            lines.extend(f"- {row}" for row in concerns)
+            if unclear:
+                lines.append(
+                    f"- 未能确认：{'、'.join(unclear)}"
+                    if chinese
+                    else f"- Could not confirm: {', '.join(unclear)}"
+                )
 
-        add_list(
-            lines,
-            "仍需确认的信息" if chinese else "Unknowns to verify",
-            analysis.get("unknowns"),
-            limit=12,
-        )
+        unknowns = [str(v).strip() for v in analysis.get("unknowns") or [] if str(v).strip()]
+        if unknowns:
+            shown = unknowns[:5]
+            more(shown, len(unknowns))
+            add_list(lines, "申请前确认" if chinese else "Check before applying", shown)
 
     if failed_count:
         lines.extend(

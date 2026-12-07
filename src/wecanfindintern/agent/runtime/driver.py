@@ -200,4 +200,31 @@ def public_error_text(error_type: str, language: str) -> str:
             if language == "zh"
             else "The AI model could not complete this step. Try again or pick another model."
         )
+    known = _KNOWN_ERRORS.get(error_type)
+    if known:
+        return known[0] if language == "zh" else known[1]
     return "这一步失败了，请重试。" if language == "zh" else "This step failed. Please try again."
+
+
+_KNOWN_ERRORS = {
+    "no_active_plan": (
+        "你还没有进行中的学习计划。可以先让我做一次差距分析，生成一份计划。",
+        "You have no active learning plan yet. Ask me for a gap analysis to create one.",
+    ),
+    "plan_not_found": (
+        "没有找到这份学习计划，它可能已经被删除。",
+        "That learning plan was not found; it may have been deleted.",
+    ),
+    "missing_targets": (
+        "请先告诉我目标岗位或方向，再做差距分析。",
+        "Tell me which roles you are aiming for before the gap analysis.",
+    ),
+    "job_not_found": (
+        "没有找到这个岗位，它可能已经下架。",
+        "That job was not found; it may have been taken down.",
+    ),
+    "invalid_profile": (
+        "Profile 数据不完整，请先在 Profile 页面补全。",
+        "The Profile is incomplete. Fill it in on the Profile page first.",
+    ),
+}

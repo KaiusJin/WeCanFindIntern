@@ -235,7 +235,7 @@ async def tool_update_tracker_stage(
     ]
     return {
         "ok": True,
-        "data": {"results": results, "updated": updated},
+        "data": {"results": results, "updated": updated, "stage": parsed.stage},
         "summary": f"Tracker stage updated for {updated} record(s).",
     }
 
@@ -356,6 +356,7 @@ async def tool_remove_from_tracker(
                         "job_id": entry.get("job_id"),
                         "source": entry.get("source"),
                         "title": entry.get("title"),
+                        "company": entry.get("company"),
                         "stage": entry.get("stage"),
                         "status": "removed",
                     }
@@ -367,6 +368,7 @@ async def tool_remove_from_tracker(
                         "job_id": entry.get("job_id"),
                         "source": entry.get("source"),
                         "title": entry.get("title"),
+                        "company": entry.get("company"),
                         "status": "not_found",
                     }
                 )
@@ -387,5 +389,3 @@ async def tool_remove_from_tracker(
         "data": {"results": results},
         "summary": f"Tracker removal: {removed} removed, {missing} not found.",
     }
-
-

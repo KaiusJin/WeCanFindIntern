@@ -8,7 +8,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from wecanfindintern.domain.classification import OpportunityType
 from wecanfindintern.llm.providers import ProviderName
 from wecanfindintern.tracker.models import ApplicationStage
 
@@ -108,7 +107,7 @@ class AgentMessageRequest(AgentModelConfig):
 class AgentResumeRequest(AgentModelConfig):
     interrupt_id: str = Field(..., min_length=1, max_length=200)
     value: dict[str, Any] = Field(default_factory=dict)
-    language: Literal["en", "zh"] = "en"
+    language: Literal["en", "zh"] | None = None
 
 
 class AgentWorkflowStartRequest(AgentModelConfig):
@@ -157,11 +156,6 @@ class SearchJobsArgs(BaseModel):
     category: str | None = Field(default=None, max_length=60)
     work_modes: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=list, max_length=3
-    )
-    opportunity_types: list[OpportunityType] = Field(
-        default_factory=list,
-        max_length=10,
-        description="WaterlooWorks only; public jobs carry no opportunity type.",
     )
     recruiting_terms: list[str] = Field(default_factory=list, max_length=10)
     posted_after: date | None = None
@@ -228,11 +222,6 @@ class RecommendJobsArgs(BaseModel):
     locations: list[str] = Field(default_factory=list, max_length=10)
     work_modes: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=list, max_length=3
-    )
-    opportunity_types: list[OpportunityType] = Field(
-        default_factory=list,
-        max_length=10,
-        description="WaterlooWorks only; public jobs carry no opportunity type.",
     )
     use_semantic_retrieval: bool = True
     use_llm_rerank: bool = False

@@ -11,7 +11,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
-from wecanfindintern.agent.presenter.replies import format_execution_reply
+from wecanfindintern.agent.presenter.replies import format_execution_reply, profile_field_label
 from wecanfindintern.agent.runtime.context import RunContext
 from wecanfindintern.agent.runtime.events import emit_card, emit_text, say
 from wecanfindintern.agent.runtime.interrupts import ask
@@ -49,7 +49,7 @@ def approval_items(preview: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]
         items = [
             {
                 "id": f"{index}",
-                "label": f"{change.get('section')}.{change.get('field')}",
+                "label": profile_field_label(change.get("section"), change.get("field")),
                 "before": change.get("old"),
                 "after": change.get("new"),
             }
@@ -63,8 +63,12 @@ async def prepare(state: ConfirmState, runtime: Runtime[RunContext]) -> ConfirmS
     result = await run_tool(state["action"], state["arguments"], runtime.context.deps, phase="plan")
     if not result.get("requires_approval"):
         language = state.get("language", "en")
-        nothing = say(language, "没有需要更改的内容。", "Nothing to change.")
-        emit_text(result.get("summary") or nothing)
+        if not result.get("ok", True):
+            emit_text(result.get("summary") or say(language, "操作没有成功。", "That failed."))
+        elif state["action"] == "remove_from_tracker":
+            emit_text(say(language, "Tracker 里没有找到这些记录。", "Not in the Tracker."))
+        else:
+            emit_text(say(language, "Profile 没有需要更改的地方。", "No Profile changes."))
         return {"needs_approval": False, "result": {"status": "nothing_to_do"}}
     return {"needs_approval": True, "preview": result.get("preview", {})}
 
@@ -96,7 +100,7 @@ async def execute(state: ConfirmState, runtime: Runtime[RunContext]) -> ConfirmS
     if state["action"] == "remove_from_tracker":
         arguments = {"application_ids": approved}
     result = await run_tool(state["action"], arguments, runtime.context.deps, phase="execute")
-    emit_text(format_execution_reply(state["action"], result))
+    emit_text(format_execution_reply(state["action"], result, language))
     emit_card("action_result", {"action": state["action"], "data": result.get("data") or {}})
     return {"result": {"status": "executed", "summary": result.get("summary", "")}}
 

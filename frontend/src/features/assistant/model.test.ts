@@ -6,7 +6,9 @@ import {
   buildContext,
   cardEffects,
   jobsFromCards,
+  questionsFromCards,
   restoreSession,
+  trackerFromCards,
   type AgentCard,
 } from "./model";
 
@@ -43,7 +45,29 @@ test("jobsFromCards deduplicates jobs across jobs cards", () => {
     { kind: "jobs", data: { items: [{ job_id: "1", match_score: 90 }] } },
     { kind: "comparison", data: { jobs: [{ job_id: "2" }] } },
   ];
-  assert.deepEqual(jobsFromCards(cards), [{ job_id: "1", title: "A", match_score: 90 }]);
+  assert.deepEqual(jobsFromCards(cards), [
+    { job_id: "1", title: "A", match_score: 90 },
+    { job_id: "2" },
+  ]);
+});
+
+test("detail and analysis cards surface their job; tracker and questions parse", () => {
+  const cards: AgentCard[] = [
+    { kind: "job_detail", data: { job: { job_id: "3", source: "public" } } },
+    { kind: "job_analysis", data: { job: { job_id: "3", fit_score: 70 } } },
+    {
+      kind: "tracker",
+      data: { items: [{ application_id: "a", job_id: "9", source: "linkedin", stage: "applied" }] },
+    },
+    { kind: "interview_questions", data: { questions: [{ id: 1, question: "Why us?" }, {}] } },
+  ];
+  assert.deepEqual(jobsFromCards(cards), [{ job_id: "3", source: "public", fit_score: 70 }]);
+  assert.equal(trackerFromCards(cards)[0].job?.source, "public");
+  assert.equal(questionsFromCards(cards).length, 1);
+  assert.deepEqual(
+    cardEffects([{ kind: "action_result", data: { action: "add_into_tracker" } }]),
+    { applications: true, profile: false },
+  );
 });
 
 test("cardEffects flags applications and profile mutations from action_result cards", () => {

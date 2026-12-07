@@ -331,7 +331,7 @@ export function createAssistantController(options: Options) {
     workflowId: string,
     interruptId: string,
     value: Record<string, unknown>,
-    config?: AiConfig | null,
+    config: AiConfig,
   ) {
     if (store.get().streaming || store.get().loading) return;
     const version = ++operation;

@@ -323,7 +323,6 @@ def test_search_jobs_passes_public_filters_and_relevance_sort():
                 "query": "python",
                 "company": "Acme",
                 "work_modes": ["hybrid"],
-                "opportunity_types": ["internship"],
                 "recruiting_terms": ["Fall 2026"],
                 "posted_after": "2026-08-01",
                 "source": "public",
@@ -337,8 +336,6 @@ def test_search_jobs_passes_public_filters_and_relevance_sort():
     assert filters.query == "python"
     assert filters.company == "Acme"
     assert filters.work_modes == ["hybrid"]
-    # Public jobs have no opportunity type, so that filter is not passed on.
-    assert not hasattr(filters, "opportunity_types")
     assert filters.recruiting_terms == ["Fall 2026"]
     assert filters.posted_after.isoformat() == "2026-08-01"
     assert filters.sort_by_relevance is True
@@ -372,7 +369,6 @@ def test_search_jobs_delegates_complete_waterloo_filters():
                 "country": "CA",
                 "region": "ON",
                 "work_modes": ["remote"],
-                "opportunity_types": ["co_op"],
                 "posted_after": "2026-08-01",
                 "source": "waterloo_work",
             },
@@ -384,7 +380,6 @@ def test_search_jobs_delegates_complete_waterloo_filters():
     assert result["data"]["waterloo_work"][0]["opportunity_type"] == "co_op"
     assert waterloo.last_filters["skill"] == "python"
     assert waterloo.last_filters["category"] == "software_engineering"
-    assert waterloo.last_filters["opportunity_types"] == ["co_op"]
 
 
 def test_get_job_details_missing_raises():
@@ -446,9 +441,7 @@ def test_analyse_job_uses_full_jd_for_deep_semantic_analysis():
         description=full_jd,
     )
     deps = _deps(job_repo=FakeJobRepo([job]))
-    deps.llm_config = LlmConfig(
-        provider="OpenAI", model_name="gpt-analysis", api_key="key"
-    )
+    deps.llm_config = LlmConfig(provider="OpenAI", model_name="gpt-analysis", api_key="key")
     semantic_payload = {
         "role_summary": "Backend internship focused on owning Python API delivery.",
         "core_responsibilities": ["Build and maintain Python APIs"],

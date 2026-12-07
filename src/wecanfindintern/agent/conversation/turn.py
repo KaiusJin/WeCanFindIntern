@@ -16,6 +16,7 @@ from wecanfindintern.agent.conversation.router import (
     PlanStep,
     TurnPlan,
     fast_route,
+    route_named_jobs,
     router_system_prompt,
     router_user_prompt,
 )
@@ -70,7 +71,7 @@ async def _plan(
     waiting: AgentWorkflow | None,
     done: list[str],
 ) -> TurnPlan:
-    return await structured(
+    plan = await structured(
         ctx.deps,
         TurnPlan,
         system=router_system_prompt(),
@@ -84,6 +85,11 @@ async def _plan(
         ),
         tier="fast",
     )
+    logger.info(
+        "Turn plan: %s",
+        plan.model_dump_json(include={"workflow_action", "steps", "needs_more"})[:1500],
+    )
+    return plan
 
 
 async def _run_steps(
@@ -174,8 +180,10 @@ async def handle_message(
     if plan is None or plan.needs_more:
         memory_text = await _memory_text(ctx)
         history = await ctx.repo.list_messages(ctx.session_id, limit=40)
-        known_text = render_known_jobs(collect_known_jobs(attached, history))
-        plan = await _plan(
+        known = collect_known_jobs(attached, history)
+        known_text = render_known_jobs(known)
+        named = None if waiting else route_named_jobs(content, known)
+        plan = named or await _plan(
             ctx,
             message=content,
             memory_text=memory_text,

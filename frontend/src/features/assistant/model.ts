@@ -128,19 +128,82 @@ export function buildContext(attached: JobContext[]) {
     : null;
 }
 
+function cardJobs(card: AgentCard): AgentJob[] {
+  const data = card.data || {};
+  if (card.kind === "jobs") return Array.isArray(data.items) ? (data.items as AgentJob[]) : [];
+  if (card.kind === "job_detail" || card.kind === "job_analysis") {
+    return data.job && typeof data.job === "object" ? [data.job as AgentJob] : [];
+  }
+  if (card.kind === "comparison") return Array.isArray(data.jobs) ? (data.jobs as AgentJob[]) : [];
+  return [];
+}
+
+/** Jobs shown as cards: search results plus the jobs a detail, analysis or comparison is about. */
 export function jobsFromCards(cards: AgentCard[]): AgentJob[] {
   const jobs = new Map<string, AgentJob>();
   for (const card of cards) {
-    if (card.kind !== "jobs") continue;
-    const items = Array.isArray(card.data?.items) ? (card.data.items as AgentJob[]) : [];
-    for (const job of items) {
+    for (const job of cardJobs(card)) {
       if (job?.job_id) jobs.set(jobKey(job), { ...jobs.get(jobKey(job)), ...job });
     }
   }
   return [...jobs.values()];
 }
 
-const TRACKER_WRITES = new Set(["add_into_tracker", "update_tracker_stage", "remove_from_tracker"]);
+export type TrackerRow = {
+  application_id: string;
+  title?: string;
+  company?: string;
+  stage?: string;
+  job?: AgentJob;
+};
+
+export function trackerFromCards(cards: AgentCard[]): TrackerRow[] {
+  const rows: TrackerRow[] = [];
+  for (const card of cards) {
+    if (card.kind !== "tracker" || !Array.isArray(card.data?.items)) continue;
+    for (const item of card.data.items as Record<string, unknown>[]) {
+      const jobId = item.job_id || item.external_job_id;
+      rows.push({
+        application_id: String(item.application_id),
+        title: item.title as string | undefined,
+        company: item.company as string | undefined,
+        stage: item.stage as string | undefined,
+        job: jobId
+          ? {
+              job_id: String(jobId),
+              source: item.source === "waterloo_work" ? "waterloo_work" : "public",
+              title: item.title as string | undefined,
+              company: item.company as string | undefined,
+            }
+          : undefined,
+      });
+    }
+  }
+  return rows;
+}
+
+export type InterviewQuestion = {
+  id: number | string;
+  category_label?: string;
+  question: string;
+  evaluation_criteria?: string[];
+};
+
+export function questionsFromCards(cards: AgentCard[]): InterviewQuestion[] {
+  return cards.flatMap((card) =>
+    card.kind === "interview_questions" && Array.isArray(card.data?.questions)
+      ? (card.data.questions as InterviewQuestion[]).filter((q) => q?.question)
+      : [],
+  );
+}
+
+// Cards carry the tool name ("add_into_tracker"); accept the action name too.
+const TRACKER_WRITES = new Set([
+  "add_into_tracker",
+  "add_to_tracker",
+  "update_tracker_stage",
+  "remove_from_tracker",
+]);
 
 export function cardEffects(cards: AgentCard[]): { applications: boolean; profile: boolean } {
   let applications = false;

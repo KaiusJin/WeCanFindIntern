@@ -2,7 +2,22 @@ import { GlassButton } from "@zakisheriff/liquid-glass";
 import { renderMarkdown } from "../../../shared/lib/markdown";
 import { Icon } from "../../../shared/ui/Icon";
 import { BookmarkButton } from "../../applications";
-import { jobKey, jobsFromCards, type AgentJob, type ChatMessage } from "../model";
+import {
+  jobKey,
+  jobsFromCards,
+  questionsFromCards,
+  trackerFromCards,
+  type AgentJob,
+  type ChatMessage,
+} from "../model";
+
+const STAGES: Record<string, string> = {
+  interested: "Interested",
+  applied: "Applied",
+  interview: "Interview",
+  offer: "Offer",
+  rejected: "Rejected",
+};
 
 const SUGGESTIONS = [
   ["target", "Match my profile", "Recommend internships that match my profile"],
@@ -38,6 +53,8 @@ export function MessageView({
   onView: (job: AgentJob, trigger: HTMLButtonElement) => void;
 }) {
   const jobs = jobsFromCards(message.cards);
+  const tracker = trackerFromCards(message.cards);
+  const questions = questionsFromCards(message.cards);
   return (
     <>
       {(message.content || message.thinking || message.stopped) && (
@@ -52,6 +69,49 @@ export function MessageView({
             )}
             {message.stopped && <p className="md-p agent-stopped">⏹ Stopped.</p>}
           </div>
+        </div>
+      )}
+      {tracker.length > 0 && (
+        <ul className="agent-tracker-list">
+          {tracker.map((row) => (
+            <li key={row.application_id}>
+              <span className="tag">{STAGES[row.stage || ""] || row.stage}</span>
+              <span className="agent-tracker-name">
+                <strong>{row.title || "Untitled role"}</strong>
+                {row.company && <span> · {row.company}</span>}
+              </span>
+              {row.job && (
+                <button
+                  className="glass job-view-btn"
+                  type="button"
+                  title="View job details"
+                  aria-label={`View ${row.title || "job"} details`}
+                  onClick={(event) => onView(row.job!, event.currentTarget)}
+                >
+                  <Icon name="arrow-up-right" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {questions.length > 0 && (
+        <div className="agent-question-list">
+          {questions.map((question, index) => (
+            <details key={question.id ?? index} open={index === 0}>
+              <summary>
+                {question.category_label && <span className="tag">{question.category_label}</span>}
+                <span>{question.question}</span>
+              </summary>
+              {!!question.evaluation_criteria?.length && (
+                <ul>
+                  {question.evaluation_criteria.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </details>
+          ))}
         </div>
       )}
       {jobs.length > 0 && (

@@ -7,6 +7,9 @@ from typing import Any
 
 from wecanfindintern.agent.contracts import AgentDeps, ToolError
 from wecanfindintern.agent.job_access import (
+    dedupe_jobs,
+)
+from wecanfindintern.agent.job_access import (
     public_job_summary as _public_job_summary,
 )
 from wecanfindintern.agent.job_access import (
@@ -86,7 +89,7 @@ async def tool_search_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) ->
             limit=parsed.limit,
         )
         page = await deps.job_repo.list_jobs(filters)
-        results["public"] = [_public_job_summary(item) for item in page.items]
+        results["public"] = dedupe_jobs([_public_job_summary(item) for item in page.items])
         pagination["public"] = {
             "total": getattr(page, "total_count", len(page.items)),
             "has_more": getattr(page, "has_more", False),
@@ -112,7 +115,6 @@ async def tool_search_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) ->
                 region=parsed.region,
                 country=parsed.country,
                 work_modes=parsed.work_modes,
-                opportunity_types=parsed.opportunity_types,
                 posted_after=(parsed.posted_after.isoformat() if parsed.posted_after else None),
                 limit=parsed.limit,
                 cursor=(
@@ -135,7 +137,9 @@ async def tool_search_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) ->
             lines.append(
                 f"- [{source}:{item.get('job_id')}] {item.get('title')} at "
                 f"{item.get('company') or 'unknown company'} | "
-                f"{item.get('location') or 'unknown location'}"
+                f"{item.get('location') or 'unknown location'} | "
+                f"mode {item.get('work_mode') or 'unknown'} | "
+                f"deadline {item.get('application_deadline') or 'none listed'}"
             )
     return {
         "ok": True,
@@ -392,5 +396,3 @@ async def tool_compare_jobs(args: dict[str, Any], deps: AgentDeps, phase: str) -
         "summary": conclusion,
         "for_llm": "\n".join(lines),
     }
-
-

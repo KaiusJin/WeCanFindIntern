@@ -96,6 +96,47 @@ def fast_route(
     return None
 
 
+def _words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9+#]{3,}", text.lower())}
+
+
+def named_jobs(text: str, known: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Known jobs whose company the message names, one per company, in message order.
+
+    Among several jobs from one company, the one whose title shares the most words
+    with the message wins (e.g. "the Bree backend co-op" over Bree's product co-op).
+    """
+
+    lowered = text.lower()
+    message_words = _words(text)
+    by_company: dict[str, list[dict[str, Any]]] = {}
+    for job in known:
+        company = str(job.get("company") or "").strip()
+        if len(company) >= 2 and job.get("job_id") and company.lower() in lowered:
+            by_company.setdefault(company.lower(), []).append(job)
+    picked: list[tuple[int, dict[str, str]]] = []
+    for company, jobs in by_company.items():
+        best = max(jobs, key=lambda job: len(_words(str(job.get("title") or "")) & message_words))
+        ref = {"source": str(best.get("source") or "public"), "job_id": str(best["job_id"])}
+        picked.append((lowered.index(company), ref))
+    return [ref for _, ref in sorted(picked, key=lambda item: item[0])]
+
+
+def route_named_jobs(text: str, known: list[dict[str, Any]]) -> TurnPlan | None:
+    """Analyse / compare / add requests that name companies of jobs already shown."""
+
+    refs = named_jobs(text, known)
+    if not refs:
+        return None
+    if len(refs) >= 2 and COMPARE.search(text):
+        return TurnPlan(steps=[PlanStep(action="compare_jobs", arguments={"jobs": refs[:5]})])
+    if ADD_TRACKER.search(text):
+        return TurnPlan(steps=[PlanStep(action="add_to_tracker", arguments={"jobs": refs})])
+    if len(refs) == 1 and ANALYSE.search(text) and not COMPARE.search(text):
+        return TurnPlan(steps=[PlanStep(action="analyse_job", arguments={"job": refs[0]})])
+    return None
+
+
 def router_system_prompt() -> str:
     return (
         "You route messages for the AI Agent of WeCanFindIntern, an internship search "
@@ -104,10 +145,14 @@ def router_system_prompt() -> str:
         "- Use only the actions below, with arguments matching their schema.\n"
         "- Refer to jobs only by source and job_id copied exactly from 'Known jobs'. "
         "If the user means a job that is not listed, search first.\n"
+        "- Never show job_id values to the user or ask the user for one. When several known "
+        "jobs fit the user's words, use the first one listed.\n"
         "- Independent steps go in one round; set needs_more only when a later step "
         "depends on results you have not seen.\n"
         "- For small talk, advice from what you already know, or when the request is "
         "unclear, return no steps and write the reply (ask one short question if unclear).\n"
+        "- Removing tracker records and changing the Profile show their own approval "
+        "card: run the action right away and never ask for confirmation in your reply.\n"
         "- Never invent results; never claim an action ran.\n"
         "- If a workflow is waiting, decide whether the message answers it.\n\n"
         "Actions:\n" + render_action_catalog()

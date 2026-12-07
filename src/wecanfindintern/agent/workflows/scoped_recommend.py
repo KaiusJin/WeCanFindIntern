@@ -7,14 +7,17 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
+from wecanfindintern.agent.job_access import dedupe_jobs
 from wecanfindintern.agent.runtime.context import RunContext
 from wecanfindintern.agent.runtime.events import emit_card, emit_step, emit_text, say
 from wecanfindintern.agent.runtime.interrupts import ask
-from wecanfindintern.catalog.models import JobListFilters
+from wecanfindintern.agent.workflows.recall import scoped_recall
+from wecanfindintern.domain.roles import role_search_query
 from wecanfindintern.feedback.domain.features import extract_job_features
 from wecanfindintern.feedback.domain.learner import LearnedFeedbackModel
 from wecanfindintern.feedback.models import InteractionEventIn
 from wecanfindintern.feedback.public import FeedbackFacade
+from wecanfindintern.knowledge.domain.profile_skills import merge_profile_skills
 from wecanfindintern.knowledge.public import KnowledgeFacade
 from wecanfindintern.recommendations.scoped import (
     RANKER_VERSION,
@@ -110,26 +113,25 @@ async def recall_and_rank(
     knowledge: KnowledgeFacade | None = deps.services.get("knowledge")
     feedback: FeedbackFacade | None = deps.services.get("feedback")
 
-    skill_graph = await knowledge.get_skill_graph() if knowledge is not None else []
+    profile = await deps.profile_repo.get_profile()
+    skill_graph = (
+        await knowledge.effective_skills(profile)
+        if knowledge is not None
+        else merge_profile_skills([], profile)
+    )
     prefs = await feedback.get_preferences() if feedback is not None else []
     model: LearnedFeedbackModel = (
         await feedback.recompute_model() if feedback is not None else LearnedFeedbackModel()
     )
 
-    # Recall candidate pool from public catalog (+ WaterlooWorks if enabled)
-    candidates: list[dict[str, Any]] = []
-    if "public" in scope.sources:
-        search_q = " ".join([*scope.role_families, *scope.title_keywords]).strip() or None
-        page = await deps.job_repo.list_jobs(JobListFilters(search=search_q, limit=100))
-        for item in page.items:
-            candidates.append(
-                {**item.model_dump(mode="json"), "source": "public", "job_id": str(item.id)}
-            )
-    if "waterloo_work" in scope.sources and deps.waterlooworks is not None:
-        ww = await deps.waterlooworks.list_jobs(limit=100)
-        for item in ww.get("items") or []:
-            candidates.append({**item, "source": "waterloo_work"})
+    # Recall: role families become an OR query of their title words; keywords are added.
+    # With embeddings, Wiki + Rocchio vector recall is merged in (§6.2).
+    query_parts = [role_search_query(scope.role_families)] if scope.role_families else []
+    query_parts += [f'"{keyword}"' for keyword in scope.title_keywords]
+    query = " OR ".join(part for part in query_parts if part) or None
+    candidates = await scoped_recall(deps, query=query, scope=scope, banned=model.banned, limit=100)
 
+    candidates = dedupe_jobs(candidates)
     seen = {(pair[0], pair[1]) for pair in (state.get("seen_keys") or []) if len(pair) == 2}
     ranked = rank_candidates_v5(
         candidates,
@@ -161,12 +163,20 @@ async def recall_and_rank(
             "scope": scope.model_dump(mode="json"),
         },
     )
-    if not ranked:
+    if not ranked and rnd == 1:
         emit_text(
             say(
                 language,
-                "当前硬性范围内没有更多未展示的岗位。",
-                "No more unseen jobs match your current hard scope.",
+                "在这个范围内没有找到岗位。可以放宽地点、工作方式或岗位方向再试。",
+                "No jobs match this scope. Try widening the location, work mode or role.",
+            )
+        )
+    elif not ranked:
+        emit_text(
+            say(
+                language,
+                "这个范围内的岗位都已经展示过了。",
+                "You have seen every job in this scope.",
             )
         )
     emit_step(

@@ -6,9 +6,9 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from wecanfindintern.agent.contracts import ToolError
 from wecanfindintern.agent.models import (
@@ -17,6 +17,7 @@ from wecanfindintern.agent.models import (
     CompareJobsArgs,
     GenerateInterviewQuestionsArgs,
     GetJobDetailsArgs,
+    JobReference,
     ListTrackerArgs,
     RecommendJobsArgs,
     RemoveTrackerArgs,
@@ -29,11 +30,26 @@ from wecanfindintern.agent.runtime.context import RunContext
 from wecanfindintern.agent.runtime.driver import WorkflowDriver, WorkflowOutcome
 from wecanfindintern.agent.runtime.events import TurnSink, card_event
 from wecanfindintern.agent.tools import run_tool, summarize_for_llm
+from wecanfindintern.recommendations.scoped import SearchScope
 
 JOB_CARD_FIELDS = (
-    "source", "job_id", "title", "company", "location", "work_mode", "opportunity_type",
-    "date_posted", "application_deadline", "application_url", "salary_text",
-    "match_score", "fit_score", "matched_skills", "reasons", "band", "exploration",
+    "source",
+    "job_id",
+    "title",
+    "company",
+    "location",
+    "work_mode",
+    "opportunity_type",
+    "date_posted",
+    "application_deadline",
+    "application_url",
+    "salary_text",
+    "match_score",
+    "fit_score",
+    "matched_skills",
+    "reasons",
+    "band",
+    "exploration",
 )
 
 
@@ -97,9 +113,7 @@ async def _search_jobs(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
     result = await run_tool("search_jobs", args, inp.ctx.deps, phase="plan")
     data = result.get("data") or {}
     items = [
-        job_card_item(job)
-        for source in ("waterloo_work", "public")
-        for job in data.get(source, [])
+        job_card_item(job) for source in ("waterloo_work", "public") for job in data.get(source, [])
     ]
     await _card(inp, "jobs", {"items": items, "mode": "search", "query": args})
     return ActionOutcome(summary=_for_llm("search_jobs", result), jobs=items)
@@ -160,7 +174,8 @@ async def _tracker_write(name: str, inp: ActionInput, args: dict[str, Any]) -> A
     result = await run_tool(name, args, inp.ctx.deps, phase="plan")
     await _card(inp, "action_result", {"action": name, "data": result.get("data") or {}})
     return ActionOutcome(
-        summary=_for_llm(name, result), direct_reply=format_execution_reply(name, result)
+        summary=_for_llm(name, result),
+        direct_reply=format_execution_reply(name, result, inp.ctx.language),
     )
 
 
@@ -212,9 +227,15 @@ async def _get_profile(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
 # Registry
 # ---------------------------------------------------------------------------
 
+
 class UpdateWikiArgs(BaseModel):
-    mode: str = Field(default="incremental")
-    user_text: str = Field(default="")
+    mode: Literal["incremental", "full"] = Field(
+        default="incremental",
+        description="'full' rebuilds from the whole Profile; 'incremental' adds what was said.",
+    )
+    user_text: str = Field(
+        default="", max_length=6000, description="The facts to add, in the user's words."
+    )
 
 
 async def _update_wiki(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
@@ -230,14 +251,32 @@ async def _update_wiki(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
 
 
 class AnalyzeGapArgs(BaseModel):
-    job_refs: list[dict[str, Any]] = Field(default_factory=list)
-    role_family: str = Field(default="")
-    only_gap: bool = Field(default=False)
+    job_refs: list[JobReference] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Known jobs to compare against. Leave empty to use role_family.",
+    )
+    role_family: str = Field(
+        default="",
+        max_length=120,
+        description="Target role in words, e.g. 'data scientist intern', when no job is given.",
+    )
+    only_gap: bool = Field(
+        default=False, description="True for the gap report only, without a weekly plan."
+    )
+
+    @model_validator(mode="after")
+    def needs_target(self) -> AnalyzeGapArgs:
+        if not self.job_refs and not self.role_family.strip():
+            raise ValueError("Give job_refs or role_family.")
+        return self
 
 
 class PlanCheckinArgs(BaseModel):
-    plan_id: str = Field(default="")
-    week_index: int = Field(default=1)
+    plan_id: str = Field(default="", description="Leave empty for the active plan.")
+    week_index: int | None = Field(
+        default=None, ge=1, le=52, description="Leave empty for the current week."
+    )
 
 
 async def _analyze_gap(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome:
@@ -251,8 +290,13 @@ async def _plan_checkin(inp: ActionInput, args: dict[str, Any]) -> ActionOutcome
 
 
 class ScopedRecommendArgs(BaseModel):
-    message_scope: dict[str, Any] = Field(default_factory=dict)
-    inferred_scope: bool = Field(default=False)
+    message_scope: SearchScope = Field(
+        default_factory=SearchScope, description="Hard limits the user stated."
+    )
+    inferred_scope: bool = Field(
+        default=False,
+        description="True if you guessed part of the scope; the user confirms it first.",
+    )
     limit: int = Field(default=8, ge=1, le=20)
 
 
@@ -264,9 +308,9 @@ async def _scoped_recommend(inp: ActionInput, args: dict[str, Any]) -> ActionOut
 _BASE_ACTIONS: list[ActionSpec] = [
     ActionSpec(
         "search_jobs",
-        "Search jobs in the public library and WaterlooWorks with explicit filters "
-        "(keywords, company, location, work mode, skill). Use recommend_jobs instead when "
-        "the user wants roles that suit them.",
+        "Find jobs in the public library and WaterlooWorks by keywords, company, location, "
+        "work mode or skill. Default for any 'find / search / look for / 找 / 搜' request, "
+        "however many filters it has. Use recommend_jobs when the user asks what suits them.",
         SearchJobsArgs,
         _search_jobs,
     ),
@@ -291,8 +335,9 @@ _BASE_ACTIONS: list[ActionSpec] = [
     ),
     ActionSpec(
         "recommend_jobs",
-        "Recommend jobs that suit the user, optionally within roles, locations, work "
-        "modes or opportunity types they name.",
+        "One-shot list of jobs that suit the user (Profile, Wiki and learned feedback), "
+        "optionally filtered by roles, locations or work modes. "
+        "Default choice for 'recommend me jobs'.",
         RecommendJobsArgs,
         _recommend_jobs,
     ),
@@ -351,8 +396,10 @@ _BASE_ACTIONS: list[ActionSpec] = [
     ),
     ActionSpec(
         "scoped_recommend",
-        "Recommend jobs strictly within a hard SearchScope with multi-turn feedback "
-        "(more like this / less like this).",
+        "Multi-round recommendations the user refines with more-like / less-like feedback, "
+        "strictly inside limits they insist on. Use only when the user asks for "
+        "recommendations AND wants to iterate or pick over several rounds (e.g. '多轮挑一挑', "
+        "'keep refining', 'show me more like this'). Not for plain searches.",
         ScopedRecommendArgs,
         _scoped_recommend,
     ),

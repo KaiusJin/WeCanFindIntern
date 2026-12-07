@@ -134,7 +134,7 @@ function ApprovalInterrupt({
           title,
           message: items
             .filter((item) => approved.includes(item.id))
-            .map((item) => `${item.label}: ${item.before ?? "—"} → ${item.after ?? "—"}`)
+            .map((item) => `${item.label}${previewChange(item)}`)
             .join("\n"),
           confirmLabel: "Apply",
           destructive: items.some((item) => item.after === "removed"),
@@ -168,9 +168,7 @@ function ApprovalInterrupt({
             )}
             <span>
               {item.label}
-              {item.before !== undefined || item.after !== undefined
-                ? ` — ${String(item.before ?? "—")} → ${String(item.after ?? "—")}`
-                : ""}
+              {previewChange(item)}
             </span>
           </label>
         ))}
@@ -421,6 +419,8 @@ function ScopeInterrupt({
   );
 }
 
+type LessLikeReason = "other" | "company" | "role" | "work_mode";
+
 function FeedbackInterrupt({
   workflow,
   interruptId,
@@ -438,15 +438,20 @@ function FeedbackInterrupt({
     ? (payload.items as { job_id: string; title?: string; company?: string }[])
     : [];
   const [moreLike, setMoreLike] = useState<string[]>([]);
-  const [lessLike, setLessLike] = useState<string[]>([]);
+  const [lessLike, setLessLike] = useState<Record<string, LessLikeReason>>({});
   const [busy, setBusy] = useState(false);
+  const lessIds = Object.keys(lessLike);
+
+  const dropLess = (id: string) =>
+    setLessLike((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
 
   const toggle = (id: string, target: "more" | "less") => {
     if (target === "more") {
       setMoreLike((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-      setLessLike((prev) => prev.filter((x) => x !== id));
+      dropLess(id);
     } else {
-      setLessLike((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+      if (id in lessLike) dropLess(id);
+      else setLessLike((prev) => ({ ...prev, [id]: "other" }));
       setMoreLike((prev) => prev.filter((x) => x !== id));
     }
   };
@@ -457,7 +462,7 @@ function FeedbackInterrupt({
     try {
       await onResume(workflow.id, interruptId, {
         more_like: moreLike,
-        less_like: lessLike.map((id) => ({ id })),
+        less_like: Object.entries(lessLike).map(([id, reason]) => ({ id, reason })),
         done,
       });
     } catch (error) {
@@ -471,7 +476,7 @@ function FeedbackInterrupt({
     <div className="agent-approval-card" data-workflow-id={workflow.id}>
       <div className="agent-approval-title">Tune next batch of recommendations</div>
       <div className="agent-approval-preview">
-        {items.slice(0, 6).map((item) => (
+        {items.map((item) => (
           <div key={item.job_id} className="agent-preview-row" style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
             <span>{item.title || item.job_id} {item.company ? `@ ${item.company}` : ""}</span>
             <span style={{ display: "flex", gap: "4px" }}>
@@ -479,8 +484,26 @@ function FeedbackInterrupt({
                 {moreLike.includes(item.job_id) ? "★ More like" : "More like"}
               </button>
               <button type="button" className="glass" onClick={() => toggle(item.job_id, "less")}>
-                {lessLike.includes(item.job_id) ? "✕ Less like" : "Less like"}
+                {item.job_id in lessLike ? "✕ Less like" : "Less like"}
               </button>
+              {item.job_id in lessLike && (
+                <select
+                  className="career-input"
+                  aria-label={`Why less like ${item.title || item.job_id}`}
+                  value={lessLike[item.job_id]}
+                  onChange={(event) =>
+                    setLessLike((prev) => ({
+                      ...prev,
+                      [item.job_id]: event.target.value as LessLikeReason,
+                    }))
+                  }
+                >
+                  <option value="other">Not for me</option>
+                  <option value="company">Not this company</option>
+                  <option value="role">Not this kind of role</option>
+                  <option value="work_mode">Not this work mode</option>
+                </select>
+              )}
             </span>
           </div>
         ))}
@@ -489,7 +512,7 @@ function FeedbackInterrupt({
         <button
           type="button"
           className="glass"
-          disabled={disabled || busy || (moreLike.length === 0 && lessLike.length === 0)}
+          disabled={disabled || busy || (moreLike.length === 0 && lessIds.length === 0)}
           onClick={() => void submit(false)}
         >
           Show refined batch
@@ -500,4 +523,13 @@ function FeedbackInterrupt({
       </div>
     </div>
   );
+}
+
+/** " — before → after", or " — after" for an addition; empty when the item has neither. */
+function previewChange(item: ApprovalItem): string {
+  const before = item.before == null || item.before === "" ? null : String(item.before);
+  const after = item.after == null || item.after === "" ? null : String(item.after);
+  if (before === null && after === null) return "";
+  if (before === null) return ` — ${after}`;
+  return ` — ${before} → ${after ?? "—"}`;
 }

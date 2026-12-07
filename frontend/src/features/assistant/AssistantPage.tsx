@@ -15,7 +15,7 @@ import { InterruptCard } from "./components/InterruptCard";
 import { createAssistantController } from "./controller";
 import { loadPosting } from "./jobs";
 import { cardEffects, type AgentJob, type Session } from "./model";
-import { incomingJob } from "./store";
+import { incomingJob, incomingSession } from "./store";
 
 type Panel = "attach" | "job" | null;
 
@@ -39,6 +39,7 @@ export function AssistantPage() {
   );
   const state = useStore(controller.store);
   const incoming = useStore(incomingJob);
+  const openSession = useStore(incomingSession);
   const currentJob = useStore(activeJobContext);
   const active = useActiveTab() === "tab-agent";
   const [draft, setDraft] = useState("");
@@ -70,6 +71,13 @@ export function AssistantPage() {
       showToast(errorMessage(err), { variant: "info" });
     }
   }
+
+  useEffect(() => {
+    if (!openSession) return;
+    incomingSession.set(null);
+    void controller.refreshHistory();
+    void controller.select(openSession);
+  }, [openSession, controller]);
 
   useEffect(() => {
     if (!incoming) return;
@@ -351,7 +359,10 @@ export function AssistantPage() {
                 key={workflow.id}
                 workflow={workflow}
                 disabled={state.streaming || state.loading}
-                onResume={(wfId, intId, val) => controller.resume(wfId, intId, val)}
+                onResume={async (wfId, intId, val) => {
+                  const config = requireAiConfig();
+                  if (config) await controller.resume(wfId, intId, val, config);
+                }}
                 onCancel={(wfId) => controller.cancelWorkflow(wfId)}
               />
             ))}
